@@ -221,6 +221,7 @@ private fun KiroScaffold() {
     LaunchedEffect(Unit) {
         if (com.biaruuu.kiro.data.UpdateChecker.consumeJustUpdated(context)) backStack.add("s:whatsnew-current")
     }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val releaseUnread by com.biaruuu.kiro.data.UpdateChecker.unread.collectAsState()
     val announcementUnread by com.biaruuu.kiro.data.Announcements.unread.collectAsState()
     val hasUnread = releaseUnread || announcementUnread
