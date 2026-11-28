@@ -70,7 +70,7 @@ fun WhatsNewPage(latest: Boolean, onBack: () -> Unit, version: String? = null) {
     }
 
     val rel = release
-    val newer = rel != null && UpdateChecker.isNewer(rel.version, current)
+    val newer = rel != null && UpdateChecker.isNewer(rel)
 
     Column(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
@@ -154,7 +154,7 @@ fun VersionPage() {
     var release by remember { mutableStateOf<UpdateChecker.Release?>(null) }
     LaunchedEffect(Unit) { release = UpdateChecker.latest() }
     val rel = release
-    val canUpdate = rel != null && UpdateChecker.isNewer(rel.version, current)
+    val canUpdate = rel != null && UpdateChecker.isNewer(rel)
 
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),

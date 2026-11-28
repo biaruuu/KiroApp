@@ -35,7 +35,7 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     companion object {
         const val EXTRA_OPEN = "kiro_open"
         private const val CHANNEL = "updates_v2"
-        private const val NOTIFICATION_ID = 4101
+        const val NOTIFICATION_ID = 4101
 
         /**
          * Posts "a new version is available" once per version. Used by the background check and by
@@ -43,7 +43,7 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
          */
         @JvmStatic
         fun notifyIfNew(ctx: Context, release: UpdateChecker.Release): Boolean {
-            if (!UpdateChecker.isNewer(release.version, UpdateChecker.currentVersion)) return false
+            if (!UpdateChecker.isNewer(release)) return false
             if (!NotificationManagerCompat.from(ctx).areNotificationsEnabled()) return false
             if (!UpdateChecker.markNotified(ctx, release.version)) return false
 
@@ -64,10 +64,21 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             )
             val notification = NotificationCompat.Builder(ctx, CHANNEL)
                 .setSmallIcon(R.drawable.fluent_arrow_download_regular)
-                .setContentTitle(com.biaruuu.kiro.ui.i18n.I18n.tr("Kiro ${release.version} is available"))
-                .setContentText(com.biaruuu.kiro.ui.i18n.I18n.tr("Tap to see what's new and update."))
+                .setContentTitle(com.biaruuu.kiro.ui.i18n.I18n.tr("Update required: Kiro ${release.version}"))
+                .setContentText(com.biaruuu.kiro.ui.i18n.I18n.tr("Please update to the latest version to keep using Kiro."))
+                .setStyle(
+                    NotificationCompat.BigTextStyle().bigText(
+                        com.biaruuu.kiro.ui.i18n.I18n.tr("Please update to the latest version to keep using Kiro.") +
+                            release.notes.lines().map { it.trim() }.filter { it.startsWith("- ") }.take(4)
+                                .joinToString("") { "\n• " + it.drop(2).replace("**", "").replace("`", "") },
+                    ),
+                )
+                .setColor(0xFF5865F2.toInt())
                 .setContentIntent(pending)
+                .addAction(R.drawable.fluent_arrow_download_regular, com.biaruuu.kiro.ui.i18n.I18n.tr("Update now"), pending)
                 .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .build()

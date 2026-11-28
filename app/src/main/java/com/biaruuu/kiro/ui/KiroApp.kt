@@ -95,13 +95,17 @@ fun KiroApp() {
             }
         }
 
-        if (showSplash) SplashScreen() else AuthGate {
-            Box(Modifier.fillMaxSize()) {
-                KiroScaffold()
-                com.biaruuu.kiro.ui.components.LiveAnnouncementOverlay()
-                com.biaruuu.kiro.ui.community.CommunityMentionPopup()
-                LiveChannel()
+        if (showSplash) SplashScreen() else Box(Modifier.fillMaxSize()) {
+            AuthGate {
+                Box(Modifier.fillMaxSize()) {
+                    KiroScaffold()
+                    com.biaruuu.kiro.ui.components.LiveAnnouncementOverlay()
+                    com.biaruuu.kiro.ui.community.CommunityMentionPopup()
+                    LiveChannel()
+                }
             }
+            // An old version cannot be used: this page covers everything until the app is updated.
+            UpdateGate()
         }
     }
 }
@@ -216,21 +220,6 @@ private fun KiroScaffold() {
     // After an update: show what changed once. From the update notification: show the new version.
     LaunchedEffect(Unit) {
         if (com.biaruuu.kiro.data.UpdateChecker.consumeJustUpdated(context)) backStack.add("s:whatsnew-current")
-    }
-    // Also check right now (not only in the background), so the notification never depends on the phone's job scheduler.
-    // While Kiro is on screen it asks once a minute, so a release published right now reaches every
-    // open app within a minute (a repeat check costs almost nothing, see UpdateChecker).
-    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    LaunchedEffect(lifecycleOwner) {
-        lifecycleOwner.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
-            while (true) {
-                com.biaruuu.kiro.data.UpdateChecker.latest()?.let {
-                    com.biaruuu.kiro.data.UpdateChecker.onLatest(context, it)
-                    com.biaruuu.kiro.data.UpdateWorker.notifyIfNew(context, it)
-                }
-                kotlinx.coroutines.delay(60_000L)
-            }
-        }
     }
     val releaseUnread by com.biaruuu.kiro.data.UpdateChecker.unread.collectAsState()
     val announcementUnread by com.biaruuu.kiro.data.Announcements.unread.collectAsState()

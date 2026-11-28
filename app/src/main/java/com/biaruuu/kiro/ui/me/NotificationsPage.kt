@@ -109,8 +109,8 @@ fun NotificationsPage(onOpen: (String) -> Unit) {
         items(entries, key = { it.key }) { e ->
             val a = e.announcement
             val r = e.release
-            val newer = r != null && UpdateChecker.isNewer(r.version, UpdateChecker.currentVersion)
-            val unread = if (a != null) a.createdAt > seenAnnouncement else r != null && UpdateChecker.isNewer(r.version, seenVersion)
+            val newer = r != null && UpdateChecker.isNewer(r)
+            val unread = if (a != null) a.createdAt > seenAnnouncement else r != null && UpdateChecker.isNewer(r) && r.version != seenVersion
             val open = a != null && e.key in expanded
             Column(
                 modifier = Modifier

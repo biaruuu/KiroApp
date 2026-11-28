@@ -53,7 +53,11 @@ jobs:
 
       - name: Extract changelog for this version
         if: steps.version.outputs.exists == 'false'
-        run: bash scripts/release-notes.sh "${{ steps.version.outputs.version }}" > RELEASE_NOTES.md
+        run: |
+          bash scripts/release-notes.sh "${{ steps.version.outputs.version }}" > RELEASE_NOTES.md
+          # The build number decides which phones must update (the version text can restart, the number never does).
+          CODE="$(grep -oP 'versionCode = \K[0-9]+' app/build.gradle.kts | head -1)"
+          printf '\n<!-- kiro-code:%s -->\n' "$CODE" >> RELEASE_NOTES.md
 
       - uses: actions/setup-java@v4
         if: steps.version.outputs.exists == 'false'

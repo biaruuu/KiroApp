@@ -11,7 +11,8 @@ import org.json.JSONObject
 /** Looks up the newest published version and its release notes, and remembers what was announced. */
 object UpdateChecker {
 
-    class Release(val version: String, val notes: String, val apkUrl: String, val published: String = "")
+    /** [code] is the build number the release carries (0 when a release does not say). It, not the version text, decides what is newer. */
+    class Release(val version: String, val notes: String, val apkUrl: String, val published: String = "", val code: Int = 0)
 
     // New builds are published to the public Kirodownload repo; the older KiroApp releases are still read so
     // nobody misses an update while the move happens.
@@ -27,7 +28,26 @@ object UpdateChecker {
     val currentVersion: String get() = BuildConfig.VERSION_NAME.substringBefore('-')
 
     suspend fun latest(): Release? =
-        APIS.mapNotNull { fetch("$it/latest") }.fold(null as Release?) { best, r -> if (best == null || isNewer(r.version, best.version)) r else best }
+        APIS.mapNotNull { fetch("$it/latest") }.fold(null as Release?) { best, r -> if (best == null || outranks(r, best)) r else best }
+
+    private fun outranks(a: Release, b: Release): Boolean =
+        if (a.code > 0 && b.code > 0) a.code > b.code else isNewer(a.version, b.version)
+
+    /** True when [r] is newer than the installed app. The build number decides; the version text is only a fallback. */
+    fun isNewer(r: Release): Boolean =
+        if (r.code > 0) r.code > BuildConfig.VERSION_CODE else isNewer(r.version, currentVersion)
+
+    /** Set while the installed app is older than the newest release: the app then shows the "please update" page. */
+    val required = MutableStateFlow<Release?>(null)
+
+    private val codeMark = Regex("<!--\\s*kiro-code:(\\d+)\\s*-->")
+
+    /** Notes meant for users: no hidden marks, links or addresses. */
+    private fun publicNotes(raw: String): String = raw
+        .replace(Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL), "")
+        .replace(Regex("https?://\\S+"), "")
+        .replace(Regex("[\\w.+-]+@[\\w-]+\\.[\\w.]+"), "")
+        .trim()
 
     /** Newest published versions first, for the Notifications page. */
     suspend fun recent(limit: Int = 12): List<Release> = withContext(Dispatchers.IO) {
@@ -48,7 +68,7 @@ object UpdateChecker {
             }
         }
         all.distinctBy { it.version }
-            .sortedWith { a, b -> if (a.version == b.version) 0 else if (isNewer(a.version, b.version)) -1 else 1 }
+            .sortedByDescending { it.published }
             .take(limit)
     }
 
@@ -61,7 +81,9 @@ object UpdateChecker {
                 .firstOrNull { it.optString("name").endsWith(".apk") }
                 ?.optString("browser_download_url").orEmpty()
         }.orEmpty()
-        return Release(version, json.optString("body"), apk, json.optString("published_at").take(10))
+        val body = json.optString("body")
+        val code = codeMark.find(body)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        return Release(version, publicNotes(body), apk, json.optString("published_at").take(10), code)
     }
 
     // The checks run every minute while the app is open. GitHub answers "304 Not Modified" to a
@@ -106,27 +128,28 @@ object UpdateChecker {
 
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    /** True once per version: the first time a user opens the app after updating to it. */
+    /** True once per build: the first time a user opens the app after updating to it. */
     fun consumeJustUpdated(c: Context): Boolean {
         val p = prefs(c)
-        val last = p.getString("last_seen_version", null)
-        p.edit().putString("last_seen_version", currentVersion).apply()
-        return last != null && isNewer(currentVersion, last)
+        val code = BuildConfig.VERSION_CODE
+        val lastCode = p.getInt("last_seen_code", 0)
+        val legacy = p.getString("last_seen_version", null)
+        p.edit().putInt("last_seen_code", code).putString("last_seen_version", currentVersion).apply()
+        return if (lastCode > 0) code > lastCode else legacy != null && legacy != currentVersion
     }
 
     /** True while there is a published version newer than both the installed one and the last one the user looked at. */
     val unread = MutableStateFlow(false)
     private var latestVersion: String? = null
 
-    /** The newest version this device last saw on the Notifications page (never older than the installed one). */
-    fun seenVersion(c: Context): String {
-        val seen = prefs(c).getString("notif_seen", null) ?: return currentVersion
-        return if (isNewer(seen, currentVersion)) seen else currentVersion
-    }
+    /** The newest version this device last saw on the Notifications page (the installed one if none). */
+    fun seenVersion(c: Context): String = prefs(c).getString("notif_seen", null) ?: currentVersion
 
     fun onLatest(c: Context, release: Release) {
         latestVersion = release.version
-        unread.value = isNewer(release.version, seenVersion(c))
+        val newer = isNewer(release)
+        unread.value = newer && release.version != seenVersion(c)
+        required.value = if (newer && release.apkUrl.isNotEmpty()) release else null
     }
 
     fun markSeen(c: Context) {
