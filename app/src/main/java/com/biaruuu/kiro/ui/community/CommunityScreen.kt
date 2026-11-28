@@ -119,7 +119,8 @@ private fun sameDay(a: Long, b: Long): Boolean = dayLabel(a) == dayLabel(b)
 /** Discord-style community room: live messages, photos, emoji, @mentions and a typing indicator. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun CommunityScreen(modifier: Modifier = Modifier) {
+fun CommunityScreen(onBack: () -> Unit = {}, backEnabled: Boolean = true, modifier: Modifier = Modifier) {
+    androidx.activity.compose.BackHandler(enabled = backEnabled) { onBack() }
     val context = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val state by AuthRepository.state.collectAsState()
@@ -173,21 +174,21 @@ fun CommunityScreen(modifier: Modifier = Modifier) {
         else if (atBottom) listState.animateScrollToItem(rows.lastIndex)
     }
 
-    Column(modifier = modifier.fillMaxSize().background(KiroBackground).statusBarsPadding().imePadding()) {
-        // Header
+    Column(modifier = modifier.fillMaxSize().background(KiroBackground).statusBarsPadding().navigationBarsPadding().imePadding()) {
+        // Header: back chevron, channel-style title, online count
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(end = 16.dp).height(56.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(painterResource(R.drawable.fluent_chat_regular), null, tint = KiroText, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Community", color = KiroText, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    if (connected) "$online online" else "Connecting…",
-                    color = if (connected) Color(0xFF3BA55D) else KiroOnSurfaceMuted, fontSize = 12.sp,
-                )
+            Box(Modifier.size(52.dp).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.fluent_chevron_left_regular), "Back", tint = KiroText, modifier = Modifier.size(26.dp))
             }
+            Text("#", color = KiroOnSurfaceMuted, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.width(6.dp))
+            Text("community", color = KiroText, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Box(Modifier.size(8.dp).clip(CircleShape).background(if (connected) Color(0xFF3BA55D) else KiroOnSurfaceMuted))
+            Spacer(Modifier.width(6.dp))
+            Text(if (connected) "$online online" else "Connecting…", color = KiroOnSurfaceMuted, fontSize = 12.sp)
         }
         Box(Modifier.fillMaxWidth().height(0.5.dp).background(KiroOutline))
 
@@ -508,7 +509,7 @@ private val EmojiGroups: List<Pair<String, List<String>>> = listOf(
 @Composable
 private fun EmojiPanel(onPick: (String) -> Unit) {
     var group by remember { mutableStateOf(0) }
-    Column(Modifier.fillMaxWidth().height(260.dp).background(KiroSurface).navigationBarsPadding()) {
+    Column(Modifier.fillMaxWidth().height(260.dp).background(KiroSurface)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             EmojiGroups.forEachIndexed { i, g ->
                 Box(

@@ -4,6 +4,12 @@ All notable changes to Kiro are documented here. Every release publishes the
 matching section below as its release notes, so add an entry for each new version
 **before** releasing it.
 
+## [1.0.2]
+
+### Improved
+- Community is now a full-screen chat: the bottom bar is hidden inside it and a back arrow takes you home.
+- A red counter on the Community tab shows how many new messages you have missed.
+
 ## [1.0.1]
 
 ### Improved

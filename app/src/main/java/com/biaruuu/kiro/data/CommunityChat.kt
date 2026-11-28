@@ -54,6 +54,26 @@ object CommunityChat {
 
     val isOpen = MutableStateFlow(false)
 
+    /** New messages since the chat was last open; shown as a number on the Community tab. */
+    val unreadCount = MutableStateFlow(0)
+
+    private var app: Context? = null
+    private fun seenPrefs() = app?.getSharedPreferences("kiro_community", Context.MODE_PRIVATE)
+
+    fun attach(context: Context) { app = context.applicationContext }
+
+    private fun markSeen() { seenPrefs()?.edit()?.putLong("seen_at", System.currentTimeMillis())?.apply() }
+
+    /** Counts what arrived while the app was closed (one cheap count query), then live messages add to it. */
+    fun refreshUnread() {
+        if (isOpen.value || me() == null) return
+        val seen = seenPrefs()?.getLong("seen_at", 0L) ?: return
+        if (seen == 0L) { markSeen(); unreadCount.value = 0; return }
+        FirebaseFirestore.getInstance().collection(COLLECTION).whereGreaterThan("at", seen).count()
+            .get(com.google.firebase.firestore.AggregateSource.SERVER)
+            .addOnSuccessListener { if (!isOpen.value) unreadCount.value = it.count.toInt() }
+    }
+
     /** Raised by a pop-up: the app switches to the Community tab. */
     val openRequest = MutableStateFlow(0)
 
@@ -94,7 +114,9 @@ object CommunityChat {
     fun setOpen(open: Boolean) {
         isOpen.value = open
         GlobalSocket.sendJson(JSONObject().put("type", "chat_open").put("open", open))
+        markSeen()
         if (open) {
+            unreadCount.value = 0
             unreadMention.value = false
             popup.value = null
             listen()
@@ -197,7 +219,7 @@ object CommunityChat {
     }
 
     // ------------------------------------------------------------------ from the socket
-    fun onConnected() = identify()
+    fun onConnected() { identify(); refreshUnread() }
 
     private fun parse(m: JSONObject): Msg {
         val arr: JSONArray? = m.optJSONArray("mentions")
@@ -216,6 +238,7 @@ object CommunityChat {
                 synchronized(this) { live[msg.id] = msg; publish() }
                 typing.value = typing.value - msg.name
             }
+            "chat_new" -> if (!isOpen.value) unreadCount.value = unreadCount.value + 1
             "chat_mention" -> {
                 val msg = parse(m)
                 if (isOpen.value) return

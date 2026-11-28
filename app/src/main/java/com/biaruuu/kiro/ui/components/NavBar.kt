@@ -1,5 +1,7 @@
 package com.biaruuu.kiro.ui.components
 
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -46,6 +48,8 @@ data class NavDestination(
     @DrawableRes val icon: Int,
     @DrawableRes val iconSelected: Int,
     val badge: Boolean = false,
+    /** A number on the icon (new messages); 0 hides it. */
+    val count: Int = 0,
 )
 
 @Composable
@@ -84,7 +88,26 @@ private fun NavItem(
                 tint = tint,
                 modifier = Modifier.size(22.dp),
             )
-            if (destination.badge) {
+            if (destination.count > 0) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 6.dp, y = (-4).dp)
+                        .defaultMinSize(minWidth = 17.dp, minHeight = 17.dp)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(9.dp))
+                        .background(Color(0xFFED4245))
+                        .padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (destination.count > 99) "99+" else destination.count.toString(),
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                }
+            } else if (destination.badge) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)

@@ -85,6 +85,7 @@ object GlobalSocket {
     }
 
     fun start(context: Context) {
+        CommunityChat.attach(context)
         voterId(context)
         synchronized(lock) {
             wanted = true
@@ -163,7 +164,7 @@ object GlobalSocket {
             }
             "announcement_end" -> if (current.value?.id == m.optString("id")) current.value = null
             "announce_ok" -> pending?.invoke(null).also { pending = null }
-            "chat_msg", "chat_mention", "chat_typing", "chat_deleted" -> CommunityChat.onSocket(m.optString("type"), m)
+            "chat_msg", "chat_mention", "chat_typing", "chat_deleted", "chat_new" -> CommunityChat.onSocket(m.optString("type"), m)
             "error" -> pending?.invoke(m.optString("message", "failed")).also { pending = null }
         }
     }

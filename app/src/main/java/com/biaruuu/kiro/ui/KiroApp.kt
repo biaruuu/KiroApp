@@ -325,15 +325,15 @@ private fun KiroScaffold() {
     com.biaruuu.kiro.ui.party.PartyRuntime()
     // The Community tab shows a dot while a mention is waiting; open requests (from a pop-up) jump to it.
     val unreadMention by com.biaruuu.kiro.data.CommunityChat.unreadMention.collectAsState()
-    val navItems = remember(unreadMention) { Destinations.mapIndexed { i, d -> if (i == TAB_COMMUNITY) d.copy(badge = unreadMention) else d } }
+    val unreadCount by com.biaruuu.kiro.data.CommunityChat.unreadCount.collectAsState()
+    val navItems = remember(unreadMention, unreadCount) { Destinations.mapIndexed { i, d -> if (i == TAB_COMMUNITY) d.copy(badge = unreadMention, count = unreadCount) else d } }
     val openRequest by com.biaruuu.kiro.data.CommunityChat.openRequest.collectAsState()
     LaunchedEffect(openRequest) { if (openRequest > 0) { backStack.clear(); tab = TAB_COMMUNITY } }
-    val imeUp = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
     Scaffold(
         containerColor = KiroBackground,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            if (!useRail && !(tab == TAB_COMMUNITY && imeUp)) {
+            if (!useRail && tab != TAB_COMMUNITY) {
                 KiroBottomBar(
                     destinations = navItems,
                     selectedIndex = tab,
@@ -387,7 +387,7 @@ private fun KiroScaffold() {
                     modifier = contentModifier,
                 )
 
-                TAB_COMMUNITY -> com.biaruuu.kiro.ui.community.CommunityScreen(modifier = contentModifier)
+                TAB_COMMUNITY -> com.biaruuu.kiro.ui.community.CommunityScreen(onBack = { selectTab(TAB_HOME) }, backEnabled = backStack.isEmpty(), modifier = contentModifier)
 
                 TAB_LIBRARY -> LibraryScreen(
                     onOpenAnime = { backStack.add("d:$it") },
