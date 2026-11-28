@@ -45,7 +45,7 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         fun notifyIfNew(ctx: Context, release: UpdateChecker.Release): Boolean {
             if (!UpdateChecker.isNewer(release)) return false
             if (!NotificationManagerCompat.from(ctx).areNotificationsEnabled()) return false
-            if (!UpdateChecker.markNotified(ctx, release.version)) return false
+            if (!UpdateChecker.shouldNotify(ctx, release.version)) return false
 
             val manager = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -84,6 +84,7 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 .build()
             return try {
                 manager.notify(NOTIFICATION_ID, notification)
+                UpdateChecker.markNotified(ctx, release.version)
                 true
             } catch (_: SecurityException) {
                 false

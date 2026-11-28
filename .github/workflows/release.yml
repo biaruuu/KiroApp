@@ -120,3 +120,17 @@ jobs:
           name: Kiro v${{ steps.version.outputs.version }}
           body_path: RELEASE_NOTES.md
           files: Kiro-${{ steps.version.outputs.version }}.apk
+
+      # Apps older than 1.0.0 only notice releases whose tag number is above 1.116.1. So every release also gets a
+      # copy under such a tag (same APK, same notes, same title); newer apps read the title and the build number.
+      - name: Compatibility release for older apps
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          CODE="$(grep -oP 'versionCode = \K[0-9]+' app/build.gradle.kts | head -1)"
+          LEGACY="1.117.$((CODE - 221))"
+          if [ "$((CODE - 221))" -lt 0 ]; then exit 0; fi
+          if gh release view "v$LEGACY" >/dev/null 2>&1; then echo "v$LEGACY already exists"; exit 0; fi
+          mkdir -p legacy
+          gh release download "v$VERSION" -p '*.apk' -D legacy
+          gh release view "v$VERSION" --json body --jq .body > legacy/notes.md
+          gh release create "v$LEGACY" legacy/*.apk --title "Kiro v$VERSION" --notes-file legacy/notes.md --target main

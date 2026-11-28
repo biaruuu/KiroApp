@@ -74,7 +74,9 @@ object UpdateChecker {
 
     private fun parse(json: JSONObject): Release? {
         if (json.optBoolean("draft")) return null
-        val version = json.optString("tag_name").removePrefix("v")
+        // The release title ("Kiro v1.0.1") is the version people see; the tag can differ (see the release workflow).
+        val named = Regex("v?(\\d+\\.\\d+\\.\\d+)").find(json.optString("name"))?.groupValues?.get(1)
+        val version = named ?: json.optString("tag_name").removePrefix("v")
         if (version.isEmpty()) return null
         val apk = json.optJSONArray("assets")?.let { arr ->
             (0 until arr.length()).map { arr.getJSONObject(it) }
@@ -157,11 +159,15 @@ object UpdateChecker {
         unread.value = false
     }
 
-    /** Returns true if this version has not been announced with a notification yet (and marks it). */
-    fun markNotified(c: Context, version: String): Boolean {
+    /** True when this version has not been announced yet, or the last announcement is over 12 hours old (it may have been swiped away). */
+    fun shouldNotify(c: Context, version: String): Boolean {
         val p = prefs(c)
-        if (p.getString("notified_version", null) == version) return false
-        p.edit().putString("notified_version", version).apply()
-        return true
+        if (p.getString("notified_version", null) != version) return true
+        return System.currentTimeMillis() - p.getLong("notified_at", 0L) > 12 * 3600_000L
+    }
+
+    /** Remembers an announcement that really reached the notification shade. */
+    fun markNotified(c: Context, version: String) {
+        prefs(c).edit().putString("notified_version", version).putLong("notified_at", System.currentTimeMillis()).apply()
     }
 }

@@ -4,6 +4,12 @@ All notable changes to Kiro are documented here. Every release publishes the
 matching section below as its release notes, so add an entry for each new version
 **before** releasing it.
 
+## [1.0.1]
+
+### Improved
+- Update notifications are more reliable: Kiro reminds you again if you swipe it away, and only counts an update as announced once the notification really appeared.
+- Phones on older versions are now told about this release too.
+
 ## [1.0.0]
 
 ### Kiro is now available worldwide
