@@ -1,6 +1,5 @@
 package com.biaruuu.kiro.ui.components
 
-import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background

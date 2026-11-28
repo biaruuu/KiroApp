@@ -4,6 +4,11 @@ All notable changes to Kiro are documented here. Every release publishes the
 matching section below as its release notes, so add an entry for each new version
 **before** releasing it.
 
+## [1.0.3]
+
+### Fixed
+- Build fix for the Community tab counter.
+
 ## [1.0.2]
 
 ### Improved
