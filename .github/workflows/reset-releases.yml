@@ -1,0 +1,22 @@
+name: Reset releases
+
+on: workflow_dispatch
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  reset:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Delete every release and tag
+        run: |
+          gh release list --limit 1000 --json tagName --jq '.[].tagName' \
+            | xargs -P 8 -I{} gh release delete {} --cleanup-tag --yes
+
+      - name: Publish the fresh 1.0.0
+        run: gh workflow run release.yml --ref main
