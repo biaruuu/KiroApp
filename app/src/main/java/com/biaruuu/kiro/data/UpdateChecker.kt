@@ -31,11 +31,11 @@ object UpdateChecker {
         APIS.mapNotNull { fetch("$it/latest") }.fold(null as Release?) { best, r -> if (best == null || outranks(r, best)) r else best }
 
     private fun outranks(a: Release, b: Release): Boolean =
-        if (a.code > 0 && b.code > 0) a.code > b.code else isNewer(a.version, b.version)
+        a.code > b.code
 
-    /** True when [r] is newer than the installed app. The build number decides; the version text is only a fallback. */
+    /** True when [r] is newer than the installed app. Only the build number decides (releases from before build numbers carry none and never count). */
     fun isNewer(r: Release): Boolean =
-        if (r.code > 0) r.code > BuildConfig.VERSION_CODE else isNewer(r.version, currentVersion)
+        r.code > BuildConfig.VERSION_CODE
 
     /** Set while the installed app is older than the newest release: the app then shows the "please update" page. */
     val required = MutableStateFlow<Release?>(null)
