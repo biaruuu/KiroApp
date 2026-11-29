@@ -300,76 +300,158 @@ fun AdminPage() {
 
 @Composable
 private fun OnlineTab() {
-    var users by remember { mutableStateOf<List<PresenceUser>>(emptyList()) }
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("kiro_global", android.content.Context.MODE_PRIVATE) }
+    var token by remember { mutableStateOf(prefs.getString("admin_token", "").orEmpty().trim()) }
+    var draft by remember { mutableStateOf("") }
+    val roster by com.biaruuu.kiro.data.GlobalSocket.roster.collectAsState()
+    val rosterError by com.biaruuu.kiro.data.GlobalSocket.rosterError.collectAsState()
+    val connected by com.biaruuu.kiro.data.GlobalSocket.connected.collectAsState()
+    // The server pushes the list the moment someone arrives, leaves or starts a video.
+    DisposableEffect(token) {
+        if (token.isNotBlank()) com.biaruuu.kiro.data.GlobalSocket.adminWatch(token)
+        onDispose { com.biaruuu.kiro.data.GlobalSocket.adminStop() }
+    }
+    LaunchedEffect(connected) { if (connected && token.isNotBlank()) com.biaruuu.kiro.data.GlobalSocket.adminWatch(token) }
+
+    // People who were here earlier (from the saved list), shown below the live ones.
+    var known by remember { mutableStateOf<List<PresenceUser>>(emptyList()) }
     DisposableEffect(Unit) {
         val reg = FirebaseFirestore.getInstance().collection("presence").addSnapshotListener { snap, _ ->
             if (snap == null) return@addSnapshotListener
-            users = snap.documents.map { d ->
-                val w = d.get("watching") as? Map<*, *>
-                PresenceUser(
-                    d.id, d.getString("username").orEmpty().ifBlank { "User" }, d.getBoolean("online") == true,
-                    d.getLong("lastSeen") ?: 0L, d.getString("version").orEmpty(),
-                    w?.let { "${it["title"] ?: "Unknown"} · Episode ${it["episode"] ?: "?"}" },
-                )
+            known = snap.documents.map { d ->
+                PresenceUser(d.id, d.getString("username").orEmpty().ifBlank { "User" }, false, d.getLong("lastSeen") ?: 0L, d.getString("version").orEmpty(), null)
             }
         }
         onDispose { reg.remove() }
     }
-    LaunchedEffect(Unit) {
-        while (true) {
-            kotlinx.coroutines.delay(10_000L)
-            now = System.currentTimeMillis()
-        }
-    }
-    val online = users.filter { it.online && now - it.lastSeen < ONLINE_WINDOW_MS }
-    val watching = online.filter { it.watching != null }
-    val browsing = online.filter { it.watching == null }
-    val recent = users.filter { it !in online }.sortedByDescending { it.lastSeen }.take(30)
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(15_000L); now = System.currentTimeMillis() } }
 
-    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = AdmListPad, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AdmStat(online.size.toString(), "Online", Modifier.weight(1f))
-                AdmStat(watching.size.toString(), "Watching", Modifier.weight(1f))
-                AdmStat(users.size.toString(), "Known users", Modifier.weight(1f))
+    var filter by remember { mutableIntStateOf(0) }
+    val live = roster?.users.orEmpty()
+    val watching = live.filter { it.title.isNotEmpty() }
+    val browsing = live.filter { it.title.isEmpty() }
+    val guests = ((roster?.total ?: 0) - live.size).coerceAtLeast(0)
+    val shown = when (filter) { 1 -> watching; 2 -> browsing; else -> watching + browsing }
+    val liveIds = live.map { it.uid }.toSet()
+    val recent = known.filter { it.uid !in liveIds }.sortedByDescending { it.lastSeen }.take(20)
+
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        val cols = if (maxWidth >= 520.dp) 2 else 1
+        LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = AdmListPad, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item {
+                AdmCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val pulse by androidx.compose.animation.core.rememberInfiniteTransition(label = "pulse").animateFloat(
+                            0.35f, 1f,
+                            androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(900), androidx.compose.animation.core.RepeatMode.Reverse),
+                            label = "pulse",
+                        )
+                        Box(Modifier.size(10.dp).clip(CircleShape).background(if (connected && roster != null) Green.copy(alpha = pulse) else Color(0xFF55555A)))
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (!connected) "Connecting…" else if (roster == null) "Waiting for the list…" else "Live", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text("${roster?.total ?: 0}", color = KiroText, fontSize = 44.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
+                        Spacer(Modifier.width(8.dp))
+                        Text("online now", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp))
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AdmStat(watching.size.toString(), "Watching", Modifier.weight(1f))
+                        AdmStat(browsing.size.toString(), "Browsing", Modifier.weight(1f))
+                        AdmStat(guests.toString(), "Signed out", Modifier.weight(1f))
+                    }
+                }
             }
-            Spacer(Modifier.height(4.dp))
-            Text("Signed-in users with Kiro open. Updates live.", color = Muted, fontSize = 12.sp)
-        }
-        if (watching.isNotEmpty()) {
-            item { AdmLabel("Watching now") }
-            items(watching, key = { "w:" + it.uid }) { u -> UserRow(u, true, now) }
-        }
-        if (browsing.isNotEmpty()) {
-            item { AdmLabel("Browsing") }
-            items(browsing, key = { "o:" + it.uid }) { u -> UserRow(u, true, now) }
-        }
-        if (online.isEmpty()) {
-            item { Text("Nobody is online right now.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp)) }
-        }
-        if (recent.isNotEmpty()) {
-            item { AdmLabel("Recently active") }
-            items(recent, key = { "r:" + it.uid }) { u -> UserRow(u, false, now) }
+            if (token.isBlank() || rosterError != null) {
+                item {
+                    AdmCard {
+                        AdmSectionTitle("Connect", rosterError ?: "Enter your admin token once to see who is online, live. It is the same one used for live prompts.")
+                        Spacer(Modifier.height(10.dp))
+                        UnderlineField(
+                            value = draft, onChange = { draft = it }, hint = "Admin token (ADMIN_TOKEN on the server)",
+                            keyboardType = KeyboardType.Password, imeAction = ImeAction.Done, onImeAction = {}, autoFocus = false,
+                            transformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        AdmTextAction("Connect") {
+                            val t = draft.trim()
+                            if (t.isNotEmpty()) { prefs.edit().putString("admin_token", t).apply(); token = t; draft = "" }
+                        }
+                    }
+                }
+            } else {
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AdmPill("All ${live.size}", filter == 0) { filter = 0 }
+                        AdmPill("Watching ${watching.size}", filter == 1) { filter = 1 }
+                        AdmPill("Browsing ${browsing.size}", filter == 2) { filter = 2 }
+                    }
+                }
+                if (shown.isEmpty()) {
+                    item { Text(if (roster == null) "Loading…" else "Nobody here right now.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp)) }
+                }
+                items(shown.chunked(cols), key = { row -> row.first().uid }) { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        row.forEach { u -> LivePeerCard(u, now, Modifier.weight(1f)) }
+                        if (row.size < cols) Spacer(Modifier.weight((cols - row.size).toFloat()))
+                    }
+                }
+            }
+            if (recent.isNotEmpty()) {
+                item { AdmLabel("Earlier") }
+                item {
+                    AdmCard {
+                        recent.forEachIndexed { i, u ->
+                            if (i > 0) Box(Modifier.fillMaxWidth().height(0.5.dp).background(AdmHair))
+                            Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(u.name, color = AdmSoft, fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                                if (u.version.isNotEmpty()) { AdmTag("v${u.version}"); Spacer(Modifier.width(8.dp)) }
+                                Text(ago(u.lastSeen), color = Muted, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun UserRow(u: PresenceUser, online: Boolean, now: Long) {
-    AdmCard {
+private fun LivePeerCard(u: com.biaruuu.kiro.data.GlobalSocket.Peer, now: Long, modifier: Modifier) {
+    AdmCard(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(9.dp).clip(CircleShape).background(if (online) Green else Color(0xFF55555A)))
+            com.biaruuu.kiro.ui.components.DecoratedAvatar(u.avatar, u.name, 40.dp, u.decoration)
             Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(u.name, color = KiroText, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-                Text(
-                    if (online) (u.watching?.let { "Watching: $it" } ?: "Browsing") else "Last seen ${ago(u.lastSeen)}",
-                    color = if (online && u.watching != null) AdmSoft else Muted, fontSize = 12.sp, lineHeight = 17.sp,
-                )
+            Column(Modifier.weight(1f)) {
+                Text(u.name, color = KiroText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                if (u.title.isNotEmpty()) {
+                    Text(
+                        "Watching · ${u.title}${if (u.episode > 0) " · Ep ${u.episode}" else ""}",
+                        color = Green, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                } else {
+                    Text("Browsing", color = Muted, fontSize = 12.sp)
+                }
             }
-            if (u.version.isNotEmpty()) AdmTag("v${u.version}")
+            Spacer(Modifier.width(8.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                if (u.version.isNotEmpty()) AdmTag("v${u.version}")
+                if (u.since > 0) Text(span(now - u.since), color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+            }
         }
+    }
+}
+
+private fun span(ms: Long): String {
+    val m = (ms / 60_000L).coerceAtLeast(0)
+    return when {
+        m < 1 -> "just now"
+        m < 60 -> "${m}m"
+        else -> "${m / 60}h ${m % 60}m"
     }
 }
 

@@ -4,6 +4,12 @@ All notable changes to Kiro are documented here. Every release publishes the
 matching section below as its release notes, so add an entry for each new version
 **before** releasing it.
 
+## [1.0.8]
+
+### Changed
+- Admin: the Online page is now live. People appear, leave and start watching the moment it happens, with their avatar, what they are watching and how long they have been here.
+- A cleaner Online layout with a big live count, filters for Watching and Browsing, and two columns on wide screens.
+
 ## [1.0.7]
 
 ### Changed

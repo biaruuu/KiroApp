@@ -53,6 +53,20 @@ object GlobalSocket {
     /** Phones connected right now. */
     val online = MutableStateFlow(0)
 
+    /** One signed-in person connected right now, as the server reports them to the developer. */
+    class Peer(
+        val uid: String, val name: String, val avatar: String, val decoration: String, val version: String,
+        val title: String, val episode: Int, val since: Long,
+    )
+
+    class Roster(val total: Int, val users: List<Peer>)
+
+    /** Developer only: who is online, pushed live by the server while [adminWatch] is on. */
+    val roster = MutableStateFlow<Roster?>(null)
+    val rosterError = MutableStateFlow<String?>(null)
+    private var watchToken: String? = null
+    private var lastPresence: JSONObject? = null
+
     private val _connected = MutableStateFlow(false)
     val connected: StateFlow<Boolean> = _connected
 
@@ -117,6 +131,8 @@ object GlobalSocket {
                 retry = 0
                 _connected.value = true
                 webSocket.send(JSONObject().put("type", "global_join").toString())
+                lastPresence?.let { webSocket.send(it.toString()) }
+                watchToken?.let { webSocket.send(JSONObject().put("type", "admin_watch").put("token", it).toString()) }
                 CommunityChat.onConnected()
             }
 
@@ -165,7 +181,25 @@ object GlobalSocket {
             "announcement_end" -> if (current.value?.id == m.optString("id")) current.value = null
             "announce_ok" -> pending?.invoke(null).also { pending = null }
             "chat_msg", "chat_mention", "chat_typing", "chat_deleted", "chat_new" -> CommunityChat.onSocket(m.optString("type"), m)
-            "error" -> pending?.invoke(m.optString("message", "failed")).also { pending = null }
+            "presence_list" -> {
+                val arr = m.optJSONArray("users")
+                val list = ArrayList<Peer>()
+                if (arr != null) for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    list.add(Peer(
+                        o.optString("uid"), o.optString("name"), o.optString("avatar"), o.optString("decoration"), o.optString("version"),
+                        o.optString("title"), o.optInt("episode"), o.optLong("since"),
+                    ))
+                }
+                rosterError.value = null
+                roster.value = Roster(m.optInt("total"), list)
+            }
+            "error" -> {
+                if (watchToken != null && (m.optString("code") == "forbidden" || m.optString("code") == "announce_disabled")) {
+                    rosterError.value = if (m.optString("code") == "forbidden") "That admin token is wrong." else "ADMIN_TOKEN is not set on the server."
+                    watchToken = null
+                } else pending?.invoke(m.optString("message", "failed")).also { pending = null }
+            }
         }
     }
 
@@ -213,6 +247,25 @@ object GlobalSocket {
                 done("No answer from the server.")
             }
         }
+    }
+
+    /** Tells the server who this phone's user is and what they are watching (null clears it, e.g. when signed out). */
+    fun sendPresence(o: JSONObject?) {
+        val msg = o ?: JSONObject().put("type", "presence_clear")
+        lastPresence = o
+        sendJson(msg)
+    }
+
+    /** Developer only: start receiving the live list of who is online. */
+    fun adminWatch(token: String) {
+        watchToken = token
+        rosterError.value = null
+        sendJson(JSONObject().put("type", "admin_watch").put("token", token))
+    }
+
+    fun adminStop() {
+        watchToken = null
+        sendJson(JSONObject().put("type", "admin_unwatch"))
     }
 
     fun hide(token: String) {

@@ -22,5 +22,13 @@ object Presence {
             } else null,
         )
         FirebaseFirestore.getInstance().collection("presence").document(uid).set(data)
+        // The same news goes over the live socket, so the developer sees it the moment it happens.
+        val p = ProfileRepository.profile.value
+        GlobalSocket.sendPresence(
+            if (!online || p.username.isBlank()) null else org.json.JSONObject()
+                .put("type", "presence_set").put("uid", uid).put("name", p.username).put("avatar", p.avatar)
+                .put("decoration", p.decoration).put("version", BuildConfig.VERSION_NAME)
+                .put("watching", if (w != null) org.json.JSONObject().put("title", w.title).put("episode", w.episode) else null),
+        )
     }
 }
