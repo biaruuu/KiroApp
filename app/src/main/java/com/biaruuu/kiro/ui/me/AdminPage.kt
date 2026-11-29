@@ -69,7 +69,7 @@ private val AdmRed = Color(0xFFFF6B6B)
 private val Green = Color(0xFF3DDC84)
 private const val ONLINE_WINDOW_MS = 90_000L
 
-private class PresenceUser(val uid: String, val name: String, val online: Boolean, val lastSeen: Long, val version: String, val watching: String?)
+private class PresenceUser(val uid: String, val name: String, val online: Boolean, val lastSeen: Long, val version: String, val watching: String?, val title: String = "", val episode: Int = 0)
 private class Letter(val id: String, val name: String, val message: String, val version: String, val createdAt: Long, val topic: String)
 private class Report(val id: String, val title: String, val episode: Int, val provider: String, val tried: String, val quality: String, val problem: String, val device: String, val version: String, val createdAt: Long)
 
@@ -223,10 +223,20 @@ fun AdminPage() {
     }
 
     // A home with one card per tool; each opens its own page.
+    var onlineCount by remember { mutableIntStateOf(0) }
+    DisposableEffect(Unit) {
+        val reg = FirebaseFirestore.getInstance().collection("presence").addSnapshotListener { snap, _ ->
+            if (snap == null) return@addSnapshotListener
+            val t = System.currentTimeMillis()
+            onlineCount = snap.documents.count { it.getBoolean("online") == true && t - (it.getLong("lastSeen") ?: 0L) < ONLINE_WINDOW_MS }
+        }
+        onDispose { reg.remove() }
+    }
+    val liveOnline by com.biaruuu.kiro.data.GlobalSocket.roster.collectAsState()
     var section by remember { mutableStateOf<Int?>(null) }
     androidx.activity.compose.BackHandler(enabled = section != null) { section = null }
     val tools = listOf(
-        Triple("Online", "Who is using Kiro and what they are watching", 0),
+        Triple("Online", "Who is using Kiro right now and what they are watching", maxOf(onlineCount, liveOnline?.users?.size ?: 0)),
         Triple("Letters", "Messages users sent from the app", letterCount),
         Triple("Reports", "Broken episode reports from the player", reportCount),
         Triple("Announce", "Send news to every user's Notifications", 0),
@@ -321,7 +331,11 @@ private fun OnlineTab() {
         val reg = FirebaseFirestore.getInstance().collection("presence").addSnapshotListener { snap, _ ->
             if (snap == null) return@addSnapshotListener
             known = snap.documents.map { d ->
-                PresenceUser(d.id, d.getString("username").orEmpty().ifBlank { "User" }, false, d.getLong("lastSeen") ?: 0L, d.getString("version").orEmpty(), null)
+                val w = d.get("watching") as? Map<*, *>
+                PresenceUser(
+                    d.id, d.getString("username").orEmpty().ifBlank { "User" }, d.getBoolean("online") == true, d.getLong("lastSeen") ?: 0L,
+                    d.getString("version").orEmpty(), null, (w?.get("title") as? String).orEmpty(), (w?.get("episode") as? Number)?.toInt() ?: 0,
+                )
             }
         }
         onDispose { reg.remove() }
@@ -329,11 +343,20 @@ private fun OnlineTab() {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(15_000L); now = System.currentTimeMillis() } }
 
+    var waited by remember { mutableStateOf(false) }
+    LaunchedEffect(token, connected) { waited = false; kotlinx.coroutines.delay(8_000L); waited = true }
+
     var filter by remember { mutableIntStateOf(0) }
-    val live = roster?.users.orEmpty()
+    val socketUsers = roster?.users.orEmpty()
+    val socketIds = socketUsers.map { it.uid }.toSet()
+    // People on older builds (or when the live feed is not answering) still show up from the saved list.
+    val saved = known.filter { it.online && now - it.lastSeen < ONLINE_WINDOW_MS && it.uid !in socketIds }
+        .map { com.biaruuu.kiro.data.GlobalSocket.Peer(it.uid, it.name, "", "", it.version, it.title, it.episode, 0L) }
+    val live = socketUsers + saved
     val watching = live.filter { it.title.isNotEmpty() }
     val browsing = live.filter { it.title.isEmpty() }
-    val guests = ((roster?.total ?: 0) - live.size).coerceAtLeast(0)
+    val total = maxOf(roster?.total ?: 0, live.size)
+    val guests = (total - live.size).coerceAtLeast(0)
     val shown = when (filter) { 1 -> watching; 2 -> browsing; else -> watching + browsing }
     val liveIds = live.map { it.uid }.toSet()
     val recent = known.filter { it.uid !in liveIds }.sortedByDescending { it.lastSeen }.take(20)
@@ -351,11 +374,11 @@ private fun OnlineTab() {
                         )
                         Box(Modifier.size(10.dp).clip(CircleShape).background(if (connected && roster != null) Green.copy(alpha = pulse) else Color(0xFF55555A)))
                         Spacer(Modifier.width(8.dp))
-                        Text(if (!connected) "Connecting…" else if (roster == null) "Waiting for the list…" else "Live", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        Text(if (!connected) "Connecting…" else if (roster != null) "Live" else if (waited) "Saved list · not live" else "Waiting for the live list…", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     }
                     Spacer(Modifier.height(6.dp))
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Text("${roster?.total ?: 0}", color = KiroText, fontSize = 44.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
+                        Text("$total", color = KiroText, fontSize = 44.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
                         Spacer(Modifier.width(8.dp))
                         Text("online now", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp))
                     }
@@ -364,6 +387,18 @@ private fun OnlineTab() {
                         AdmStat(watching.size.toString(), "Watching", Modifier.weight(1f))
                         AdmStat(browsing.size.toString(), "Browsing", Modifier.weight(1f))
                         AdmStat(guests.toString(), "Signed out", Modifier.weight(1f))
+                    }
+                }
+            }
+            if (roster == null && waited && connected && token.isNotBlank() && rosterError == null) {
+                item {
+                    AdmCard {
+                        Text("The live connection isn't answering yet.", color = KiroText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Redeploy the Kiro server (kirobackend) on Render and make sure ADMIN_TOKEN is set. Until then this list comes from the saved presence, which refreshes about every 30 seconds.",
+                            color = Muted, fontSize = 12.sp, lineHeight = 17.sp,
+                        )
                     }
                 }
             }
@@ -441,7 +476,7 @@ private fun LivePeerCard(u: com.biaruuu.kiro.data.GlobalSocket.Peer, now: Long, 
             Spacer(Modifier.width(8.dp))
             Column(horizontalAlignment = Alignment.End) {
                 if (u.version.isNotEmpty()) AdmTag("v${u.version}")
-                if (u.since > 0) Text(span(now - u.since), color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+                if (u.since > 0L) Text(span(now - u.since), color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
             }
         }
     }

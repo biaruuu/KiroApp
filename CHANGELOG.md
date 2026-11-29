@@ -4,6 +4,14 @@ All notable changes to Kiro are documented here. Every release publishes the
 matching section below as its release notes, so add an entry for each new version
 **before** releasing it.
 
+## [1.0.9]
+
+### Fixed
+- Admin: the Online page always shows who is here. When the live connection is not answering it falls back to the saved list (people on older builds included) and says so.
+
+### Added
+- Admin: a live count badge on the Online tool, and a message that explains what to do if the live list is silent.
+
 ## [1.0.8]
 
 ### Changed
