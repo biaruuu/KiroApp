@@ -1,3 +1,8 @@
+## [1.0.13]
+
+### Changed
+- Subtitles got a thicker black outline, a soft shadow underneath and slightly bolder letters, so they stand out on bright scenes.
+
 ## [1.0.12]
 
 ### Changed
