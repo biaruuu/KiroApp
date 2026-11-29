@@ -1,3 +1,8 @@
+## [1.0.14]
+
+### Changed
+- Subtitles are back to the previous look (clean outline, no extra shadow), and italic lines now use the real Trebuchet MS Italic font.
+
 ## [1.0.13]
 
 ### Changed

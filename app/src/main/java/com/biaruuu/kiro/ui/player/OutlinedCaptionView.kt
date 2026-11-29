@@ -91,16 +91,6 @@ class OutlinedCaptionView @JvmOverloads constructor(
         // The stroke is centred on the glyph edge, so half of it is hidden under the fill:
         // 0.16 x size leaves ~3.3 px of black around a 41 px letter, like the reference.
         strokePaint.strokeWidth = size * OUTLINE_RATIO
-        // A touch of weight on the white letters, like the reference's slightly bolder face.
-        fillPaint.style = Paint.Style.FILL_AND_STROKE
-        fillPaint.strokeWidth = size * 0.025f
-        fillPaint.strokeJoin = Paint.Join.ROUND
-        // Soft dark halo under the outline, so the text stays readable on bright pictures.
-        if (edgeType == CaptionStyleCompat.EDGE_TYPE_OUTLINE) {
-            strokePaint.setShadowLayer(size * 0.14f, 0f, size * 0.045f, Color.argb(0xB0, 0, 0, 0))
-        } else {
-            strokePaint.clearShadowLayer()
-        }
         if (edgeType == CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW) {
             fillPaint.setShadowLayer(size * 0.10f, size * 0.04f, size * 0.06f, Color.argb(0xD9, 0, 0, 0))
         } else {
@@ -208,7 +198,7 @@ class OutlinedCaptionView @JvmOverloads constructor(
 
     private companion object {
         /** Stroke width as a share of the text size (half of it shows outside the letters). */
-        const val OUTLINE_RATIO = 0.21f
+        const val OUTLINE_RATIO = 0.16f
         /** Gap under the captions as a share of the video height. */
         const val BOTTOM_FRACTION = 0.056f
         /** Longest line as a share of the video width. */
