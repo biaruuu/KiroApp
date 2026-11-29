@@ -1,3 +1,8 @@
+## [1.0.12]
+
+### Changed
+- Subtitles now match the reference exactly: Trebuchet at the same size relative to the video (a little bigger than before), with a thick black outline, in the same place near the bottom. The size follows the picture height, so it looks the same on every phone and in the small party picture.
+
 ## [1.0.11]
 
 ### Changed

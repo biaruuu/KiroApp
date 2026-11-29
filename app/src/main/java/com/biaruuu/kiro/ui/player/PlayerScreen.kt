@@ -711,7 +711,7 @@ fun PlayerScreen(
         )
     } else subStyle
     // The small picture on the room page gets smaller captions so they fit it, like a mini player.
-    val capScale = if (party != null && !fullscreen) 0.5f else 1f
+    val capScale = 1f // sizes follow the picture height, so the small picture needs no extra shrinking
     LaunchedEffect(playerView, shownSubStyle, capScale) {
         playerView?.kiroCaptions()?.applyKiroStyle(context, shownSubStyle, capScale)
     }
@@ -2387,7 +2387,7 @@ private fun CaptionPreview(style: SubtitleStyle) {
             factory = { ctx -> OutlinedCaptionView(ctx) },
             update = { v ->
                 v.setCues(listOf(androidx.media3.common.text.Cue.Builder().setText("I doubt you actually like me,\nShirakawa-san.").build()))
-                v.applyKiroStyle(v.context, style, 0.8f)
+                v.applyKiroStyle(v.context, style, 2.6f)
             },
         )
     }

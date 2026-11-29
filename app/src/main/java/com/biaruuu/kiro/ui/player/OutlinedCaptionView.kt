@@ -40,6 +40,8 @@ class OutlinedCaptionView @JvmOverloads constructor(
     private var cues: List<Cue> = emptyList()
     private var blocks: List<Block> = emptyList()
     private var textSizePx = 40f
+    private var sizeFraction = 0.0572f
+    private var minSizePx = 0f
     private var edgeType = CaptionStyleCompat.EDGE_TYPE_OUTLINE
     private var boxColor = Color.TRANSPARENT
     private var italicFace: Typeface? = null
@@ -65,28 +67,40 @@ class OutlinedCaptionView @JvmOverloads constructor(
         rebuild()
     }
 
-    fun setCaptionStyle(typeface: Typeface, textSizePx: Float, edgeType: Int, boxColor: Int, italic: Typeface? = null) {
+    /**
+     * [sizeFraction] is the text size as a share of the video's height, so captions look the same on every
+     * screen: 0.0572 is the reference (a 41 px font on a 720 px high picture). [minSizePx] keeps tiny pictures readable.
+     */
+    fun setCaptionStyle(typeface: Typeface, sizeFraction: Float, minSizePx: Float, edgeType: Int, boxColor: Int, italic: Typeface? = null) {
         this.italicFace = italic
-        this.textSizePx = textSizePx
+        this.sizeFraction = sizeFraction
+        this.minSizePx = minSizePx
         this.edgeType = edgeType
         this.boxColor = boxColor
-        for (p in arrayOf(fillPaint, strokePaint)) {
-            p.typeface = typeface
-            p.textSize = textSizePx
-        }
+        fillPaint.typeface = typeface
+        strokePaint.typeface = typeface
+        applySize()
+        rebuild()
+    }
+
+    private fun applySize() {
+        val size = maxOf(height * sizeFraction, minSizePx).coerceAtLeast(8f)
+        textSizePx = size
+        fillPaint.textSize = size
+        strokePaint.textSize = size
         // The stroke is centred on the glyph edge, so half of it is hidden under the fill:
-        // 0.15 x size gives a visible outline of ~7.5% of the text size, like the reference.
-        strokePaint.strokeWidth = textSizePx * OUTLINE_RATIO
+        // 0.16 x size leaves ~3.3 px of black around a 41 px letter, like the reference.
+        strokePaint.strokeWidth = size * OUTLINE_RATIO
         if (edgeType == CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW) {
-            fillPaint.setShadowLayer(textSizePx * 0.10f, textSizePx * 0.04f, textSizePx * 0.06f, Color.argb(0xD9, 0, 0, 0))
+            fillPaint.setShadowLayer(size * 0.10f, size * 0.04f, size * 0.06f, Color.argb(0xD9, 0, 0, 0))
         } else {
             fillPaint.clearShadowLayer()
         }
-        rebuild()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
+        applySize()
         rebuild()
     }
 
@@ -184,7 +198,7 @@ class OutlinedCaptionView @JvmOverloads constructor(
 
     private companion object {
         /** Stroke width as a share of the text size (half of it shows outside the letters). */
-        const val OUTLINE_RATIO = 0.15f
+        const val OUTLINE_RATIO = 0.16f
         /** Gap under the captions as a share of the video height. */
         const val BOTTOM_FRACTION = 0.056f
         /** Longest line as a share of the video width. */
@@ -195,10 +209,12 @@ class OutlinedCaptionView @JvmOverloads constructor(
 /** Applies a [SubtitleStyle] (font, size, background, edge) to the custom caption view. */
 fun OutlinedCaptionView.applyKiroStyle(context: Context, style: SubtitleStyle, scale: Float = 1f) {
     val density = context.resources.displayMetrics.density
-    val sizePx = SubtitleOptions.sizes[style.size].second * SubtitleOptions.TEXT_SCALE * scale * density
+    // Medium (18) is the reference size; Small, Large and Extra Large scale from it.
+    val fraction = SubtitleOptions.HEIGHT_FRACTION * (SubtitleOptions.sizes[style.size].second / 18f) * scale
     setCaptionStyle(
         SubtitleOptions.typeface(context, style.font),
-        sizePx,
+        fraction,
+        11f * density,
         SubtitleOptions.edges[style.edge].second,
         SubtitleOptions.backgrounds[style.background].second,
         SubtitleOptions.italicTypeface(context, style.font),

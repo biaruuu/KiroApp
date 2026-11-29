@@ -56,6 +56,12 @@ object SubtitleOptions {
     /** Captions are drawn at 1.1x the chosen size, in dp. Medium = ~5.5% of the video height. */
     const val TEXT_SCALE = 1.1f
 
+    /**
+     * Medium captions are this share of the video height: Trebuchet at 41 px on a 720 px high picture,
+     * measured from the reference screenshots.
+     */
+    const val HEIGHT_FRACTION = 0.0572f
+
     /** Gap under the captions, as a fraction of the video height (the reference sits ~5.5% up). */
     const val BOTTOM_FRACTION = 0.055f
 
