@@ -41,6 +41,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -1005,7 +1007,21 @@ private fun ReleaseTab() {
                 )
                 Spacer(Modifier.height(8.dp))
                 Text("This phone: build $mine  ·  live for everyone: build ${if (live > 0) live else "none yet"}", color = AdmSoft, fontSize = 12.sp)
-                status?.let { Text(it, color = if (it.startsWith("Done")) Muted else AdmRed, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
+                status?.let { Text(it, color = if (it.startsWith("Done") || it.startsWith("Found") || it.startsWith("No newer")) Muted else AdmRed, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
+                val ctx = LocalContext.current
+                val scope = rememberCoroutineScope()
+                AdmTextAction("Check for a new build now") {
+                    scope.launch {
+                        com.biaruuu.kiro.data.Rollout.allowed(force = true)
+                        val r = com.biaruuu.kiro.data.UpdateChecker.latest()
+                        if (r != null && com.biaruuu.kiro.data.UpdateChecker.isNewer(r)) {
+                            com.biaruuu.kiro.data.UpdateChecker.onLatest(ctx, r)
+                            com.biaruuu.kiro.data.UpdateChecker.resetNotified(ctx)
+                            val shown = com.biaruuu.kiro.data.UpdateWorker.notifyIfNew(ctx, r)
+                            status = "Found ${r.version}${if (r.testing) " (test build)" else ""}." + if (shown) " Notification sent." else " Turn on Kiro notifications in system settings to get the alert."
+                        } else status = "No newer build visible to this account yet."
+                    }
+                }
             }
         }
         val rows = list

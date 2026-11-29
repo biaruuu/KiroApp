@@ -14,7 +14,22 @@ object Rollout {
     private var value = 0
     private var at = 0L
 
-    fun isAdminNow(): Boolean = FirebaseAuth.getInstance().currentUser?.email.equals(Admin.EMAIL, ignoreCase = true)
+    private var prefs: android.content.SharedPreferences? = null
+
+    /** Lets the background check know the developer is signed in even before Firebase has restored the session. */
+    fun attach(context: android.content.Context) {
+        if (prefs == null) prefs = context.applicationContext.getSharedPreferences("kiro_update", android.content.Context.MODE_PRIVATE)
+    }
+
+    /** Called while the app is open with the signed-in account's state. */
+    fun remember(context: android.content.Context, admin: Boolean, signedOut: Boolean) {
+        attach(context)
+        if (admin) prefs?.edit()?.putBoolean("admin", true)?.apply()
+        else if (signedOut) prefs?.edit()?.putBoolean("admin", false)?.apply()
+    }
+
+    fun isAdminNow(): Boolean =
+        FirebaseAuth.getInstance().currentUser?.email.equals(Admin.EMAIL, ignoreCase = true) || prefs?.getBoolean("admin", false) == true
 
     /** The newest build number that is live for everyone. */
     suspend fun allowed(force: Boolean = false): Int {

@@ -26,6 +26,7 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 
     override suspend fun doWork(): Result {
         com.biaruuu.kiro.ui.i18n.I18n.ensure(applicationContext)
+        Rollout.attach(applicationContext)
         val release = UpdateChecker.latest() ?: return Result.success()
         UpdateChecker.onLatest(applicationContext, release)
         notifyIfNew(applicationContext, release)

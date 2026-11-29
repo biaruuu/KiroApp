@@ -198,6 +198,11 @@ object UpdateChecker {
         return System.currentTimeMillis() - p.getLong("notified_at", 0L) > 12 * 3600_000L
     }
 
+    /** Forgets the last announcement so the next check announces again (the Release tab's "Check now"). */
+    fun resetNotified(c: Context) {
+        prefs(c).edit().remove("notified_version").remove("notified_at").apply()
+    }
+
     /** Remembers an announcement that really reached the notification shade. */
     fun markNotified(c: Context, version: String) {
         prefs(c).edit().putString("notified_version", version).putLong("notified_at", System.currentTimeMillis()).apply()

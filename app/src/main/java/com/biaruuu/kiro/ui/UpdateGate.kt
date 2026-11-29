@@ -61,6 +61,12 @@ import kotlinx.coroutines.delay
 fun UpdateGate() {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
+    val auth by com.biaruuu.kiro.data.auth.AuthRepository.state.collectAsState()
+    LaunchedEffect(auth) {
+        com.biaruuu.kiro.data.Rollout.remember(
+            context, com.biaruuu.kiro.data.Admin.isAdmin(auth), auth is com.biaruuu.kiro.data.auth.AuthState.SignedOut,
+        )
+    }
     LaunchedEffect(owner) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {

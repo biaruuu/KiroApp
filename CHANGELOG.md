@@ -4,6 +4,14 @@ All notable changes to Kiro are documented here. Every release publishes the
 matching section below as its release notes, so add an entry for each new version
 **before** releasing it.
 
+## [1.0.6]
+
+### Fixed
+- Update alerts for test builds now reach the developer reliably, including from the background check.
+
+### Added
+- Admin: a "Check for a new build now" button in the Release tool.
+
 ## [1.0.5]
 
 ### Changed
