@@ -323,7 +323,6 @@ fun CommunityScreen(onBack: () -> Unit = {}, backEnabled: Boolean = true, modifi
 
         // Composer: one rounded bar, like Discord
         val canSend = (field.text.isNotBlank() || photo != null) && !sending
-        val focus = androidx.compose.ui.focus.LocalFocusManager.current
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp).heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(24.dp)).background(KiroSurface).border(1.dp, KiroOutline, RoundedCornerShape(24.dp))
