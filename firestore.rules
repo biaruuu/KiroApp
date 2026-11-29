@@ -41,6 +41,12 @@ service cloud.firestore {
       allow update: if false;
     }
 
+    // Staged releases: everyone reads the newest build that is live, only the developer changes it.
+    match /config/{doc} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
     // Announcements and the developer's public card: everyone can read, only the developer can write.
     match /announcements/{id} {
       allow read: if true;

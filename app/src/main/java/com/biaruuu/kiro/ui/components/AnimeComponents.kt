@@ -73,6 +73,8 @@ fun PosterCard(
     tagAtBottom: Boolean = false,
     /** Slimmer look used by the search grid: flatter poster, 13 sp title. */
     compact: Boolean = false,
+    /** Home rows: a small score chip on the poster and "TV · 2025" under the title. */
+    detail: Boolean = false,
 ) {
     val placeholder = remember(anime.id) { parseColor(anime.coverColor) ?: KiroSurface }
     val tag = remember(anime.id) { statusTag(anime.status) }
@@ -82,9 +84,9 @@ fun PosterCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(if (compact) 0.707f else PosterAspect)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(if (detail) 14.dp else 10.dp))
                 .background(KiroSurface)
-                .border(0.5.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp)),
+                .border(0.5.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(if (detail) 14.dp else 10.dp)),
         ) {
             AsyncImage(
                 model = anime.posterUrl,
@@ -92,6 +94,23 @@ fun PosterCard(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
+            val score = if (detail) remember(anime.id) { com.biaruuu.kiro.core.NativeCore.scoreLabel(anime.averageScore) } else null
+            if (!score.isNullOrBlank()) {
+                Text(
+                    text = "★ $score",
+                    color = KiroText,
+                    fontSize = 10.5.sp,
+                    lineHeight = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.6f))
+                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                )
+            }
             if (tag != null) {
                 // Small pill like the reference. Home rows pin it to the top-right corner,
                 // the search grid floats it at the bottom-right.
@@ -123,6 +142,15 @@ fun PosterCard(
             maxLines = titleMaxLines,
             overflow = TextOverflow.Ellipsis,
         )
+        if (detail) {
+            val sub = remember(anime.id) {
+                listOfNotNull(anime.format?.replace('_', ' ')?.let { if (it.length <= 3) it else it.lowercase().replaceFirstChar { c -> c.uppercase() } }, anime.seasonYear.takeIf { it > 0 }?.toString())
+                    .joinToString("  ·  ")
+            }
+            if (sub.isNotEmpty()) {
+                Text(text = sub, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
     }
 }
 
@@ -140,14 +168,14 @@ fun AnimeRow(
             text = title,
             style = MaterialTheme.typography.titleLarge,
             fontSize = dims.sectionTitle,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = (-0.2).sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.3).sp,
             color = MaterialTheme.colorScheme.onBackground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = dims.gutter),
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
         LazyRow(
             contentPadding = PaddingValues(horizontal = dims.gutter),
             horizontalArrangement = Arrangement.spacedBy(dims.cardSpacing),
@@ -157,6 +185,7 @@ fun AnimeRow(
                     anime = anime,
                     onClick = { onAnimeClick(anime) },
                     compact = true,
+                    detail = true,
                     modifier = Modifier.width(dims.cardWidth),
                 )
             }
@@ -181,14 +210,14 @@ fun RankedRow(
             text = title,
             style = MaterialTheme.typography.titleLarge,
             fontSize = dims.sectionTitle,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = (-0.2).sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.3).sp,
             color = MaterialTheme.colorScheme.onBackground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = dims.gutter),
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
         LazyRow(
             contentPadding = PaddingValues(horizontal = dims.gutter),
             horizontalArrangement = Arrangement.spacedBy(dims.cardSpacing),
@@ -200,6 +229,7 @@ fun RankedRow(
                         onClick = { onAnimeClick(anime) },
                         titleMaxLines = 1,
                         compact = true,
+                        detail = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Text(

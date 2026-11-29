@@ -80,12 +80,12 @@ fun ContinueWatchingRow(
             text = "Continue Watching",
             style = MaterialTheme.typography.titleLarge,
             fontSize = dims.sectionTitle,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = (-0.2).sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.3).sp,
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.padding(horizontal = dims.gutter),
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
         LazyRow(
             contentPadding = PaddingValues(horizontal = dims.gutter),
             horizontalArrangement = Arrangement.spacedBy(dims.cardSpacing),
@@ -98,7 +98,7 @@ fun ContinueWatchingRow(
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(16f / 9f)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(com.biaruuu.kiro.ui.theme.KiroSurface),
                     ) {
                         AsyncImage(

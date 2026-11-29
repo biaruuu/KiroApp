@@ -12,7 +12,10 @@ import org.json.JSONObject
 object UpdateChecker {
 
     /** [code] is the build number the release carries (0 when a release does not say). It, not the version text, decides what is newer. */
-    class Release(val version: String, val notes: String, val apkUrl: String, val published: String = "", val code: Int = 0)
+    class Release(val version: String, val notes: String, val apkUrl: String, val published: String = "", val code: Int = 0) {
+        /** True for a build only the developer can see yet (not live for everyone). */
+        var testing: Boolean = false
+    }
 
     // New builds are published to the public Kirodownload repo; the older KiroApp releases are still read so
     // nobody misses an update while the move happens.
@@ -27,11 +30,49 @@ object UpdateChecker {
 
     val currentVersion: String get() = BuildConfig.VERSION_NAME.substringBefore('-')
 
-    suspend fun latest(): Release? =
-        APIS.mapNotNull { fetch("$it/latest") }.fold(null as Release?) { best, r -> if (best == null || outranks(r, best)) r else best }
+    /**
+     * The newest build this person may be offered. Everyone gets builds up to the one the developer made live
+     * (see [Rollout]); the developer also gets the newer test builds, flagged [Release.testing].
+     */
+    suspend fun latest(): Release? {
+        val admin = Rollout.isAdminNow()
+        val allowed = Rollout.allowed()
+        val best = listAll(30).filter { it.code > 0 }
+            .filter { admin || it.code <= allowed || it.code <= BuildConfig.VERSION_CODE }
+            .maxByOrNull { it.code } ?: return null
+        best.testing = best.code > allowed
+        return best
+    }
 
-    private fun outranks(a: Release, b: Release): Boolean =
-        a.code > b.code
+    private val listTags = HashMap<String, String>()
+    private val listCache = HashMap<String, List<Release>>()
+
+    /** Releases from every source, drafts and test tags left out. Repeat checks answer 304 and cost nothing. */
+    private suspend fun listAll(limit: Int): List<Release> = withContext(Dispatchers.IO) {
+        val all = ArrayList<Release>()
+        for (api in APIS) {
+            val url = "$api?per_page=$limit"
+            try {
+                val builder = Request.Builder().url(url).header("Accept", "application/vnd.github+json")
+                synchronized(listTags) { listTags[url] }?.let { builder.header("If-None-Match", it) }
+                HttpClientProvider.get().newCall(builder.build()).execute().use { r ->
+                    if (r.code == 304) {
+                        synchronized(listTags) { listCache[url] }?.let { all.addAll(it) }
+                    } else if (r.isSuccessful) {
+                        val arr = org.json.JSONArray(r.body?.string().orEmpty())
+                        val rows = (0 until arr.length()).mapNotNull { parse(arr.getJSONObject(it)) }.filter { !it.version.contains('-') }
+                        r.header("ETag")?.let { t -> synchronized(listTags) { listTags[url] = t; listCache[url] = rows } }
+                        all.addAll(rows)
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                synchronized(listTags) { listCache[url] }?.let { all.addAll(it) }
+            }
+        }
+        all
+    }
 
     /** True when [r] is newer than the installed app. Only the build number decides (releases from before build numbers carry none and never count). */
     fun isNewer(r: Release): Boolean =
@@ -49,28 +90,19 @@ object UpdateChecker {
         .replace(Regex("[\\w.+-]+@[\\w-]+\\.[\\w.]+"), "")
         .trim()
 
-    /** Newest published versions first, for the Notifications page. */
-    suspend fun recent(limit: Int = 12): List<Release> = withContext(Dispatchers.IO) {
-        val all = ArrayList<Release>()
-        for (api in APIS) {
-            try {
-                val req = Request.Builder().url("$api?per_page=$limit").header("Accept", "application/vnd.github+json").build()
-                HttpClientProvider.get().newCall(req).execute().use { r ->
-                    if (!r.isSuccessful) return@use
-                    val arr = org.json.JSONArray(r.body?.string().orEmpty())
-                    (0 until arr.length()).mapNotNull { parse(arr.getJSONObject(it)) }
-                        .filter { !it.version.contains('-') }
-                        .forEach { all.add(it) }
-                }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (_: Exception) {
-            }
-        }
-        all.distinctBy { it.version }
+    /** Newest published versions first, for the Notifications page. Builds still in testing are hidden from everyone but the developer. */
+    suspend fun recent(limit: Int = 12): List<Release> {
+        val admin = Rollout.isAdminNow()
+        val allowed = Rollout.allowed()
+        return listAll(limit)
+            .filter { admin || it.code == 0 || it.code <= allowed }
+            .distinctBy { it.version }
             .sortedByDescending { it.published }
             .take(limit)
     }
+
+    /** Every build the developer can manage, newest first (the Release tab). */
+    suspend fun all(): List<Release> = listAll(30).filter { it.code > 0 }.distinctBy { it.code }.sortedByDescending { it.code }
 
     private fun parse(json: JSONObject): Release? {
         if (json.optBoolean("draft")) return null

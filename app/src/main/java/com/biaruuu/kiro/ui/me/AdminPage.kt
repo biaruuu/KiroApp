@@ -229,6 +229,7 @@ fun AdminPage() {
         Triple("Announce", "Send news to every user's Notifications", 0),
         Triple("Designs", "Publish avatar decorations", 0),
         Triple("Filipino dub", "Add Filipino dub episodes", 0),
+        Triple("Release", "Test a new version first, then make it live for everyone", 0),
     )
     Column(modifier = Modifier.fillMaxSize()) {
         if (rulesError != null) {
@@ -287,7 +288,8 @@ fun AdminPage() {
                     2 -> ReportsTab()
                     3 -> AnnounceTab()
                     4 -> DesignsTab()
-                    else -> TagalogTab()
+                    5 -> TagalogTab()
+                    else -> ReleaseTab()
                 }
             }
         }
@@ -972,6 +974,69 @@ private fun TagalogTab() {
                         Spacer(Modifier.width(8.dp))
                         AdmDeleteAction(what = "Episode ${e.episode} will no longer appear as a Filipino Dub source.") {
                             com.biaruuu.kiro.data.TagalogDub.delete(e.id)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+/** Staged releases: a new build reaches only the developer until it is made live here. */
+@Composable
+private fun ReleaseTab() {
+    var list by remember { mutableStateOf<List<com.biaruuu.kiro.data.UpdateChecker.Release>?>(null) }
+    var live by remember { mutableIntStateOf(0) }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(tick) {
+        live = com.biaruuu.kiro.data.Rollout.allowed(force = true)
+        list = com.biaruuu.kiro.data.UpdateChecker.all()
+    }
+    val mine = com.biaruuu.kiro.BuildConfig.VERSION_CODE
+    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = AdmListPad, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            AdmCard {
+                AdmSectionTitle(
+                    "Staged releases",
+                    "A new build is offered only to you until you make it live. You get the update to test it; everyone else keeps the version they have.",
+                )
+                Spacer(Modifier.height(8.dp))
+                Text("This phone: build $mine  ·  live for everyone: build ${if (live > 0) live else "none yet"}", color = AdmSoft, fontSize = 12.sp)
+                status?.let { Text(it, color = if (it.startsWith("Done")) Muted else AdmRed, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
+            }
+        }
+        val rows = list
+        if (rows == null) item { AdmEmpty("Loading…") }
+        else if (rows.isEmpty()) item { AdmEmpty("No builds found.") }
+        else items(rows.size) { i ->
+            val r = rows[i]
+            val isLive = r.code <= live
+            AdmCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Kiro ${r.version}", color = KiroText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text("build ${r.code}  ·  ${r.published}", color = Muted, fontSize = 12.sp)
+                    }
+                    AdmTag(if (isLive) "Live" else "Testing", strong = !isLive)
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!isLive) {
+                        AdmTextAction(if (busy) "Saving…" else "Make live for everyone") {
+                            if (!busy) {
+                                busy = true; status = null
+                                com.biaruuu.kiro.data.Rollout.set(r.code) { err -> busy = false; status = err ?: "Done: ${r.version} is live."; if (err == null) tick++ }
+                            }
+                        }
+                    } else if (r.code < live) {
+                        AdmTextAction("Pull back to this", Muted) {
+                            if (!busy) {
+                                busy = true; status = null
+                                com.biaruuu.kiro.data.Rollout.set(r.code) { err -> busy = false; status = err ?: "Done: back to ${r.version}."; if (err == null) tick++ }
+                            }
                         }
                     }
                 }

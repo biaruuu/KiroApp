@@ -1,0 +1,32 @@
+name: Make release live
+
+# Promotes a test build (a pre-release) to the public "latest" release, so apps that only read
+# /releases/latest also see it. Run it after you made the build live in Admin > Release.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to make live, e.g. 1.0.5"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.RELEASES_TOKEN || github.token }}
+      GH_REPO: ${{ secrets.RELEASES_TOKEN && 'biaruuu/Kirodownload' || github.repository }}
+    steps:
+      - name: Promote
+        run: |
+          V="${{ github.event.inputs.version }}"
+          if ! [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "Bad version"; exit 1; fi
+          # the real release and its compatibility copy share the title "Kiro v$V"
+          TAGS="$(gh release list --limit 60 --json tagName,name --jq ".[] | select(.name==\"Kiro v$V\") | .tagName")"
+          [ -n "$TAGS" ] || { echo "No release found for $V"; exit 1; }
+          for T in $TAGS; do
+            if [ "$T" = "v$V" ]; then gh release edit "$T" --prerelease=false --latest
+            else gh release edit "$T" --prerelease=false; fi
+          done

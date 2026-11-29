@@ -4,6 +4,12 @@ All notable changes to Kiro are documented here. Every release publishes the
 matching section below as its release notes, so add an entry for each new version
 **before** releasing it.
 
+## [1.0.5]
+
+### Changed
+- A fresher Home: rounder posters with a score badge and the format and year underneath, and a row of quick-jump chips under the banner that highlights the section you are in.
+- Clearer section titles and softer Continue Watching cards.
+
 ## [1.0.4]
 
 ### Added

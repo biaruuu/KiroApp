@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
@@ -27,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.biaruuu.kiro.data.Anime
@@ -86,13 +89,19 @@ fun HomeScreen(
         )
 
         is HomeUiState.Success -> Box(modifier = modifier.fillMaxSize()) {
+        // Quick jumps: section name -> position in the list. Filled while the list is built, read when the chips draw.
+        val anchors = ArrayList<Pair<String, Int>>()
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 32.dp),
+            contentPadding = PaddingValues(bottom = 40.dp),
             verticalArrangement = Arrangement.spacedBy(dims.rowSpacing),
         ) {
+            anchors.clear()
+            var n = 0
             if (current.content.hero.isNotEmpty()) {
+                n++
                 item(key = "hero", contentType = "hero") {
                     HeroCarousel(
                         heroes = current.content.hero,
@@ -103,17 +112,24 @@ fun HomeScreen(
                     )
                 }
             }
+            item(key = "chips", contentType = "chips") {
+                SectionChips(anchors = anchors, listState = listState, onJump = { i -> scope.launch { listState.animateScrollToItem(i) } })
+            }
+            n++
             if (history.isNotEmpty()) {
+                anchors.add("Continue" to n); n++
                 item(key = "continue", contentType = "continue") {
                     ContinueWatchingRow(items = history, onContinue = onContinue)
                 }
             }
             if (dubbed.isNotEmpty()) {
+                anchors.add("Tagalog Dubbed" to n); n++
                 item(key = "tagalog-dubbed", contentType = "row") {
                     AnimeRow(title = "Tagalog Dubbed", items = dubbed, onAnimeClick = onAnimeClick)
                 }
             }
             current.content.sections.forEachIndexed { index, section ->
+                anchors.add(section.title to n); n++
                 item(key = section.title, contentType = if (section.isRanked) "ranked" else "row") {
                     if (section.isRanked) {
                         RankedRow(title = section.title, items = section.items, onAnimeClick = onAnimeClick)
@@ -123,6 +139,7 @@ fun HomeScreen(
                 }
                 // Right under Trending Now.
                 if (index == 0) {
+                    n += because.size
                     items(because, key = { "by:" + it.title }, contentType = { "row" }) { row ->
                         AnimeRow(title = row.title, items = row.items, onAnimeClick = onAnimeClick)
                     }
@@ -140,6 +157,40 @@ fun HomeScreen(
                     .align(Alignment.TopCenter),
             )
         }
+        }
+    }
+}
+
+/** A slim row of section names under the banner: tap one to jump there; the one in view is highlighted. */
+@Composable
+private fun SectionChips(anchors: List<Pair<String, Int>>, listState: LazyListState, onJump: (Int) -> Unit) {
+    if (anchors.size < 2) return
+    val dims = LocalDimens.current
+    val active by remember(listState) {
+        derivedStateOf {
+            val first = listState.firstVisibleItemIndex
+            anchors.lastOrNull { it.second <= first + 1 }?.second ?: -1
+        }
+    }
+    androidx.compose.foundation.lazy.LazyRow(
+        contentPadding = PaddingValues(horizontal = dims.gutter),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(anchors.size, key = { anchors[it].first }) { i ->
+            val (name, index) = anchors[i]
+            val on = index == active
+            Box(
+                Modifier
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                    .background(if (on) Color.White else com.biaruuu.kiro.ui.theme.KiroSurface)
+                    .clickable { onJump(index) }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                androidx.compose.material3.Text(
+                    name, color = if (on) Color.Black else Color.White.copy(alpha = 0.78f), fontSize = 13.sp,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 1,
+                )
+            }
         }
     }
 }

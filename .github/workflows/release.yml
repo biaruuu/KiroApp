@@ -119,6 +119,9 @@ jobs:
           target_commitish: ${{ secrets.RELEASES_TOKEN && 'main' || github.sha }}
           name: Kiro v${{ steps.version.outputs.version }}
           body_path: RELEASE_NOTES.md
+          # A new build starts as a test build: only the developer is offered it (Admin > Release). Apps that
+          # read /releases/latest never see a pre-release; run the "Make release live" workflow to promote it.
+          prerelease: true
           files: Kiro-${{ steps.version.outputs.version }}.apk
 
       # Apps older than 1.0.0 only notice releases whose tag number is above 1.116.1. So every release also gets a
@@ -133,4 +136,4 @@ jobs:
           mkdir -p legacy
           gh release download "v$VERSION" -p '*.apk' -D legacy
           gh release view "v$VERSION" --json body --jq .body > legacy/notes.md
-          gh release create "v$LEGACY" legacy/*.apk --title "Kiro v$VERSION" --notes-file legacy/notes.md --target main
+          gh release create "v$LEGACY" legacy/*.apk --title "Kiro v$VERSION" --notes-file legacy/notes.md --target main --prerelease
