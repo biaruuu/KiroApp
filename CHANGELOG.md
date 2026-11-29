@@ -4,6 +4,15 @@ All notable changes to Kiro are documented here. Every release publishes the
 matching section below as its release notes, so add an entry for each new version
 **before** releasing it.
 
+## [1.0.4]
+
+### Added
+- GIFs in Community: tap GIF in the message bar to search or browse trending GIFs and send them, animated.
+- A new message bar, closer to Discord: one rounded bar with the add button, GIF, emoji/keyboard switch and a send button that appears when you type.
+
+### Fixed
+- Community keeps the newest message in view when the keyboard opens.
+
 ## [1.0.3]
 
 ### Fixed
