@@ -4,6 +4,12 @@ All notable changes to Kiro are documented here. Every release publishes the
 matching section below as its release notes, so add an entry for each new version
 **before** releasing it.
 
+## [1.0.7]
+
+### Changed
+- A fresher details page: bolder title with score, format, year and status chips, four equal action tiles, a roomier synopsis, a tidier Episodes header with a sort pill, and rounder episode cards with an episode badge.
+- On tablets and landscape the details content is centred in a comfortable reading width.
+
 ## [1.0.6]
 
 ### Fixed

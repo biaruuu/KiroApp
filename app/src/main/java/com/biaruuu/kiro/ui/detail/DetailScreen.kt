@@ -162,6 +162,7 @@ private fun DetailContent(
     val context = LocalContext.current
     val config = LocalConfiguration.current
     val wide = config.screenWidthDp >= 600
+    val contentMax = 760.dp
     val heroHeight = minOf((config.screenWidthDp * 1.18f).dp, (config.screenHeightDp * 0.56f).dp)
         .let { if (wide) minOf(it, 480.dp) else it }
     // The video is 16:9. Make it just big enough to cover the hero (like CSS "cover"), centered
@@ -248,7 +249,7 @@ private fun DetailContent(
         }
     }
 
-    LazyColumn(modifier = Modifier.fillMaxSize()) {
+    LazyColumn(modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         // ---- Hero: the trailer fills it, with rating, title and genres over the video ----
         item(key = "hero") {
             Box(modifier = Modifier.fillMaxWidth().height(heroHeight).clipToBounds().background(Color.Black)) {
@@ -292,61 +293,56 @@ private fun DetailContent(
                 Box(modifier = Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { } })
 
                 Column(
-                    modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 14.dp),
+                    modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = contentMax).fillMaxWidth()
+                        .padding(horizontal = 16.dp).padding(bottom = 12.dp),
                 ) {
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         val rate = ratingLabel(anime.averageScore, detail?.ratingCount ?: 0)
-                        if (rate != null) {
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color.Black.copy(alpha = 0.6f))
-                                    .padding(horizontal = 6.dp, vertical = 3.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.fluent_star_filled),
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(12.dp),
-                                )
-                                Spacer(Modifier.width(3.dp))
-                                Text(rate, color = KiroText, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                        val kind = listOfNotNull(formatLabel(anime.format), anime.seasonYear.takeIf { it > 0 }?.toString()).joinToString(" · ")
+                        val state = statusLabel(anime.status)
+                        Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (rate != null) {
+                                Row(
+                                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(painterResource(R.drawable.fluent_star_filled), null, tint = Color.White, modifier = Modifier.size(12.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(rate, color = KiroText, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                                }
                             }
+                            if (kind.isNotEmpty()) InfoChip(kind)
+                            if (state != null) InfoChip(state)
                         }
-                        Spacer(Modifier.weight(1f))
                         if (trailerId != null && trailerPlaying) {
                             Box(
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.Black.copy(alpha = 0.55f))
-                                    .clickable { muted = !muted },
+                                modifier = Modifier.size(30.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).clickable { muted = !muted },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
-                                    painter = painterResource(
-                                        if (muted) R.drawable.fluent_speaker_mute_filled else R.drawable.fluent_speaker_filled,
-                                    ),
+                                    painter = painterResource(if (muted) R.drawable.fluent_speaker_mute_filled else R.drawable.fluent_speaker_filled),
                                     contentDescription = if (muted) "Unmute" else "Mute",
                                     tint = Color.White,
-                                    modifier = Modifier.size(14.dp),
+                                    modifier = Modifier.size(16.dp),
                                 )
                             }
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(10.dp))
                     Text(
                         anime.displayTitle,
                         color = KiroText,
-                        fontSize = 22.sp,
-                        lineHeight = 27.sp,
-                        fontWeight = FontWeight.Medium,
+                        fontSize = if (wide) 32.sp else 26.sp,
+                        lineHeight = if (wide) 38.sp else 31.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.3).sp,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     val genres = genreLine(anime)
                     if (genres.isNotEmpty()) {
                         Spacer(Modifier.height(6.dp))
-                        Text(genres, color = KiroText.copy(alpha = 0.7f), fontSize = 12.sp, fontWeight = FontWeight.Normal)
+                        Text(genres, color = KiroText.copy(alpha = 0.72f), fontSize = 13.sp, fontWeight = FontWeight.Normal)
                     }
                 }
             }
@@ -354,12 +350,12 @@ private fun DetailContent(
 
         // ---- Play, actions, synopsis ----
         item(key = "title") {
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 14.dp)) {
+            Column(modifier = Modifier.widthIn(max = contentMax).fillMaxWidth().padding(horizontal = 16.dp).padding(top = 16.dp)) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(46.dp)
-                        .clip(RoundedCornerShape(23.dp))
+                        .height(50.dp)
+                        .clip(RoundedCornerShape(25.dp))
                         .background(KiroAccent)
                         .clickable {
                             val first = released.firstOrNull()
@@ -371,22 +367,18 @@ private fun DetailContent(
                     contentAlignment = Alignment.Center,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            painter = painterResource(R.drawable.fluent_play_filled),
-                            contentDescription = null,
-                            tint = Color.Black,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("Play", color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Icon(painterResource(R.drawable.fluent_play_filled), null, tint = Color.Black, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Play", color = Color.Black, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
-                Spacer(Modifier.height(16.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (completedByMe) 12.dp else 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.height(12.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ActionButton(
                         label = "Favourites",
                         icon = if (inList) R.drawable.fluent_checkmark_regular else R.drawable.fluent_add_regular,
-                        tint = if (inList) KiroAccent else com.biaruuu.kiro.ui.theme.KiroOnSurfaceMuted,
+                        tint = if (inList) KiroAccent else Color.White,
+                        modifier = Modifier.weight(1f),
                     ) {
                         if (!com.biaruuu.kiro.data.CloudSync.allowed(context)) {
                             com.biaruuu.kiro.data.CloudSync.requireLogin(context)
@@ -402,7 +394,8 @@ private fun DetailContent(
                     ActionButton(
                         label = status?.let { com.biaruuu.kiro.data.ShowStatus.label(it) } ?: "Status",
                         icon = R.drawable.fluent_inbox_regular,
-                        tint = if (status != null) KiroAccent else com.biaruuu.kiro.ui.theme.KiroOnSurfaceMuted,
+                        tint = if (status != null) KiroAccent else Color.White,
+                        modifier = Modifier.weight(1f),
                     ) {
                         if (!com.biaruuu.kiro.data.CloudSync.allowed(context)) {
                             com.biaruuu.kiro.data.CloudSync.requireLogin(context)
@@ -414,8 +407,9 @@ private fun DetailContent(
                         label = if (rating > 0) (if (rating % 2 == 0) "${rating / 2}" else "${rating / 2}.5") else "Rate",
                         icon = if (rating > 0) R.drawable.fluent_star_filled else R.drawable.fluent_star_regular,
                         tint = Color.White,
+                        modifier = Modifier.weight(1f),
                     ) { showRating = true }
-                    ActionButton(label = "Share", icon = R.drawable.fluent_open_regular, tint = Color.White) {
+                    ActionButton(label = "Share", icon = R.drawable.fluent_open_regular, tint = Color.White, modifier = Modifier.weight(1f)) {
                         // A picture card (poster, score, your rating) plus the text, for social apps.
                         com.biaruuu.kiro.ui.i18n.I18nToast.make(context, "Making your share card...", Toast.LENGTH_SHORT).show()
                         downloadScope.launch {
@@ -437,39 +431,39 @@ private fun DetailContent(
                             context.startActivity(Intent.createChooser(send, null))
                         }
                     }
-                    // Not a button: finishing an anime earns this shimmering medal automatically.
-                    if (completedByMe) {
-                        Box(Modifier.height(46.dp), contentAlignment = Alignment.Center) {
-                            com.biaruuu.kiro.ui.components.AnimatedAsset(awardDesign, Modifier.height(38.dp).width(30.dp))
-                        }
-                        // The green "COMPLETED" rubber stamp, right of the medal.
+                }
+                // Not a button: finishing an anime earns this shimmering medal automatically.
+                if (completedByMe) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        com.biaruuu.kiro.ui.components.AnimatedAsset(awardDesign, Modifier.height(38.dp).width(30.dp))
                         Image(
                             painter = painterResource(R.drawable.completed_green),
                             contentDescription = "Completed",
                             contentScale = ContentScale.Fit,
-                            modifier = Modifier.height(30.dp).weight(1f, fill = false),
+                            modifier = Modifier.height(30.dp),
                         )
                     }
                 }
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(16.dp))
                 val text = synopsis(anime)
                 if (text.isNotEmpty()) {
-                    // Two lines with "More" sitting at the end of the second one.
+                    // Three lines with "More" sitting at the end of the last one.
                     Box(modifier = Modifier.fillMaxWidth()) {
                         Text(
                             text,
-                            color = MutedText,
-                            fontSize = 11.sp,
-                            lineHeight = 18.sp,
-                            maxLines = 2,
+                            color = Color.White.copy(alpha = 0.7f),
+                            fontSize = 13.sp,
+                            lineHeight = 20.sp,
+                            maxLines = 3,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             "More",
                             color = KiroText,
-                            fontSize = 11.sp,
-                            lineHeight = 18.sp,
-                            fontWeight = FontWeight.Medium,
+                            fontSize = 13.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.SemiBold,
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
                                 .background(Bg)
@@ -485,17 +479,15 @@ private fun DetailContent(
         val seasons = seasonsFromState
         if (seasons.size > 1) {
             item(key = "season") {
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                        .height(32.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .border(BorderStroke(1.dp, MutedText), RoundedCornerShape(8.dp))
-                        .clickable { showSeasons = true }
-                        .padding(horizontal = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(modifier = Modifier.widthIn(max = contentMax).fillMaxWidth().padding(horizontal = 16.dp).padding(top = 18.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(com.biaruuu.kiro.ui.theme.KiroSurface)
+                            .clickable { showSeasons = true }
+                            .padding(start = 16.dp, end = 10.dp, top = 9.dp, bottom = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
                             anime.displayTitle,
                             color = KiroText,
@@ -506,12 +498,7 @@ private fun DetailContent(
                             modifier = Modifier.widthIn(max = 240.dp),
                         )
                         Spacer(Modifier.width(6.dp))
-                        Icon(
-                            painter = painterResource(R.drawable.fluent_chevron_down_regular),
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp),
-                        )
+                        Icon(painterResource(R.drawable.fluent_chevron_down_regular), null, tint = Color.White, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -520,48 +507,29 @@ private fun DetailContent(
         // ---- Episodes header + coming soon banner ----
         item(key = "episodes-header") {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                modifier = Modifier.widthIn(max = contentMax).fillMaxWidth().padding(horizontal = 16.dp).padding(top = 22.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier.clickable { newestFirst = !newestFirst },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        if (newestFirst) "Newest" else "Oldest",
-                        color = MutedText,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Normal,
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Icon(
-                        painter = painterResource(R.drawable.fluent_arrow_sort_regular),
-                        contentDescription = "Sort episodes",
-                        tint = MutedText,
-                        modifier = Modifier.size(18.dp),
-                    )
+                Text("Episodes", color = KiroText, fontSize = 19.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp)
+                if (detail != null && released.isNotEmpty()) {
+                    Spacer(Modifier.width(8.dp))
+                    Text("${released.size}", color = MutedText, fontSize = 14.sp)
                 }
                 Spacer(Modifier.weight(1f))
-                if (detail != null && released.isNotEmpty()) {
-                    Text(
-                        "${released.size} Episodes",
-                        color = MutedText,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Normal,
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Icon(
-                        painter = painterResource(R.drawable.fluent_arrow_download_regular),
-                        contentDescription = null,
-                        tint = MutedText,
-                        modifier = Modifier.size(20.dp),
-                    )
+                Row(
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(com.biaruuu.kiro.ui.theme.KiroSurface)
+                        .clickable { newestFirst = !newestFirst }.padding(start = 12.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(if (newestFirst) "Newest" else "Oldest", color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
+                    Spacer(Modifier.width(4.dp))
+                    Icon(painterResource(R.drawable.fluent_arrow_sort_regular), "Sort episodes", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
                 }
             }
         }
         if (detail == null && loadingMore) {
             item(key = "loading") {
-                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+                Column(modifier = Modifier.widthIn(max = contentMax).fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
                     repeat(3) {
                         EpisodeSkeletonRow()
                         Spacer(Modifier.height(14.dp))
@@ -573,15 +541,16 @@ private fun DetailContent(
         if (nextEp > 0) {
             item(key = "countdown") {
                 val still = episodes.firstOrNull { it.number == nextEp }?.thumbnailUrl
-                CountdownRow(
+                Box(Modifier.widthIn(max = contentMax).fillMaxWidth()) { CountdownRow(
                     number = nextEp,
                     label = if (nextAt > 0) countdownLabel(nextAt - nowSeconds) else "Coming soon",
                     image = still ?: anime.heroUrl,
-                )
+                ) }
             }
         }
 
         items(released, key = { it.number }, contentType = { "episode" }) { episode ->
+          Box(Modifier.widthIn(max = contentMax).fillMaxWidth()) {
             EpisodeRow(
                 episode,
                 fallbackImage = anime.heroUrl,
@@ -593,6 +562,7 @@ private fun DetailContent(
                     if (episode.number in watchedEps) rewatch = episode.number else onPlay(anime.id, episode.number)
                 },
             )
+          }
         }
 
         item(key = "end") { Spacer(Modifier.navigationBarsPadding().height(32.dp)) }
@@ -635,15 +605,24 @@ private fun DetailContent(
 }
 
 @Composable
-private fun ActionButton(label: String, icon: Int, tint: Color, onClick: () -> Unit) {
+private fun ActionButton(label: String, icon: Int, tint: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Column(
-        modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
+        modifier = modifier.height(62.dp).clip(RoundedCornerShape(16.dp)).background(com.biaruuu.kiro.ui.theme.KiroSurface).clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
         Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
         Spacer(Modifier.height(5.dp))
-        Text(label, color = com.biaruuu.kiro.ui.theme.KiroOnSurfaceMuted, fontSize = 10.sp, fontWeight = FontWeight.Normal)
+        Text(label, color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
     }
+}
+
+@Composable
+private fun InfoChip(text: String) {
+    Text(
+        text, color = KiroText.copy(alpha = 0.9f), fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 8.dp, vertical = 4.dp),
+    )
 }
 
 private val awardDesign = com.biaruuu.kiro.data.Design("award_medal", "badge", "Award", asset = "badges/award_medal.png")
@@ -656,9 +635,9 @@ private fun CountdownRow(number: Int, label: String, image: String?) {
     ) {
         Box(
             modifier = Modifier
-                .width(124.dp)
-                .height(70.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .width(132.dp)
+                .height(74.dp)
+                .clip(RoundedCornerShape(12.dp))
                 .background(ThumbBackground),
         ) {
             if (image != null) {
@@ -700,9 +679,9 @@ private fun EpisodeRow(
         Box(
             modifier = Modifier
                 .align(Alignment.Top)
-                .width(124.dp)
-                .height(70.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .width(132.dp)
+                .height(74.dp)
+                .clip(RoundedCornerShape(12.dp))
                 .background(ThumbBackground),
         ) {
             val thumb = episode.thumbnailUrl ?: fallbackImage
@@ -715,14 +694,19 @@ private fun EpisodeRow(
                 )
             }
             if (watched) com.biaruuu.kiro.ui.components.WatchedBadge(Modifier.align(Alignment.TopStart))
+            Text(
+                "E${episode.number}", color = KiroText, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.align(Alignment.BottomStart).padding(6.dp).clip(RoundedCornerShape(50))
+                    .background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 7.dp, vertical = 2.dp),
+            )
         }
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 episode.heading,
                 color = KiroText,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
