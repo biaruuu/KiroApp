@@ -71,7 +71,8 @@ class OutlinedCaptionView @JvmOverloads constructor(
      * [sizeFraction] is the text size as a share of the video's height, so captions look the same on every
      * screen: 0.0572 is the reference (a 41 px font on a 720 px high picture). [minSizePx] keeps tiny pictures readable.
      */
-    fun setCaptionStyle(typeface: Typeface, sizeFraction: Float, minSizePx: Float, edgeType: Int, boxColor: Int, italic: Typeface? = null) {
+    fun setCaptionStyle(typeface: Typeface, sizeFraction: Float, minSizePx: Float, edgeType: Int, boxColor: Int, italic: Typeface? = null, outlineColor: Int = Color.BLACK) {
+        strokePaint.color = outlineColor
         this.italicFace = italic
         this.sizeFraction = sizeFraction
         this.minSizePx = minSizePx
@@ -218,6 +219,7 @@ fun OutlinedCaptionView.applyKiroStyle(context: Context, style: SubtitleStyle, s
         SubtitleOptions.edges[style.edge].second,
         SubtitleOptions.backgrounds[style.background].second,
         SubtitleOptions.italicTypeface(context, style.font),
+        SubtitleOptions.outlineColors[style.outline].second,
     )
 }
 

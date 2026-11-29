@@ -708,6 +708,7 @@ fun PlayerScreen(
             background = partyHostStyle.subBg.coerceIn(0, SubtitleOptions.backgrounds.lastIndex),
             edge = partyHostStyle.subEdge.coerceIn(0, SubtitleOptions.edges.lastIndex),
             fade = subStyle.fade,
+            outline = subStyle.outline,
         )
     } else subStyle
     // The small picture on the room page gets smaller captions so they fit it, like a mini player.
@@ -2287,6 +2288,8 @@ private fun SubtitleStylePanel(style: SubtitleStyle, onChange: (SubtitleStyle) -
         }
         item { SectionLabel("Animation") }
         item { Chips(listOf("Fade", "None"), if (style.fade) 0 else 1) { onChange(style.copy(fade = it == 0)) } }
+        item { SectionLabel("Outline colour") }
+        item { Chips(SubtitleOptions.outlineColors.map { it.first }, style.outline) { onChange(style.copy(outline = it)) } }
         item { SectionLabel("Text style") }
         item { Chips(SubtitleOptions.edges.map { it.first }, style.edge) { onChange(style.copy(edge = it)) } }
         item { Spacer(Modifier.height(16.dp)) }

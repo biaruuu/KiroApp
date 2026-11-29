@@ -1,3 +1,8 @@
+## [1.0.15]
+
+### Added
+- Subtitle outline colour: choose Black or Navy in the player's subtitle settings.
+
 ## [1.0.14]
 
 ### Changed

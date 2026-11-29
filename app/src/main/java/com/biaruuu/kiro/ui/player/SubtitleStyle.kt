@@ -25,6 +25,8 @@ data class SubtitleStyle(
     val edge: Int = SubtitleOptions.OUTLINE,
     /** Optional: each new caption line fades in instead of popping on. */
     val fade: Boolean = false,
+    /** Index into [SubtitleOptions.outlineColors]: Black or Navy. */
+    val outline: Int = 0,
 )
 
 object SubtitleOptions {
@@ -79,6 +81,9 @@ object SubtitleOptions {
         "Outline" to CaptionStyleCompat.EDGE_TYPE_OUTLINE,
     )
     const val OUTLINE = 2
+
+    /** Outline colours: black, or the deep navy some anime releases use. */
+    val outlineColors = listOf("Black" to Color.BLACK, "Navy" to Color.rgb(0x0B, 0x0B, 0x5E))
 
     private val cache = ConcurrentHashMap<String, Typeface>()
     private var italicLoaded = false
@@ -142,6 +147,7 @@ object SubtitleStyleStore {
             background = p.getInt("sub_bg_idx", SubtitleOptions.NO_BOX).coerceIn(0, SubtitleOptions.backgrounds.lastIndex),
             edge = p.getInt("sub_edge_idx", SubtitleOptions.OUTLINE).coerceIn(0, SubtitleOptions.edges.lastIndex),
             fade = fade,
+            outline = p.getInt("sub_outline_idx", 0).coerceIn(0, SubtitleOptions.outlineColors.lastIndex),
         )
     }
 
@@ -152,6 +158,7 @@ object SubtitleStyleStore {
             .putInt("sub_bg_idx", style.background)
             .putInt("sub_edge_idx", style.edge)
             .putBoolean("sub_fade", style.fade)
+            .putInt("sub_outline_idx", style.outline)
             .putInt("sub_style_ver", STYLE_VERSION)
             .apply()
     }
