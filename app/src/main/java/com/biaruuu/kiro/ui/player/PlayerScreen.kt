@@ -713,16 +713,18 @@ fun PlayerScreen(
     // The small picture on the room page gets smaller captions so they fit it, like a mini player.
     val capScale = if (party != null && !fullscreen) 0.5f else 1f
     LaunchedEffect(playerView, shownSubStyle, capScale) {
-        playerView?.subtitleView?.applyKiroStyle(context, shownSubStyle, capScale)
+        playerView?.kiroCaptions()?.applyKiroStyle(context, shownSubStyle, capScale)
     }
 
     // Fade each new caption line in.
     DisposableEffect(exo, playerView, shownSubStyle.fade) {
-        val view = playerView?.subtitleView
+        val view = playerView?.kiroCaptions()
+        view?.setCues(exo.currentCues.cues)
         var last = ""
         val fadeListener = object : Player.Listener {
             override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) {
                 if (view == null) return
+                view.setCues(cueGroup.cues)
                 val text = cueGroup.cues.joinToString("\n") { it.text?.toString().orEmpty() }
                 if (text.isNotEmpty() && text != last && shownSubStyle.fade) {
                     view.animate().cancel()
@@ -2371,36 +2373,22 @@ private fun audioLanguage(s: com.biaruuu.kiro.data.stream.StreamSource): String 
 /** A live sample of the captions, pinned above the options so every change shows at once. */
 @Composable
 private fun CaptionPreview(style: SubtitleStyle) {
-    val context = LocalContext.current
-    val family = remember(style.font, style.edge) { FontFamily(SubtitleOptions.typeface(context, style.font)) }
-    val bg = SubtitleOptions.backgrounds[style.background].second
-    val shadow = when (style.edge) {
-        1 -> androidx.compose.ui.graphics.Shadow(Color(0xD9000000), androidx.compose.ui.geometry.Offset(2f, 2f), 4f)
-        2 -> androidx.compose.ui.graphics.Shadow(Color.Black, androidx.compose.ui.geometry.Offset(0f, 0f), 7f)
-        else -> androidx.compose.ui.graphics.Shadow(Color.Transparent, androidx.compose.ui.geometry.Offset.Zero, 0f)
-    }
+    // The very same view the player uses, so the preview is exactly what you will see.
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 12.dp)
             .height(104.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xFF18181B)),
-        contentAlignment = Alignment.BottomCenter,
+            .background(Color(0xFF3F6FA8)),
     ) {
-        Text(
-            "Sample caption",
-            color = Color.White,
-            fontFamily = family,
-            fontSize = (SubtitleOptions.sizes[style.size].second * 0.8f).sp,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            style = TextStyle(shadow = shadow),
-            modifier = Modifier
-                .padding(bottom = 14.dp, start = 12.dp, end = 12.dp)
-                .clip(RoundedCornerShape(if (style.background == SubtitleOptions.DARK_BOX) 5.dp else 0.dp))
-                .background(Color(bg))
-                .padding(horizontal = 6.dp, vertical = 2.dp),
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx -> OutlinedCaptionView(ctx) },
+            update = { v ->
+                v.setCues(listOf(androidx.media3.common.text.Cue.Builder().setText("I doubt you actually like me,\nShirakawa-san.").build()))
+                v.applyKiroStyle(v.context, style, 0.8f)
+            },
         )
     }
 }

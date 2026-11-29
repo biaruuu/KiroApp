@@ -8,12 +8,15 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.os.Build
+import android.text.Spanned
 import android.text.Layout
 import android.text.SpannableStringBuilder
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
+import android.text.style.TypefaceSpan
 import android.text.style.UnderlineSpan
 import android.util.AttributeSet
 import android.view.View
@@ -39,6 +42,7 @@ class OutlinedCaptionView @JvmOverloads constructor(
     private var textSizePx = 40f
     private var edgeType = CaptionStyleCompat.EDGE_TYPE_OUTLINE
     private var boxColor = Color.TRANSPARENT
+    private var italicFace: Typeface? = null
 
     private val fillPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
     private val strokePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -61,7 +65,8 @@ class OutlinedCaptionView @JvmOverloads constructor(
         rebuild()
     }
 
-    fun setCaptionStyle(typeface: Typeface, textSizePx: Float, edgeType: Int, boxColor: Int) {
+    fun setCaptionStyle(typeface: Typeface, textSizePx: Float, edgeType: Int, boxColor: Int, italic: Typeface? = null) {
+        this.italicFace = italic
         this.textSizePx = textSizePx
         this.edgeType = edgeType
         this.boxColor = boxColor
@@ -119,8 +124,20 @@ class OutlinedCaptionView @JvmOverloads constructor(
     /** Keeps only italic / bold / underline (and colour for the fill); everything else from the file is dropped. */
     private fun clean(src: CharSequence, keepColor: Boolean): SpannableStringBuilder {
         val out = SpannableStringBuilder(src)
+        // A real italic file (fonts/trebuchet_italic.ttf), when the app has one, replaces Android's slanted fake.
+        val italic = italicFace
+        if (italic != null && Build.VERSION.SDK_INT >= 28) {
+            for (s in out.getSpans(0, out.length, StyleSpan::class.java)) {
+                if (s.style and Typeface.ITALIC != 0) {
+                    val a = out.getSpanStart(s)
+                    val b = out.getSpanEnd(s)
+                    out.removeSpan(s)
+                    out.setSpan(TypefaceSpan(italic), a, b, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+            }
+        }
         for (span in out.getSpans(0, out.length, Any::class.java)) {
-            val keep = span is StyleSpan || span is UnderlineSpan || (keepColor && span is ForegroundColorSpan)
+            val keep = span is StyleSpan || span is TypefaceSpan || span is UnderlineSpan || (keepColor && span is ForegroundColorSpan)
             if (!keep) out.removeSpan(span)
         }
         var end = out.length
@@ -184,5 +201,26 @@ fun OutlinedCaptionView.applyKiroStyle(context: Context, style: SubtitleStyle, s
         sizePx,
         SubtitleOptions.edges[style.edge].second,
         SubtitleOptions.backgrounds[style.background].second,
+        SubtitleOptions.italicTypeface(context, style.font),
     )
 }
+
+/**
+ * Swaps the player's own caption view (whose outline is a thin 1dp) for [OutlinedCaptionView], placed in the
+ * same frame so it follows the video picture. Safe to call again: the same view is returned.
+ */
+fun androidx.media3.ui.PlayerView.kiroCaptions(): OutlinedCaptionView {
+    (findViewWithTag<View>(CAPTION_TAG) as? OutlinedCaptionView)?.let { return it }
+    val view = OutlinedCaptionView(context).apply { tag = CAPTION_TAG }
+    val own = subtitleView
+    val parent = own?.parent as? android.view.ViewGroup
+    if (parent != null) {
+        parent.addView(view, android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT))
+    } else {
+        overlayFrameLayout?.addView(view, android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+    own?.visibility = View.GONE
+    return view
+}
+
+private const val CAPTION_TAG = "kiro_captions"

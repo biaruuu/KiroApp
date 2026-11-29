@@ -75,6 +75,21 @@ object SubtitleOptions {
     const val OUTLINE = 2
 
     private val cache = ConcurrentHashMap<String, Typeface>()
+    private var italicLoaded = false
+    private var italicFace: Typeface? = null
+
+    /**
+     * A true italic for Trebuchet when the app ships one (assets/fonts/trebuchet_italic.ttf); null otherwise,
+     * and Android then slants the regular face. Other fonts always use the slanted fallback.
+     */
+    fun italicTypeface(context: Context, font: String): Typeface? {
+        if (font != TREBUCHET) return null
+        if (!italicLoaded) {
+            italicFace = try { Typeface.createFromAsset(context.assets, "fonts/trebuchet_italic.ttf") } catch (_: Exception) { null }
+            italicLoaded = true
+        }
+        return italicFace
+    }
 
     fun typeface(context: Context, font: String): Typeface = cache.getOrPut(font) {
         when (font) {
