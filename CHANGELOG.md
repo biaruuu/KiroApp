@@ -1,3 +1,8 @@
+## [1.0.17]
+
+### Changed
+- Search has a fresh, minimal look: a rounded search field, genre chips, a tidier results header and a softer sort sheet.
+
 ## [1.0.16]
 
 ### Changed

@@ -2,27 +2,16 @@ package com.biaruuu.kiro.ui.search
 
 import com.biaruuu.kiro.ui.theme.KiroText
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.border
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import com.biaruuu.kiro.data.SearchHistory
-import kotlin.math.roundToInt
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -33,7 +22,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -67,17 +55,16 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -99,7 +86,6 @@ import kotlinx.coroutines.launch
 import java.text.NumberFormat
 
 // Colours sampled from the reference screens.
-private val HeaderBackground = Color(0xFF000000)
 private val FieldBackground = com.biaruuu.kiro.ui.theme.KiroSurface
 private val DividerColor = com.biaruuu.kiro.ui.theme.KiroOutline
 private val MutedText = com.biaruuu.kiro.ui.theme.KiroOnSurfaceMuted
@@ -152,16 +138,10 @@ fun SearchScreen(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        // Black strip behind the system status bar, as in the reference.
-        Spacer(
-            Modifier
-                .fillMaxWidth()
-                .windowInsetsTopHeight(WindowInsets.statusBars)
-                .background(Color.Black),
-        )
+        Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars))
 
-        // Fixed header: search field (+ genre tabs when the field isn't being used).
-        Column(modifier = Modifier.fillMaxWidth().background(HeaderBackground)) {
+        // Fixed header: search field, and the genre chips when the field isn't being used.
+        Column(modifier = Modifier.fillMaxWidth()) {
             SearchField(
                 value = state.query,
                 focused = focused,
@@ -178,14 +158,13 @@ fun SearchScreen(
                     focusManager.clearFocus()
                 },
             )
-            Divider()
             if (!focused) {
                 GenreTabs(
                     selected = state.genre ?: ALL,
                     onSelect = { genre -> viewModel.onGenreToggle(genre) },
                     onSelectAll = { state.genre?.let(viewModel::onGenreToggle) },
                 )
-                Divider()
+                Spacer(Modifier.height(6.dp))
             }
         }
 
@@ -251,16 +230,6 @@ fun SearchScreen(
 }
 
 @Composable
-private fun Divider() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(1.dp)
-            .background(DividerColor),
-    )
-}
-
-@Composable
 private fun SearchField(
     value: String,
     focused: Boolean,
@@ -274,7 +243,7 @@ private fun SearchField(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = dims.gutter, vertical = 12.dp),
+            .padding(start = dims.gutter, end = dims.gutter, top = 10.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BasicTextField(
@@ -283,7 +252,7 @@ private fun SearchField(
             singleLine = true,
             textStyle = LocalTextStyle.current.copy(
                 color = KiroText,
-                fontSize = 14.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
             ),
             cursorBrush = SolidColor(KiroAccent),
@@ -291,15 +260,16 @@ private fun SearchField(
             keyboardActions = KeyboardActions(onSearch = { onSearch() }),
             modifier = Modifier
                 .weight(1f)
-                .height(44.dp)
-                .clip(RoundedCornerShape(22.dp))
+                .height(48.dp)
+                .clip(RoundedCornerShape(16.dp))
                 .background(FieldBackground)
+                .border(1.dp, if (focused) Color(0x66FFFFFF) else DividerColor, RoundedCornerShape(16.dp))
                 .onFocusChanged { onFocusChange(it.isFocused) },
             decorationBox = { inner ->
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 10.dp),
+                        .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
@@ -308,13 +278,13 @@ private fun SearchField(
                         tint = MutedText,
                         modifier = Modifier.size(20.dp),
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(10.dp))
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         if (value.isEmpty()) {
                             Text(
-                                text = "Search by title, tag",
+                                text = "Search anime, genres…",
                                 color = MutedText,
-                                fontSize = 14.sp,
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                             )
@@ -377,7 +347,7 @@ private fun SearchOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text("Recent Searches", color = KiroText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Recent", color = KiroText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                         Text(
                             "Clear",
                             color = com.biaruuu.kiro.ui.theme.KiroOnSurfaceMuted,
@@ -443,14 +413,21 @@ private fun SearchOverlay(
                         .padding(horizontal = dims.gutter),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(text, color = KiroText, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Icon(
+                        painter = painterResource(R.drawable.fluent_search_regular),
+                        contentDescription = null,
+                        tint = MutedText,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(text, color = MutedText, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
     }
 }
 
-/** Genre text tabs. The white line slides to the picked one; "All" clears the genre filter. */
+/** Genre chips: the picked one is filled white; "All" clears the genre filter. */
 @Composable
 private fun GenreTabs(
     selected: String,
@@ -458,68 +435,35 @@ private fun GenreTabs(
     onSelectAll: () -> Unit,
 ) {
     val dims = LocalDimens.current
-    val density = LocalDensity.current
     val tabs = remember { listOf(ALL) + GENRES }
     val index = tabs.indexOf(selected).coerceAtLeast(0)
-    val scroll = rememberScrollState()
-    val lefts = remember { mutableStateListOf<Float>().apply { repeat(tabs.size) { add(0f) } } }
-    val widths = remember { mutableStateListOf<Float>().apply { repeat(tabs.size) { add(0f) } } }
-    var viewport by remember { mutableIntStateOf(0) }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(index) { listState.animateScrollToItem((index - 1).coerceAtLeast(0)) }
 
-    val lineX by animateFloatAsState(lefts[index], label = "genre-line-x")
-    val lineW by animateFloatAsState(widths[index], label = "genre-line-w")
-
-    LaunchedEffect(index, viewport, widths[index]) {
-        if (viewport > 0 && widths[index] > 0f) {
-            scroll.animateScrollTo((lefts[index] + widths[index] / 2f - viewport / 2f).roundToInt().coerceAtLeast(0))
-        }
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(44.dp)
-            .onSizeChanged { viewport = it.width }
-            .horizontalScroll(scroll),
+    LazyRow(
+        state = listState,
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = dims.gutter),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(modifier = Modifier.fillMaxHeight()) {
-            Spacer(Modifier.width(dims.gutter))
-            tabs.forEachIndexed { i, tab ->
-                val isSelected = i == index
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .onGloballyPositioned {
-                            lefts[i] = it.positionInParent().x
-                            widths[i] = it.size.width.toFloat()
-                        }
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                        ) {
-                            if (tab == ALL) onSelectAll() else if (!isSelected) onSelect(tab)
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = tab,
-                        color = if (isSelected) Color.White else MutedText,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                    )
-                }
-                Spacer(Modifier.width(if (i == tabs.lastIndex) dims.gutter else 24.dp))
-            }
+        items(tabs.size) { i ->
+            val tab = tabs[i]
+            val isSelected = i == index
+            Text(
+                text = tab,
+                color = if (isSelected) Color.Black else Color(0xFFD0D0D4),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(if (isSelected) Color.White else FieldBackground)
+                    .clickable {
+                        if (tab == ALL) onSelectAll() else if (!isSelected) onSelect(tab)
+                    }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            )
         }
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .offset { IntOffset(lineX.roundToInt(), 0) }
-                .width(with(density) { lineW.toDp() })
-                .height(2.dp)
-                .background(Color.White),
-        )
     }
 }
 
@@ -562,38 +506,26 @@ private fun ResultsGrid(
         ) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "count", contentType = "count") {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(
-                        text = "$count Results",
-                        color = MutedText,
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                    )
+                    Text(text = "$count results", color = MutedText, fontSize = 13.sp, maxLines = 1)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = onSortClick,
-                        ),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(FieldBackground)
+                            .clickable(onClick = onSortClick)
+                            .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                     ) {
-                        Text(
-                            text = sort.label(),
-                            color = MutedText,
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                        )
-                        Spacer(Modifier.width(4.dp))
+                        Text(text = sort.label(), color = Color(0xFFD0D0D4), fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                        Spacer(Modifier.width(2.dp))
                         Icon(
                             painter = painterResource(R.drawable.fluent_chevron_down_regular),
                             contentDescription = "Sort",
                             tint = MutedText,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
@@ -647,9 +579,9 @@ private fun SortSheet(
         sheetState = sheetState,
         containerColor = SheetBackground,
         scrimColor = Color.Black.copy(alpha = 0.72f),
-        shape = RectangleShape,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         tonalElevation = 0.dp,
-        dragHandle = null,
+        dragHandle = { Box(Modifier.padding(top = 10.dp, bottom = 6.dp).width(36.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(DividerColor)) },
     ) {
         Column(modifier = Modifier.navigationBarsPadding().padding(top = 4.dp)) {
             SortOrder.entries.forEach { option ->
