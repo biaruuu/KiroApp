@@ -107,14 +107,28 @@ fun HeroCarousel(
 
     // Auto-advance. Keyed on the current page so a manual swipe restarts the timer, and it
     // never fights a swipe that is still in progress.
-    LaunchedEffect(pagerState.currentPage, heroes.size) {
+    // settledPage (not currentPage) so the timer restarts only after a slide has fully landed: currentPage flips at
+    // the halfway point, which used to cancel the animation and leave the banner stuck between two slides.
+    LaunchedEffect(pagerState.settledPage, heroes.size) {
         if (heroes.size > 1) {
             delay(AUTO_ADVANCE_MS)
             if (!pagerState.isScrollInProgress) {
                 pagerState.animateScrollToPage(
-                    page = (pagerState.currentPage + 1) % heroes.size,
+                    page = (pagerState.settledPage + 1) % heroes.size,
                     animationSpec = tween(durationMillis = 600),
                 )
+            }
+        }
+    }
+
+    // Safety net: if a swipe ever ends between two slides, glide to the nearest one.
+    LaunchedEffect(pagerState) {
+        androidx.compose.runtime.snapshotFlow { pagerState.isScrollInProgress }.collect { moving ->
+            if (!moving) {
+                delay(250)
+                if (!pagerState.isScrollInProgress && pagerState.currentPageOffsetFraction != 0f) {
+                    pagerState.animateScrollToPage(pagerState.currentPage)
+                }
             }
         }
     }
@@ -122,7 +136,7 @@ fun HeroCarousel(
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         // The hero runs behind the status bar, so add it on top of the design height. Never
         // take more than most of the screen (matters in landscape).
-        val height = minOf(maxWidth / dims.heroAspect + statusBar, (screenHeightDp * 0.88f).dp)
+        val height = minOf(maxWidth / dims.heroAspect + statusBar, (screenHeightDp * if (wide) 0.88f else 0.6f).dp)
 
         Box(
             modifier = Modifier
@@ -150,16 +164,9 @@ fun HeroCarousel(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = "KIRO",
-                    style = TextStyle(shadow = TextShadow),
-                    color = KiroText,
-                    fontSize = dims.wordmark,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 4.sp,
-                )
+                Spacer(Modifier.width(1.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onSchedule) {
+                IconButton(onClick = onSchedule, modifier = Modifier.size(40.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.32f))) {
                     Icon(
                         painter = painterResource(R.drawable.fluent_calendar_regular),
                         contentDescription = "Schedule",
@@ -167,7 +174,8 @@ fun HeroCarousel(
                         modifier = Modifier.size(24.dp),
                     )
                 }
-                IconButton(onClick = onNotifications) {
+                Spacer(Modifier.width(8.dp))
+                IconButton(onClick = onNotifications, modifier = Modifier.size(40.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.32f))) {
                     // Plain white bell like the reference. A faint offset copy underneath keeps
                     // it readable on bright artwork without putting a dark disc behind it.
                     Box(contentAlignment = Alignment.Center) {
@@ -281,20 +289,6 @@ private fun PhoneHeroPage(
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            val line = remember(anime.id) { tagline(anime.description) }
-            if (line.isNotEmpty()) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = line,
-                    style = TextStyle(shadow = TextShadow),
-                    color = KiroText.copy(alpha = 0.72f),
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

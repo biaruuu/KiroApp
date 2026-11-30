@@ -1,3 +1,11 @@
+## [1.0.19]
+
+### Fixed
+- The top banner no longer gets stuck halfway between two slides.
+
+### Changed
+- The banner is shorter and cleaner: no KIRO header, no description line, and the schedule and notification buttons sit on soft circles.
+
 ## [1.0.18]
 
 ### Changed
