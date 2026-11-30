@@ -121,34 +121,39 @@ fun MeScreen(onOpen: (String) -> Unit, modifier: Modifier = Modifier, hasUnread:
 
             if (com.biaruuu.kiro.data.Admin.isAdmin(state)) {
                 Spacer(Modifier.height(20.dp))
-                SettingsRow(R.drawable.fluent_shield_regular, "Admin panel") { onOpen("admin") }
+                Group("Developer") { SettingsRow(R.drawable.fluent_shield_regular, "Admin panel") { onOpen("admin") } }
             }
-            Group("Your space")
-            if (signedIn != null) SettingsRow(R.drawable.fluent_sparkle_regular, "Customize profile") { onOpen("customize") }
-            SettingsRow(R.drawable.fluent_play_circle_regular, "Watch stats") { onOpen("stats") }
-            SettingsRow(R.drawable.fluent_trophy_regular, "Achievements") { onOpen("achievements") }
-            SettingsRow(R.drawable.fluent_people_regular, "Watch party") { onOpen("party") }
+            Group("Your space") {
+                if (signedIn != null) SettingsRow(R.drawable.fluent_sparkle_regular, "Customize profile") { onOpen("customize") }
+                SettingsRow(R.drawable.fluent_play_circle_regular, "Watch stats") { onOpen("stats") }
+                SettingsRow(R.drawable.fluent_trophy_regular, "Achievements") { onOpen("achievements") }
+                SettingsRow(R.drawable.fluent_people_regular, "Watch party") { onOpen("party") }
+            }
 
-            Group("Alerts")
-            SettingsRow(R.drawable.fluent_alert_regular, "Notification", badge = hasUnread) { onOpen("notifications") }
-            SettingsRow(R.drawable.fluent_calendar_regular, "Notification control") { onOpen("alerts") }
+            Group("Alerts") {
+                SettingsRow(R.drawable.fluent_alert_regular, "Notification", badge = hasUnread) { onOpen("notifications") }
+                SettingsRow(R.drawable.fluent_calendar_regular, "Notification control") { onOpen("alerts") }
+            }
 
-            Group("Library and data")
-            SettingsRow(R.drawable.fluent_arrow_download_regular, "Storage") { onOpen("storage") }
-            SettingsRow(R.drawable.fluent_inbox_regular, "Backup and restore") { onOpen("backup") }
-            SettingsRow(R.drawable.fluent_arrow_download_regular, "Download") { onOpen("download") }
+            Group("Library and data") {
+                SettingsRow(R.drawable.fluent_arrow_download_regular, "Storage") { onOpen("storage") }
+                SettingsRow(R.drawable.fluent_inbox_regular, "Backup and restore") { onOpen("backup") }
+                SettingsRow(R.drawable.fluent_arrow_download_regular, "Download") { onOpen("download") }
+            }
 
-            Group("Preferences")
-            SettingsRow(R.drawable.fluent_play_circle_regular, "Play") { onOpen("play") }
-            SettingsRow(R.drawable.fluent_language_regular, "Language") { onOpen("language") }
+            Group("Preferences") {
+                SettingsRow(R.drawable.fluent_play_circle_regular, "Play") { onOpen("play") }
+                SettingsRow(R.drawable.fluent_language_regular, "Language") { onOpen("language") }
+            }
 
-            Group("About")
-            SettingsRow(R.drawable.fluent_help_circle_regular, "Help Center") { onOpen("help") }
-            SettingsRow(R.drawable.fluent_headset_regular, "Contact us") { onOpen("contact") }
-            SettingsRow(R.drawable.fluent_terms_regular, "Terms of Use") { onOpen("terms") }
-            SettingsRow(R.drawable.fluent_shield_regular, "Privacy Policy") { onOpen("privacy") }
-            SettingsRow(R.drawable.fluent_phone_regular, "Version", value = BuildConfig.VERSION_NAME.substringBefore('-')) {
-                onOpen("version")
+            Group("About") {
+                SettingsRow(R.drawable.fluent_help_circle_regular, "Help Center") { onOpen("help") }
+                SettingsRow(R.drawable.fluent_headset_regular, "Contact us") { onOpen("contact") }
+                SettingsRow(R.drawable.fluent_terms_regular, "Terms of Use") { onOpen("terms") }
+                SettingsRow(R.drawable.fluent_shield_regular, "Privacy Policy") { onOpen("privacy") }
+                SettingsRow(R.drawable.fluent_phone_regular, "Version", value = BuildConfig.VERSION_NAME.substringBefore('-')) {
+                    onOpen("version")
+                }
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -173,9 +178,14 @@ private fun Chevron() {
     )
 }
 
+/** A small label above one rounded card holding the group's rows. */
 @Composable
-private fun Group(title: String) {
-    Text(title.uppercase(), color = com.biaruuu.kiro.ui.theme.KiroOnSurfaceMuted, fontSize = 11.sp, fontWeight = FontWeight.Medium, fontFamily = com.biaruuu.kiro.ui.theme.HeadingFont, letterSpacing = 0.8.sp, modifier = Modifier.padding(top = 28.dp, bottom = 4.dp))
+private fun Group(title: String, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    Text(title.uppercase(), color = com.biaruuu.kiro.ui.theme.KiroOnSurfaceMuted, fontSize = 11.sp, fontWeight = FontWeight.Medium, fontFamily = com.biaruuu.kiro.ui.theme.HeadingFont, letterSpacing = 0.8.sp, modifier = Modifier.padding(top = 24.dp, bottom = 8.dp, start = 4.dp))
+    Column(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(com.biaruuu.kiro.ui.theme.KiroSurface),
+        content = content,
+    )
 }
 
 @Composable
@@ -183,12 +193,14 @@ private fun SettingsRow(@DrawableRes icon: Int, label: String, value: String? = 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(48.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick),
+            .height(52.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Start,
     ) {
+        Icon(painter = painterResource(icon), contentDescription = null, tint = com.biaruuu.kiro.ui.theme.KiroOnSurfaceMuted, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.size(14.dp))
         Text(label, color = KiroText, fontSize = 15.sp, fontWeight = FontWeight.Normal, modifier = Modifier.weight(1f))
         if (value != null) {
             Text(value, color = Muted, fontSize = 13.sp)

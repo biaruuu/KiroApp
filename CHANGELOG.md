@@ -1,3 +1,9 @@
+## [1.0.23]
+
+### Changed
+- Me: settings are grouped into rounded cards with icons.
+- Your Library: tabs are now chips, with rounder posters and tidier titles.
+
 ## [1.0.22]
 
 ### Changed
