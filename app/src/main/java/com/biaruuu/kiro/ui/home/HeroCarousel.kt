@@ -166,7 +166,7 @@ fun HeroCarousel(
             ) {
                 Spacer(Modifier.width(1.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onSchedule, modifier = Modifier.size(40.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.32f))) {
+                IconButton(onClick = onSchedule, modifier = Modifier.size(42.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.32f))) {
                     Icon(
                         painter = painterResource(R.drawable.fluent_calendar_regular),
                         contentDescription = "Schedule",
@@ -174,8 +174,8 @@ fun HeroCarousel(
                         modifier = Modifier.size(24.dp),
                     )
                 }
-                Spacer(Modifier.width(8.dp))
-                IconButton(onClick = onNotifications, modifier = Modifier.size(40.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.32f))) {
+                Spacer(Modifier.width(16.dp))
+                IconButton(onClick = onNotifications, modifier = Modifier.size(42.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.32f))) {
                     // Plain white bell like the reference. A faint offset copy underneath keeps
                     // it readable on bright artwork without putting a dark disc behind it.
                     Box(contentAlignment = Alignment.Center) {
@@ -292,7 +292,22 @@ private fun PhoneHeroPage(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.height(16.dp))
+            val line = remember(anime.id) { tagline(anime.description) }
+            if (line.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = line,
+                    style = TextStyle(shadow = TextShadow),
+                    color = KiroText.copy(alpha = 0.66f),
+                    fontSize = 12.5.sp,
+                    lineHeight = 18.sp,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(0.88f),
+                )
+            }
+            Spacer(Modifier.height(18.dp))
             HeroButtons(anime, onPlay)
         }
     }
@@ -324,12 +339,13 @@ private fun HeroButtons(anime: Anime, onPlay: (Anime) -> Unit) {
                     ).show()
                 }
             },
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(21.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = KiroText.copy(alpha = 0.18f),
                 contentColor = KiroText,
             ),
-            modifier = Modifier.height(38.dp),
+            modifier = Modifier.width(136.dp).height(42.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
         ) {
             Icon(
                 painter = painterResource(if (inList) R.drawable.fluent_checkmark_regular else R.drawable.fluent_add_regular),
@@ -337,7 +353,7 @@ private fun HeroButtons(anime: Anime, onPlay: (Anime) -> Unit) {
                 modifier = Modifier.size(20.dp),
             )
             Spacer(Modifier.width(6.dp))
-            Text("Favourites", fontWeight = FontWeight.Medium, fontSize = 14.sp, fontFamily = com.biaruuu.kiro.ui.theme.HeadingFont)
+            Text("Favourites", fontWeight = FontWeight.Medium, fontSize = 14.sp, maxLines = 1, fontFamily = com.biaruuu.kiro.ui.theme.HeadingFont)
         }
     }
 }
@@ -393,14 +409,15 @@ private fun WideHeroPage(
 private fun PlayButton(onClick: () -> Unit) {
     Button(
         onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(21.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = KiroText,
             contentColor = Color.Black,
         ),
         modifier = Modifier
-            .width(108.dp)
-            .height(38.dp),
+            .width(136.dp)
+            .height(42.dp),
     ) {
         Icon(
             painter = painterResource(R.drawable.fluent_play_filled),
@@ -408,6 +425,6 @@ private fun PlayButton(onClick: () -> Unit) {
             modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.width(6.dp))
-        Text("Play", fontWeight = FontWeight.Medium, fontSize = 15.sp, fontFamily = com.biaruuu.kiro.ui.theme.HeadingFont)
+        Text("Play", fontWeight = FontWeight.Medium, fontSize = 14.sp, fontFamily = com.biaruuu.kiro.ui.theme.HeadingFont)
     }
 }

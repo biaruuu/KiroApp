@@ -335,6 +335,7 @@ private fun DetailContent(
                         fontSize = if (wide) 32.sp else 26.sp,
                         lineHeight = if (wide) 38.sp else 31.sp,
                         fontWeight = FontWeight.SemiBold,
+                        fontFamily = com.biaruuu.kiro.ui.theme.HeadingFont,
                         letterSpacing = (-0.3).sp,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
@@ -342,7 +343,7 @@ private fun DetailContent(
                     val genres = genreLine(anime)
                     if (genres.isNotEmpty()) {
                         Spacer(Modifier.height(6.dp))
-                        Text(genres, color = KiroText.copy(alpha = 0.72f), fontSize = 13.sp, fontWeight = FontWeight.Normal)
+                        Text(genres, color = KiroText.copy(alpha = 0.72f), fontSize = 13.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.2.sp)
                     }
                 }
             }
@@ -369,7 +370,7 @@ private fun DetailContent(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(painterResource(R.drawable.fluent_play_filled), null, tint = Color.Black, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Play", color = Color.Black, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Play", color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.Medium, fontFamily = com.biaruuu.kiro.ui.theme.HeadingFont)
                     }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -510,7 +511,7 @@ private fun DetailContent(
                 modifier = Modifier.widthIn(max = contentMax).fillMaxWidth().padding(horizontal = 16.dp).padding(top = 22.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Episodes", color = KiroText, fontSize = 19.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp)
+                Text("Episodes", color = KiroText, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, fontFamily = com.biaruuu.kiro.ui.theme.HeadingFont, letterSpacing = (-0.2).sp)
                 if (detail != null && released.isNotEmpty()) {
                     Spacer(Modifier.width(8.dp))
                     Text("${released.size}", color = MutedText, fontSize = 14.sp)
@@ -613,7 +614,7 @@ private fun ActionButton(label: String, icon: Int, tint: Color, modifier: Modifi
     ) {
         Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
         Spacer(Modifier.height(5.dp))
-        Text(label, color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
+        Text(label, color = Color.White.copy(alpha = 0.78f), fontSize = 11.sp, fontWeight = FontWeight.Medium, fontFamily = com.biaruuu.kiro.ui.theme.HeadingFont, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
     }
 }
 

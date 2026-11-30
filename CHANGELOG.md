@@ -1,3 +1,9 @@
+## [1.0.21]
+
+### Changed
+- Home banner: a short, soft description line is back, Play and Favourites are now the same size, and the schedule and notification buttons have more room between them.
+- Details page: Poppins on the title, Play, Episodes and the action tiles for a more consistent look.
+
 ## [1.0.20]
 
 ### Changed
