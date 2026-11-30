@@ -82,12 +82,9 @@ private fun tagline(description: String?): String {
     return if (sentence.length > 140) sentence.take(137).trimEnd() + "..." else sentence
 }
 
-/** "8.7  ·  TV  ·  2026  ·  Action, Fantasy" */
+/** "Action, Fantasy" */
 private fun meta(anime: Anime): String {
     val parts = listOfNotNull(
-        NativeCore.scoreLabel(anime.averageScore),
-        anime.format?.replace('_', ' '),
-        anime.seasonYear.takeIf { it > 0 }?.toString(),
         anime.genres.take(2).joinToString(", ").ifEmpty { null },
     )
     return parts.joinToString("  ·  ")
@@ -307,10 +304,9 @@ private fun PhoneHeroPage(
     }
 }
 
-/** "Action  ·  Adventure  ·  Drama  ·  2016" */
+/** "Action  ·  Adventure  ·  Drama" */
 private fun genreLine(anime: Anime): String =
-    (anime.genres.take(3) + listOfNotNull(anime.seasonYear.takeIf { it > 0 }?.toString()))
-        .joinToString("  ·  ")
+    anime.genres.take(3).joinToString("  ·  ")
 
 /** Play + Favourites side by side; Favourites toggles the show in the user's list. */
 @Composable

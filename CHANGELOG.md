@@ -1,3 +1,8 @@
+## [1.0.18]
+
+### Changed
+- Home is cleaner: posters show just the artwork and title, with no ratings, years or status badges. The banner no longer shows a score or year either.
+
 ## [1.0.17]
 
 ### Changed

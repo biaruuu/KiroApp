@@ -73,7 +73,7 @@ fun PosterCard(
     tagAtBottom: Boolean = false,
     /** Slimmer look used by the search grid: flatter poster, 13 sp title. */
     compact: Boolean = false,
-    /** Home rows: a small score chip on the poster and "TV · 2025" under the title. */
+    /** Home rows: a clean poster and title only, with no score, year or status badge. */
     detail: Boolean = false,
 ) {
     val placeholder = remember(anime.id) { parseColor(anime.coverColor) ?: KiroSurface }
@@ -94,24 +94,7 @@ fun PosterCard(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
-            val score = if (detail) remember(anime.id) { com.biaruuu.kiro.core.NativeCore.scoreLabel(anime.averageScore) } else null
-            if (!score.isNullOrBlank()) {
-                Text(
-                    text = "★ $score",
-                    color = KiroText,
-                    fontSize = 10.5.sp,
-                    lineHeight = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(6.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(Color.Black.copy(alpha = 0.6f))
-                        .padding(horizontal = 7.dp, vertical = 3.dp),
-                )
-            }
-            if (tag != null) {
+            if (tag != null && !detail) {
                 // Small pill like the reference. Home rows pin it to the top-right corner,
                 // the search grid floats it at the bottom-right.
                 val pillShape = RoundedCornerShape(50)
@@ -142,15 +125,6 @@ fun PosterCard(
             maxLines = titleMaxLines,
             overflow = TextOverflow.Ellipsis,
         )
-        if (detail) {
-            val sub = remember(anime.id) {
-                listOfNotNull(anime.format?.replace('_', ' ')?.let { if (it.length <= 3) it else it.lowercase().replaceFirstChar { c -> c.uppercase() } }, anime.seasonYear.takeIf { it > 0 }?.toString())
-                    .joinToString("  ·  ")
-            }
-            if (sub.isNotEmpty()) {
-                Text(text = sub, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
     }
 }
 
