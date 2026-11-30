@@ -83,13 +83,13 @@ fun TopUsersSection(users: List<Leaderboard.Entry>, myUid: String, modifier: Mod
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = dims.gutter),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.Bottom,
         ) {
-            // Second, first, third: the winner stands in the middle and a little taller.
-            val order = listOfNotNull(podium.getOrNull(1)?.let { 2 to it }, podium.getOrNull(0)?.let { 1 to it }, podium.getOrNull(2)?.let { 3 to it })
-            order.forEach { (rank, u) ->
-                PodiumCard(rank, u, mine = u.uid == myUid, modifier = Modifier.weight(1f))
+            // 1, 2, 3 from left to right.
+            podium.forEachIndexed { i, u ->
+                PodiumCard(i + 1, u, mine = u.uid == myUid, modifier = Modifier.weight(1f))
             }
+            // Fewer than three users: keep the cards the same width.
+            repeat(3 - podium.size) { Spacer(Modifier.weight(1f)) }
         }
 
         val rest = users.drop(3)
@@ -119,7 +119,7 @@ private fun GlowRing(color: Color, size: Dp, strong: Boolean, content: @Composab
             val c = Offset(this.size.width / 2f, this.size.height / 2f)
             val r = this.size.width / 2f
             drawCircle(
-                brush = Brush.radialGradient(listOf(color.copy(alpha = pulse * 0.55f), Color.Transparent), center = c, radius = r),
+                brush = Brush.radialGradient(listOf(color.copy(alpha = pulse * 0.32f), Color.Transparent), center = c, radius = r),
                 radius = r, center = c,
             )
             rotate(angle, c) {
@@ -155,33 +155,33 @@ private fun Trophies(count: Int, color: Color) {
 private fun PodiumCard(rank: Int, u: Leaderboard.Entry, mine: Boolean, modifier: Modifier) {
     val color = rankColor(rank)
     val first = rank == 1
-    val avatar = if (first) 76.dp else 60.dp
-    val bob by rememberInfiniteTransition(label = "bob").animateFloat(-2f, 2f, infiniteRepeatable(tween(1100), RepeatMode.Reverse), label = "bob")
+    val avatar = if (first) 58.dp else 52.dp
+    val shape = RoundedCornerShape(18.dp)
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(Brush.verticalGradient(listOf(color.copy(alpha = if (first) 0.20f else 0.12f), KiroSurface)))
-            .border(1.dp, color.copy(alpha = if (mine) 0.9f else 0.35f), RoundedCornerShape(20.dp))
-            .padding(top = if (first) 10.dp else 14.dp, bottom = 14.dp, start = 6.dp, end = 6.dp),
+            .clip(shape)
+            .background(KiroSurface)
+            .border(if (first) 1.dp else 0.5.dp, if (mine) Color.White.copy(alpha = 0.7f) else color.copy(alpha = if (first) 0.55f else 0.28f), shape)
+            .padding(top = 12.dp, bottom = 14.dp, start = 6.dp, end = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Crown for the winner, medal numbers for the others.
-        if (first) Text("👑", fontSize = 20.sp, modifier = Modifier.offset(y = bob.dp)) else Spacer(Modifier.height(4.dp))
+        // A small rank pill, then the picture inside its glowing ring.
+        Text(
+            if (first) "👑 #1" else "#$rank", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            fontFamily = com.biaruuu.kiro.ui.theme.HeadingFont,
+            modifier = Modifier.clip(RoundedCornerShape(50)).background(color).padding(horizontal = 10.dp, vertical = 2.dp),
+        )
         GlowRing(color, avatar, strong = first) {
             DecoratedAvatar(u.avatar, u.name, avatar, u.decoration)
         }
         Text(
-            "#$rank", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.offset(y = (-6).dp).clip(RoundedCornerShape(50)).background(color).padding(horizontal = 9.dp, vertical = 1.dp),
-        )
-        Text(
-            u.name, color = KiroText, fontSize = if (first) 14.sp else 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis,
+            u.name, color = KiroText, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis,
             fontFamily = com.biaruuu.kiro.data.NameStyles.family(androidx.compose.ui.platform.LocalContext.current, u.nameFont),
             modifier = Modifier.padding(horizontal = 2.dp),
         )
-        Spacer(Modifier.height(5.dp))
-        LevelChip(u.level, color)
         Spacer(Modifier.height(6.dp))
+        LevelChip(u.level, Color.White.copy(alpha = 0.9f))
+        Spacer(Modifier.height(8.dp))
         Trophies(u.trophies, color)
     }
 }

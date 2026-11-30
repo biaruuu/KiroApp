@@ -1,3 +1,8 @@
+## [1.0.25]
+
+### Changed
+- Top Watchers: the top three now sit in order (1, 2, 3) on flat cards that match the rest of the app, with a rank pill, glowing ring, level and trophies.
+
 ## [1.0.24]
 
 ### Added
