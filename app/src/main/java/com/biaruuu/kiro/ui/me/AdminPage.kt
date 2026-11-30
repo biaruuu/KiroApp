@@ -224,11 +224,18 @@ fun AdminPage() {
 
     // A home with one card per tool; each opens its own page.
     var onlineCount by remember { mutableIntStateOf(0) }
+    var totalUsers by remember { mutableIntStateOf(0) }
+    var activeToday by remember { mutableIntStateOf(0) }
+    var activeWeek by remember { mutableIntStateOf(0) }
     DisposableEffect(Unit) {
         val reg = FirebaseFirestore.getInstance().collection("presence").addSnapshotListener { snap, _ ->
             if (snap == null) return@addSnapshotListener
             val t = System.currentTimeMillis()
             onlineCount = snap.documents.count { it.getBoolean("online") == true && t - (it.getLong("lastSeen") ?: 0L) < ONLINE_WINDOW_MS }
+            // Every signed-in person who has opened Kiro keeps one presence document: that is the user count.
+            totalUsers = snap.size()
+            activeToday = snap.documents.count { t - (it.getLong("lastSeen") ?: 0L) < 24 * 3_600_000L }
+            activeWeek = snap.documents.count { t - (it.getLong("lastSeen") ?: 0L) < 7 * 24 * 3_600_000L }
         }
         onDispose { reg.remove() }
     }
@@ -255,26 +262,51 @@ fun AdminPage() {
         val current = section
         if (current == null) {
             AdmTabFrame {
+                val liveNow = maxOf(onlineCount, liveOnline?.users?.size ?: 0)
                 androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
                     val cols = if (maxWidth >= 520.dp) 2 else 1
                     LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = AdmListPad, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         item {
-                            AdmSectionTitle("Admin", "Pick a tool.")
-                            Spacer(Modifier.height(4.dp))
+                            Text("Admin", color = KiroText, fontSize = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, modifier = Modifier.padding(top = 4.dp))
+                            Text("Overview of Kiro", color = Muted, fontSize = 13.sp)
                         }
+                        item {
+                            AdmCard {
+                                Text("TOTAL USERS", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.8.sp)
+                                Row(verticalAlignment = Alignment.Bottom) {
+                                    Text(totalUsers.toString(), color = KiroText, fontSize = 48.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.5).sp)
+                                    Spacer(Modifier.width(10.dp))
+                                    Text("signed-in people who opened Kiro", color = Muted, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(bottom = 10.dp).weight(1f))
+                                }
+                                Spacer(Modifier.height(12.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    AdmStat(liveNow.toString(), "Online now", Modifier.weight(1f))
+                                    AdmStat(activeToday.toString(), "Active today", Modifier.weight(1f))
+                                    AdmStat(activeWeek.toString(), "Last 7 days", Modifier.weight(1f))
+                                }
+                            }
+                        }
+                        item { AdmLabel("Tools") }
                         items(tools.indices.toList().chunked(cols)) { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 row.forEach { i ->
                                     val (name, hint, n) = tools[i]
-                                    AdmCard(Modifier.weight(1f).clickable { section = i }) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(name, color = KiroText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                                            if (n > 0) AdmTag(if (n > 99) "99+" else n.toString(), strong = true)
-                                            Spacer(Modifier.width(8.dp))
-                                            Text("›", color = Muted, fontSize = 18.sp)
+                                    Row(
+                                        Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Card)
+                                            .border(1.dp, AdmHair, RoundedCornerShape(14.dp)).clickable { section = i }.padding(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Box(Modifier.size(36.dp).clip(CircleShape).background(AdmChip), contentAlignment = Alignment.Center) {
+                                            Text(name.first().toString(), color = KiroText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                                         }
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(hint, color = Muted, fontSize = 12.sp, lineHeight = 17.sp)
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(name, color = KiroText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                            Text(hint, color = Muted, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2)
+                                        }
+                                        if (n > 0) { Spacer(Modifier.width(8.dp)); AdmTag(if (n > 99) "99+" else n.toString(), strong = true) }
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("›", color = Muted, fontSize = 18.sp)
                                     }
                                 }
                                 if (row.size < cols) Spacer(Modifier.weight((cols - row.size).toFloat()))
@@ -388,6 +420,8 @@ private fun OnlineTab() {
                         AdmStat(browsing.size.toString(), "Browsing", Modifier.weight(1f))
                         AdmStat(guests.toString(), "Signed out", Modifier.weight(1f))
                     }
+                    Spacer(Modifier.height(8.dp))
+                    AdmStat(known.size.toString(), "Total users", Modifier.fillMaxWidth())
                 }
             }
             if (roster == null && waited && connected && token.isNotBlank() && rosterError == null) {

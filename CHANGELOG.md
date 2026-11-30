@@ -1,3 +1,8 @@
+## [1.0.16]
+
+### Changed
+- Admin panel has a cleaner overview with total users, people online now, and active today and this week.
+
 ## [1.0.15]
 
 ### Added
