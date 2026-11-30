@@ -106,11 +106,9 @@ fun ScheduleScreen(onAnimeClick: (Anime) -> Unit, modifier: Modifier = Modifier)
 
     Column(modifier = modifier.statusBarsPadding()) {
         Box(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
-            Text("Schedule", color = KiroText, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+            Text("Schedule", color = KiroText, fontSize = 20.sp, fontWeight = FontWeight.Medium, fontFamily = com.biaruuu.kiro.ui.theme.HeadingFont, letterSpacing = (-0.2).sp)
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
         UnderlineTabs(labels, pager) { scope.launch { pager.animateScrollToPage(it) } }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
 
         when (val s = state) {
             Loaded.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { KiroSpinner() }

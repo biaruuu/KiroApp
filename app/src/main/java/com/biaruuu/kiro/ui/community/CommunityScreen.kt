@@ -198,7 +198,7 @@ fun CommunityScreen(onBack: () -> Unit = {}, backEnabled: Boolean = true, modifi
             }
             Text("#", color = KiroOnSurfaceMuted, fontSize = 22.sp, fontWeight = FontWeight.Medium)
             Spacer(Modifier.width(6.dp))
-            Text("community", color = KiroText, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text("community", color = KiroText, fontSize = 18.sp, fontWeight = FontWeight.Medium, fontFamily = com.biaruuu.kiro.ui.theme.HeadingFont, modifier = Modifier.weight(1f))
             Box(Modifier.size(8.dp).clip(CircleShape).background(if (connected) Color(0xFF3BA55D) else KiroOnSurfaceMuted))
             Spacer(Modifier.width(6.dp))
             Text(if (connected) "$online online" else "Connecting…", color = KiroOnSurfaceMuted, fontSize = 12.sp)
@@ -208,7 +208,7 @@ fun CommunityScreen(onBack: () -> Unit = {}, backEnabled: Boolean = true, modifi
         if (!ready) {
             Box(Modifier.weight(1f).fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Join the conversation", color = KiroText, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Join the conversation", color = KiroText, fontSize = 17.sp, fontWeight = FontWeight.Medium, fontFamily = com.biaruuu.kiro.ui.theme.HeadingFont)
                     Spacer(Modifier.height(6.dp))
                     Text(
                         if (signedIn == null) "Log in to chat with other Kiro users." else "Choose a username in Me → Account to start chatting.",

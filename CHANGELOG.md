@@ -1,3 +1,8 @@
+## [1.0.22]
+
+### Changed
+- A consistent, lighter look across Schedule, Notifications and the other pages opened from Me, Your Library, Community and the bottom bar: Poppins headings, fewer divider lines and a roomier navigation bar.
+
 ## [1.0.21]
 
 ### Changed

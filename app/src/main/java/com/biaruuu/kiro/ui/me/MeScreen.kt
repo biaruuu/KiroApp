@@ -175,7 +175,7 @@ private fun Chevron() {
 
 @Composable
 private fun Group(title: String) {
-    Text(title, color = com.biaruuu.kiro.ui.theme.KiroOnSurfaceMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 28.dp, bottom = 4.dp))
+    Text(title.uppercase(), color = com.biaruuu.kiro.ui.theme.KiroOnSurfaceMuted, fontSize = 11.sp, fontWeight = FontWeight.Medium, fontFamily = com.biaruuu.kiro.ui.theme.HeadingFont, letterSpacing = 0.8.sp, modifier = Modifier.padding(top = 28.dp, bottom = 4.dp))
 }
 
 @Composable
