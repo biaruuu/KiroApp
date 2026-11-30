@@ -67,11 +67,19 @@ fun HomeScreen(
         com.biaruuu.kiro.data.WatchedStore.completed(appContext).take(1).forEach { recent.add(Triple(it.at, it.id, it.title)) }
         recent.sortedByDescending { it.first }.map { it.second to it.third }.distinctBy { it.first }
     }
-    // Anime with a Filipino dub, from the developer's library; it updates live.
-    val dubbed by com.biaruuu.kiro.data.TagalogDub.shows.collectAsState()
-    LaunchedEffect(Unit) {
-        if (com.biaruuu.kiro.data.auth.AuthRepository.isConfigured(appContext)) {
-            runCatching { com.biaruuu.kiro.data.TagalogDub.warm() }
+    // Top Watchers: the ten users with the most XP, live. Also keeps this user's own card up to date.
+    val topUsers by com.biaruuu.kiro.data.Leaderboard.top.collectAsState()
+    val authNow by com.biaruuu.kiro.data.auth.AuthRepository.state.collectAsState()
+    val me = authNow as? com.biaruuu.kiro.data.auth.AuthState.SignedIn
+    val myProfile by com.biaruuu.kiro.data.ProfileRepository.profile.collectAsState()
+    LaunchedEffect(me?.uid) {
+        if (me != null) com.biaruuu.kiro.data.Leaderboard.listen()
+    }
+    LaunchedEffect(me?.uid, myProfile, watchedVersion) {
+        if (me != null && me.uid.isNotBlank()) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { com.biaruuu.kiro.data.Leaderboard.publish(appContext, me.uid, myProfile) }
+            }
         }
     }
     var because by remember { mutableStateOf<List<com.biaruuu.kiro.data.BecauseYouWatched.Row>>(emptyList()) }
@@ -121,10 +129,10 @@ fun HomeScreen(
                     ContinueWatchingRow(items = history, onContinue = onContinue)
                 }
             }
-            if (dubbed.isNotEmpty()) {
-                anchors.add("Tagalog Dubbed" to n); n++
-                item(key = "tagalog-dubbed", contentType = "row") {
-                    AnimeRow(title = "Tagalog Dubbed", items = dubbed, onAnimeClick = onAnimeClick)
+            if (me != null && topUsers.isNotEmpty()) {
+                anchors.add("Top Watchers" to n); n++
+                item(key = "top-users", contentType = "top-users") {
+                    com.biaruuu.kiro.ui.home.TopUsersSection(users = topUsers, myUid = me.uid)
                 }
             }
             current.content.sections.forEachIndexed { index, section ->

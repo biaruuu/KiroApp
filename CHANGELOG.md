@@ -1,3 +1,11 @@
+## [1.0.24]
+
+### Added
+- Top Watchers on Home: the ten users with the most XP, with their picture and decoration, level and trophies. The top three get a podium with glowing, animated rings and a crown for #1.
+
+### Changed
+- The Tagalog Dubbed row is no longer on Home.
+
 ## [1.0.23]
 
 ### Changed

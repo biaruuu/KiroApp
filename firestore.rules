@@ -17,6 +17,15 @@ service cloud.firestore {
       }
     }
 
+    // Top Watchers on Home: every signed-in user can read the board and keeps only their own card.
+    match /leaderboard/{uid} {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.username is string
+        && request.resource.data.xp is number;
+      allow delete: if request.auth != null && request.auth.uid == uid;
+    }
+
     // Messages from Contact us: signed-in users can send; only the developer can read or delete them.
     match /feedback/{id} {
       allow create: if request.auth != null
