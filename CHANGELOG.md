@@ -1,3 +1,9 @@
+## [1.0.20]
+
+### Changed
+- New type pairing: Poppins for section headers and buttons, Inter for anime titles, chips and navigation labels.
+- The row of quick-jump chips under the banner is gone, for a cleaner Home.
+
 ## [1.0.19]
 
 ### Fixed

@@ -54,19 +54,24 @@ private val KiroShapes = Shapes(
     extraLarge = RoundedCornerShape(28.dp),
 )
 
-/**
- * Netflix Sans, bundled in res/font. The family ships Light, Regular, Medium and Bold, so Black
- * (used by the KIRO wordmark) is mapped to the Bold file.
- */
+/** Inter for everything you read: anime titles, chips, labels and navigation. A variable font, so one file gives every weight. */
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 val AppFont = FontFamily(
-    Font(R.font.netflix_sans_light, FontWeight.Light),
-    Font(R.font.netflix_sans_regular, FontWeight.Normal),
-    // Minimal look: "Medium" renders as Regular, and every bold weight renders as Medium.
-    Font(R.font.netflix_sans_regular, FontWeight.Medium),
-    Font(R.font.netflix_sans_medium, FontWeight.SemiBold),
-    Font(R.font.netflix_sans_medium, FontWeight.Bold),
-    Font(R.font.netflix_sans_medium, FontWeight.ExtraBold),
-    Font(R.font.netflix_sans_bold, FontWeight.Black),
+    Font(R.font.inter, FontWeight.Light, variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(300))),
+    Font(R.font.inter, FontWeight.Normal, variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(400))),
+    Font(R.font.inter, FontWeight.Medium, variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(500))),
+    Font(R.font.inter, FontWeight.SemiBold, variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(600))),
+    Font(R.font.inter, FontWeight.Bold, variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(700))),
+    Font(R.font.inter, FontWeight.ExtraBold, variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(800))),
+    Font(R.font.inter, FontWeight.Black, variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(900))),
+)
+
+/** Poppins for section headers and action buttons (the bundled file is the Medium weight). */
+val HeadingFont = FontFamily(
+    Font(R.font.poppins_medium, FontWeight.Normal),
+    Font(R.font.poppins_medium, FontWeight.Medium),
+    Font(R.font.poppins_medium, FontWeight.SemiBold),
+    Font(R.font.poppins_medium, FontWeight.Bold),
 )
 
 private fun Typography.withFont(family: FontFamily): Typography = copy(
@@ -90,6 +95,17 @@ private fun Typography.withFont(family: FontFamily): Typography = copy(
 /** Calmer type scale: tighter headings, roomier body, small caps-free labels. */
 private val KiroTypography = Typography().withFont(AppFont).let { t ->
     t.copy(
+        // Poppins on headings and on button labels (labelLarge is what buttons use).
+        displayLarge = t.displayLarge.copy(fontFamily = HeadingFont),
+        displayMedium = t.displayMedium.copy(fontFamily = HeadingFont),
+        displaySmall = t.displaySmall.copy(fontFamily = HeadingFont),
+        headlineLarge = t.headlineLarge.copy(fontFamily = HeadingFont),
+        headlineMedium = t.headlineMedium.copy(fontFamily = HeadingFont),
+        headlineSmall = t.headlineSmall.copy(fontFamily = HeadingFont),
+        titleLarge = t.titleLarge.copy(fontFamily = HeadingFont),
+        labelLarge = t.labelLarge.copy(fontFamily = HeadingFont),
+    ).let { t ->
+    t.copy(
         headlineLarge = t.headlineLarge.copy(letterSpacing = (-0.5).sp),
         headlineMedium = t.headlineMedium.copy(letterSpacing = (-0.4).sp),
         headlineSmall = t.headlineSmall.copy(letterSpacing = (-0.3).sp),
@@ -102,6 +118,7 @@ private val KiroTypography = Typography().withFont(AppFont).let { t ->
         labelMedium = t.labelMedium.copy(letterSpacing = 0.2.sp),
         labelSmall = t.labelSmall.copy(letterSpacing = 0.3.sp),
     )
+    }
 }
 
 @Composable

@@ -114,9 +114,6 @@ fun HomeScreen(
                     )
                 }
             }
-            item(key = "chips", contentType = "chips") {
-                SectionChips(anchors = anchors, listState = listState, onJump = { i -> scope.launch { listState.animateScrollToItem(i) } })
-            }
             n++
             if (history.isNotEmpty()) {
                 anchors.add("Continue" to n); n++

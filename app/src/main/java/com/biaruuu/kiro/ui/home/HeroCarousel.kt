@@ -337,7 +337,7 @@ private fun HeroButtons(anime: Anime, onPlay: (Anime) -> Unit) {
                 modifier = Modifier.size(20.dp),
             )
             Spacer(Modifier.width(6.dp))
-            Text("Favourites", fontWeight = FontWeight.Medium, fontSize = 15.sp)
+            Text("Favourites", fontWeight = FontWeight.Medium, fontSize = 14.sp, fontFamily = com.biaruuu.kiro.ui.theme.HeadingFont)
         }
     }
 }
@@ -408,6 +408,6 @@ private fun PlayButton(onClick: () -> Unit) {
             modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.width(6.dp))
-        Text("Play", fontWeight = FontWeight.Medium, fontSize = 16.sp)
+        Text("Play", fontWeight = FontWeight.Medium, fontSize = 15.sp, fontFamily = com.biaruuu.kiro.ui.theme.HeadingFont)
     }
 }
