@@ -1,3 +1,9 @@
+## [1.0.28]
+
+- New **Tagalog Dubbed** row on Home, built from the Senpai Tambayan library. Titles open the normal details page and play with Tagalog audio.
+- Dubbed titles now show up in Search too.
+- Removed Top Watchers from Home.
+
 ## [1.0.27]
 
 ### Changed

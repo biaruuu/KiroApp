@@ -67,21 +67,9 @@ fun HomeScreen(
         com.biaruuu.kiro.data.WatchedStore.completed(appContext).take(1).forEach { recent.add(Triple(it.at, it.id, it.title)) }
         recent.sortedByDescending { it.first }.map { it.second to it.third }.distinctBy { it.first }
     }
-    // Top Watchers: the ten users with the most XP, live. Also keeps this user's own card up to date.
-    val topUsers by com.biaruuu.kiro.data.Leaderboard.top.collectAsState()
-    val authNow by com.biaruuu.kiro.data.auth.AuthRepository.state.collectAsState()
-    val me = authNow as? com.biaruuu.kiro.data.auth.AuthState.SignedIn
-    val myProfile by com.biaruuu.kiro.data.ProfileRepository.profile.collectAsState()
-    LaunchedEffect(me?.uid) {
-        if (me != null) com.biaruuu.kiro.data.Leaderboard.listen()
-    }
-    LaunchedEffect(me?.uid, myProfile, watchedVersion) {
-        if (me != null && me.uid.isNotBlank()) {
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching { com.biaruuu.kiro.data.Leaderboard.publish(appContext, me.uid, myProfile) }
-            }
-        }
-    }
+    // Tagalog Dubbed: the Senpai Tambayan library, matched to AniList (remembered between launches).
+    val dubShows by com.biaruuu.kiro.data.SenpaiDub.shows.collectAsState()
+    LaunchedEffect(Unit) { com.biaruuu.kiro.data.SenpaiDub.start(appContext) }
     var because by remember { mutableStateOf<List<com.biaruuu.kiro.data.BecauseYouWatched.Row>>(emptyList()) }
     LaunchedEffect(seeds) {
         because = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -129,10 +117,10 @@ fun HomeScreen(
                     ContinueWatchingRow(items = history, onContinue = onContinue)
                 }
             }
-            if (me != null && topUsers.isNotEmpty()) {
-                anchors.add("Top Watchers" to n); n++
-                item(key = "top-users", contentType = "top-users") {
-                    com.biaruuu.kiro.ui.home.TopUsersSection(users = topUsers, myUid = me.uid)
+            if (dubShows.isNotEmpty()) {
+                anchors.add("Tagalog Dubbed" to n); n++
+                item(key = "tagalog-dubbed", contentType = "row") {
+                    AnimeRow(title = "Tagalog Dubbed", items = dubShows, onAnimeClick = onAnimeClick)
                 }
             }
             current.content.sections.forEachIndexed { index, section ->

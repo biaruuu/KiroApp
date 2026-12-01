@@ -121,6 +121,11 @@ fun SearchScreen(
     viewModel: SearchViewModel = viewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val dubMatches by androidx.compose.runtime.produceState(emptyList<Anime>(), state.query) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            com.biaruuu.kiro.data.SenpaiDub.search(state.query)
+        }
+    }
     val focusManager: FocusManager = LocalFocusManager.current
     val context = LocalContext.current
     var showSort by remember { mutableStateOf(false) }
@@ -194,6 +199,7 @@ fun SearchScreen(
 
                     else -> ResultsGrid(
                         gridState = gridState,
+                        dubMatches = dubMatches,
                         results = state.results,
                         total = state.total,
                         sort = state.sort,
@@ -470,6 +476,7 @@ private fun GenreTabs(
 @Composable
 private fun ResultsGrid(
     gridState: LazyGridState,
+    dubMatches: List<Anime>,
     results: List<Anime>,
     total: Int,
     sort: SortOrder,
@@ -504,6 +511,11 @@ private fun ResultsGrid(
             verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
+            if (dubMatches.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "dub-matches", contentType = "dub") {
+                    com.biaruuu.kiro.ui.components.AnimeRow(title = "Tagalog Dubbed", items = dubMatches, onAnimeClick = onAnimeClick)
+                }
+            }
             item(span = { GridItemSpan(maxLineSpan) }, key = "count", contentType = "count") {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
