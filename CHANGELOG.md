@@ -1,3 +1,8 @@
+## [1.0.26]
+
+### Added
+- RikkaUi (shadcn-style components, Apache-2.0) is now part of the app and follows Kiro's colours and fonts.
+
 ## [1.0.25]
 
 ### Changed
