@@ -1,3 +1,7 @@
+## [1.0.29]
+
+- Fixed the Tagalog dub: Senpai Tambayan episodes now show as a **Filipino Dub** source (Filipino audio label), including the site's Server 2 videos.
+
 ## [1.0.28]
 
 - New **Tagalog Dubbed** row on Home, built from the Senpai Tambayan library. Titles open the normal details page and play with Tagalog audio.

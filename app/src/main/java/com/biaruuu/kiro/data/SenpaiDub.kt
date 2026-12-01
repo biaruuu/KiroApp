@@ -153,6 +153,21 @@ object SenpaiDub {
         }
     }
 
+    /** Blogger "video.g" embeds carry their real video files (itag 22 = 720p, 18 = 360p) inside the page. Blocking. */
+    fun bloggerFiles(embed: String): List<Pair<String, Int>> {
+        if (!embed.contains("blogger.com/video.g")) return emptyList()
+        return try {
+            val html = get(embed, mapOf("Accept" to "text/html", "Referer" to "$SITE/"))
+            val out = LinkedHashMap<String, Int>()
+            Regex("(https://[\\w.-]+googlevideo\\.com/videoplayback\\?(?:(?!&quot;)[^\"\\s])+?)&quot;,\\[(\\d+)\\]").findAll(html).forEach { m ->
+                val url = m.groupValues[1].replace("\\u003d", "=").replace("\\u0026", "&").replace("&amp;", "&")
+                val h = when (m.groupValues[2].toInt()) { 37 -> 1080; 22 -> 720; 59 -> 480; 18 -> 360; else -> 0 }
+                if (h > 0) out[url] = h
+            }
+            out.entries.map { it.key to it.value }.sortedByDescending { it.second }
+        } catch (e: Exception) { emptyList() }
+    }
+
     // ------------------------------------------------------------------ matching to AniList
 
     private fun norm(s: String?) = s.orEmpty().lowercase().replace(Regex("[^a-z0-9]"), "")
