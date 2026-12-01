@@ -1,5 +1,7 @@
 package com.biaruuu.kiro.ui.me
 
+import zed.rainxch.rikkaui.components.ui.card.Card as RikkaCard
+import zed.rainxch.rikkaui.components.ui.card.CardAnimation as RikkaCardAnimation
 import com.biaruuu.kiro.ui.theme.KiroText
 import android.content.Intent
 import android.net.Uri
@@ -182,10 +184,7 @@ private fun Chevron() {
 @Composable
 private fun Group(title: String, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     Text(title.uppercase(), color = com.biaruuu.kiro.ui.theme.KiroOnSurfaceMuted, fontSize = 11.sp, fontWeight = FontWeight.Medium, fontFamily = com.biaruuu.kiro.ui.theme.HeadingFont, letterSpacing = 0.8.sp, modifier = Modifier.padding(top = 24.dp, bottom = 8.dp, start = 4.dp))
-    Column(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(com.biaruuu.kiro.ui.theme.KiroSurface),
-        content = content,
-    )
+    RikkaCard(modifier = Modifier.fillMaxWidth(), animation = RikkaCardAnimation.None, content = content)
 }
 
 @Composable

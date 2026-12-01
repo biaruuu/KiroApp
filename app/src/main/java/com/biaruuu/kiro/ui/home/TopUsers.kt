@@ -1,5 +1,10 @@
 package com.biaruuu.kiro.ui.home
 
+import zed.rainxch.rikkaui.components.ui.card.Card as RikkaCard
+import zed.rainxch.rikkaui.components.ui.card.CardAnimation as RikkaCardAnimation
+import zed.rainxch.rikkaui.components.ui.badge.Badge as RikkaBadge
+import zed.rainxch.rikkaui.components.ui.badge.BadgeSize as RikkaBadgeSize
+import zed.rainxch.rikkaui.components.ui.badge.BadgeVariant as RikkaBadgeVariant
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -95,12 +100,12 @@ fun TopUsersSection(users: List<Leaderboard.Entry>, myUid: String, modifier: Mod
         val rest = users.drop(3)
         if (rest.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
-            Column(
-                modifier = Modifier.padding(horizontal = dims.gutter).fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp)).background(KiroSurface),
+            RikkaCard(
+                modifier = Modifier.padding(horizontal = dims.gutter).fillMaxWidth(),
+                animation = RikkaCardAnimation.None,
             ) {
                 rest.forEachIndexed { i, u ->
-                    if (i > 0) Box(Modifier.fillMaxWidth().height(0.5.dp).background(com.biaruuu.kiro.ui.theme.KiroOutline))
+                    if (i > 0) zed.rainxch.rikkaui.components.ui.separator.Separator()
                     ListRow(rank = i + 4, u = u, mine = u.uid == myUid)
                 }
             }
@@ -136,10 +141,7 @@ private fun GlowRing(color: Color, size: Dp, strong: Boolean, content: @Composab
 
 @Composable
 private fun LevelChip(level: Int, color: Color) {
-    Text(
-        "Lv $level", color = color, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1,
-        modifier = Modifier.clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 2.dp),
-    )
+    RikkaBadge(text = "Lv $level", variant = RikkaBadgeVariant.Secondary, size = RikkaBadgeSize.Sm)
 }
 
 @Composable

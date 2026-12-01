@@ -1,3 +1,8 @@
+## [1.0.27]
+
+### Changed
+- Admin panel, Me settings and the Top Watchers list now use shadcn-style cards and badges (RikkaUi).
+
 ## [1.0.26]
 
 ### Added

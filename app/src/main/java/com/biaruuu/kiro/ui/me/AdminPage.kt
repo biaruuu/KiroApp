@@ -1,5 +1,10 @@
 package com.biaruuu.kiro.ui.me
 
+import zed.rainxch.rikkaui.components.ui.card.Card as RikkaCard
+import zed.rainxch.rikkaui.components.ui.card.CardAnimation as RikkaCardAnimation
+import zed.rainxch.rikkaui.components.ui.badge.Badge as RikkaBadge
+import zed.rainxch.rikkaui.components.ui.badge.BadgeSize as RikkaBadgeSize
+import zed.rainxch.rikkaui.components.ui.badge.BadgeVariant as RikkaBadgeVariant
 import com.biaruuu.kiro.ui.theme.KiroText
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -104,10 +109,9 @@ private fun AdmLabel(text: String) {
 
 @Composable
 private fun AdmCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Column(
-        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Card)
-            .border(1.dp, AdmHair, RoundedCornerShape(14.dp)).padding(14.dp),
-    ) { content() }
+    RikkaCard(modifier = modifier.fillMaxWidth(), animation = RikkaCardAnimation.None) {
+        Column(Modifier.padding(14.dp)) { content() }
+    }
 }
 
 @Composable
@@ -119,10 +123,7 @@ private fun AdmEmpty(text: String) {
 
 @Composable
 private fun AdmTag(text: String, strong: Boolean = false) {
-    Text(
-        text, color = if (strong) Color.Black else AdmSoft, fontSize = 11.sp, fontWeight = FontWeight.Medium,
-        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (strong) Color.White else AdmChip).padding(horizontal = 8.dp, vertical = 3.dp),
-    )
+    RikkaBadge(text = text, variant = if (strong) RikkaBadgeVariant.Default else RikkaBadgeVariant.Secondary, size = RikkaBadgeSize.Sm)
 }
 
 /** A pill the admin can tap to pick one option. */
@@ -175,11 +176,11 @@ private fun AdmSecondaryButton(label: String, onClick: () -> Unit) {
 
 @Composable
 private fun AdmStat(value: String, label: String, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.clip(RoundedCornerShape(14.dp)).background(Card).border(1.dp, AdmHair, RoundedCornerShape(14.dp)).padding(vertical = 14.dp, horizontal = 14.dp),
-    ) {
-        Text(value, color = KiroText, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-        Text(label, color = Muted, fontSize = 12.sp)
+    RikkaCard(modifier = modifier, animation = RikkaCardAnimation.None) {
+        Column(Modifier.padding(vertical = 14.dp, horizontal = 14.dp)) {
+            Text(value, color = KiroText, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+            Text(label, color = Muted, fontSize = 12.sp)
+        }
     }
 }
 
