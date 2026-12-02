@@ -67,9 +67,9 @@ fun HomeScreen(
         com.biaruuu.kiro.data.WatchedStore.completed(appContext).take(1).forEach { recent.add(Triple(it.at, it.id, it.title)) }
         recent.sortedByDescending { it.first }.map { it.second to it.third }.distinctBy { it.first }
     }
-    // Tagalog Dubbed: the Senpai Tambayan library, matched to AniList (remembered between launches).
-    val dubShows by com.biaruuu.kiro.data.SenpaiDub.shows.collectAsState()
-    LaunchedEffect(Unit) { com.biaruuu.kiro.data.SenpaiDub.start(appContext) }
+    // Tagalog Dubbed: the Filipino dub library kept in the admin panel.
+    val dubShows by com.biaruuu.kiro.data.TagalogDub.shows.collectAsState()
+    LaunchedEffect(Unit) { com.biaruuu.kiro.data.TagalogDub.warm() }
     var because by remember { mutableStateOf<List<com.biaruuu.kiro.data.BecauseYouWatched.Row>>(emptyList()) }
     LaunchedEffect(seeds) {
         because = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

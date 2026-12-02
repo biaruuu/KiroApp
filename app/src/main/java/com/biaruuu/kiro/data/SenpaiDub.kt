@@ -263,50 +263,65 @@ object SenpaiDub {
         }.apply { isDaemon = true; name = "senpai-match" }.start()
     }
 
-    // ------------------------------------------------------------------ import into the Filipino dub library
+    // ------------------------------------------------------------------ collecting the whole site
+
+    class Collected(val entries: List<TagalogDub.Entry>, val rows: JSONArray, val skipped: Int)
 
     /**
-     * Copies every Tagalog-dubbed episode of the whole catalog into the app's own Filipino dub library (Firestore "tagdub"),
-     * one direct video link per episode (Server 1, else a direct Server 2 file). Titles are matched to AniList first.
-     * Runs on its own thread; [progress] gets a line per title, [done] gets (episodes saved, titles skipped, error).
+     * Reads the whole site: every catalog title (matched to AniList) with every episode and every video address it lists.
+     * [entries] is one playable link per episode in the admin panel's upload format; [rows] also keeps both servers.
+     * Blocking: run it off the main thread. [progress] gets a line per title.
      */
-    fun importAll(context: Context, progress: (String) -> Unit, done: (Int, Int, String?) -> Unit) {
+    fun collectAll(context: Context, progress: (String) -> Unit): Collected {
         ctx = context.applicationContext
-        Thread {
-            var saved = 0
-            var skipped = 0
-            var error: String? = null
-            try {
-                loadMap()
-                val cat = catalog(true).sortedByDescending { it.views }
-                val seen = HashSet<String>()
-                cat.forEachIndexed { i, t ->
-                    val label = "${i + 1}/${cat.size} · ${t.name.trim()}"
-                    progress(label)
-                    val anime = byWeblink[t.weblink] ?: try {
-                        resolve(t)?.also { byWeblink[t.weblink] = it; saveMap(); Thread.sleep(700) }
-                    } catch (e: Exception) { null }
-                    val page = if (anime != null) page(t.weblink) else null
-                    if (anime == null || page == null) { skipped++; return@forEachIndexed }
-                    val entries = page.episodes.mapNotNull { ep ->
-                        val url = listOf(ep.server1, ep.server2).firstOrNull { it != null && kind(it) != "embed" } ?: return@mapNotNull null
-                        if (!seen.add("${anime.id}_${ep.number}")) return@mapNotNull null
-                        TagalogDub.Entry("", anime.id, anime.displayTitle, anime.posterUrl.orEmpty(), ep.number, url, 0, "$SITE/", 0L)
-                    }
-                    if (entries.isEmpty()) { skipped++; return@forEachIndexed }
-                    val latch = java.util.concurrent.CountDownLatch(1)
-                    var err: String? = null
-                    TagalogDub.publishAll(entries) { n, e -> saved += n; err = e; latch.countDown() }
-                    latch.await(120, java.util.concurrent.TimeUnit.SECONDS)
-                    if (err != null) { error = err; return@Thread }
-                    progress("$label · ${entries.size} episodes")
+        loadMap()
+        val cat = catalog(true).sortedByDescending { it.views }
+        val seen = HashSet<String>()
+        val entries = ArrayList<TagalogDub.Entry>()
+        val rows = JSONArray()
+        var skipped = 0
+        cat.forEachIndexed { i, t ->
+            progress("${i + 1}/${cat.size} · ${t.name.trim()}")
+            val anime = byWeblink[t.weblink] ?: try {
+                resolve(t)?.also { byWeblink[t.weblink] = it; saveMap(); Thread.sleep(700) }
+            } catch (e: Exception) { null }
+            val pg = page(t.weblink)
+            if (pg == null) { skipped++; return@forEachIndexed }
+            for (ep in pg.episodes) {
+                val play = listOf(ep.server1, ep.server2).firstOrNull { it != null && kind(it) != "embed" }
+                rows.put(JSONObject()
+                    .put("site", t.name.trim()).put("page", "$SITE/anime/${t.slug}").put("anilistId", anime?.id ?: JSONObject.NULL)
+                    .put("episode", ep.number).put("server1", ep.server1 ?: JSONObject.NULL).put("server2", ep.server2 ?: JSONObject.NULL))
+                if (anime != null && play != null && seen.add("${anime.id}_${ep.number}")) {
+                    entries.add(TagalogDub.Entry("", anime.id, anime.displayTitle, anime.posterUrl.orEmpty(), ep.number, play, 0, "$SITE/", 0L))
                 }
-                rebuildShows()
-            } catch (e: Exception) {
-                error = e.message ?: "failed"
             }
-            done(saved, skipped, error)
-        }.apply { isDaemon = true; name = "senpai-import" }.start()
+            if (anime == null) skipped++
+        }
+        return Collected(entries, rows, skipped)
+    }
+
+    /** The upload file: a JSON list the admin panel can take back in ("anilistId","title","poster","episode","url","quality","referer"). */
+    fun toUploadJson(entries: List<TagalogDub.Entry>): String {
+        val a = JSONArray()
+        entries.forEach { e ->
+            a.put(JSONObject().put("anilistId", e.anilistId).put("title", e.title).put("poster", e.poster).put("episode", e.episode)
+                .put("url", e.url).put("quality", e.quality).put("referer", e.referer))
+        }
+        return a.toString(1)
+    }
+
+    /** Reads an upload file (see [toUploadJson]) back into episodes; lines that are not valid are dropped. */
+    fun parseUploadJson(text: String): List<TagalogDub.Entry> {
+        val a = JSONArray(text.trim().removePrefix("\uFEFF"))
+        val out = LinkedHashMap<String, TagalogDub.Entry>()
+        for (i in 0 until a.length()) {
+            val o = a.optJSONObject(i) ?: continue
+            val id = o.optInt("anilistId"); val ep = o.optInt("episode"); val url = o.optString("url")
+            if (id <= 0 || ep <= 0 || !url.startsWith("http")) continue
+            out["${id}_$ep"] = TagalogDub.Entry("", id, o.optString("title"), o.optString("poster"), ep, url, o.optInt("quality"), o.optString("referer"), 0L)
+        }
+        return out.values.toList()
     }
 
     // ------------------------------------------------------------------ lookups

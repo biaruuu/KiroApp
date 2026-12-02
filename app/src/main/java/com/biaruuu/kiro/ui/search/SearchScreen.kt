@@ -121,10 +121,11 @@ fun SearchScreen(
     viewModel: SearchViewModel = viewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val dubMatches by androidx.compose.runtime.produceState(emptyList<Anime>(), state.query) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            com.biaruuu.kiro.data.SenpaiDub.search(state.query)
-        }
+    val dubAll by com.biaruuu.kiro.data.TagalogDub.shows.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { com.biaruuu.kiro.data.TagalogDub.warm() }
+    val dubMatches = remember(dubAll, state.query) {
+        val q = state.query.trim().lowercase()
+        if (q.length < 2) emptyList() else dubAll.filter { a -> listOfNotNull(a.titleEnglish, a.titleRomaji).any { it.lowercase().contains(q) } }
     }
     val focusManager: FocusManager = LocalFocusManager.current
     val context = LocalContext.current

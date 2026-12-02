@@ -909,27 +909,84 @@ private fun TagalogTab() {
     var importing by remember { mutableStateOf(false) }
     var importNote by remember { mutableStateOf("") }
     val mainHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
+    val uploadPicker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null && !importing) {
+            importing = true
+            importNote = "Reading file…"
+            Thread {
+                try {
+                    val text = context.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() }
+                    val list = com.biaruuu.kiro.data.SenpaiDub.parseUploadJson(text)
+                    if (list.isEmpty()) {
+                        mainHandler.post { importing = false; importNote = "No valid episodes in that file." }
+                    } else {
+                        mainHandler.post { importNote = "Uploading ${list.size} episodes…" }
+                        com.biaruuu.kiro.data.TagalogDub.publishAll(list) { n, err ->
+                            mainHandler.post { importing = false; importNote = (if (err != null) "Stopped: $err. " else "Done. ") + "$n of ${list.size} episodes saved." }
+                        }
+                    }
+                } catch (e: Exception) {
+                    mainHandler.post { importing = false; importNote = "That file could not be read: ${e.message}" }
+                }
+            }.start()
+        }
+    }
     LazyColumn(modifier = Modifier.fillMaxSize().imePadding(), contentPadding = AdmListPad, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             AdmCard {
-                AdmSectionTitle("Import from Senpai Tambayan", "Copies every Tagalog-dubbed anime and episode of senpaitambayan.com into your Filipino dub library (one direct video link per episode). Safe to run again: existing episodes are updated, not duplicated.")
+                AdmSectionTitle("Senpai Tambayan data", "Reads every Tagalog-dubbed anime on senpaitambayan.com with all its episodes and video links. Export gives you the files to keep or edit; Upload puts an upload file into your Filipino dub library; Import all does both in one go.")
                 Spacer(Modifier.height(10.dp))
                 if (importNote.isNotBlank()) {
                     Text(importNote, color = Muted, fontSize = 12.sp)
                     Spacer(Modifier.height(8.dp))
                 }
-                AdmTextAction(if (importing) "Importing…" else "Import all") {
-                    if (!importing) {
-                        importing = true
-                        importNote = "Starting…"
-                        com.biaruuu.kiro.data.SenpaiDub.importAll(
-                            context,
-                            progress = { line -> mainHandler.post { importNote = line } },
-                            done = { saved, skipped, err -> mainHandler.post {
-                                importing = false
-                                importNote = (if (err != null) "Stopped: $err. " else "Done. ") + "$saved episodes saved" + if (skipped > 0) ", $skipped titles skipped (not matched on AniList or no direct video)." else "."
-                            } },
-                        )
+                Row {
+                    AdmTextAction(if (importing) "Working…" else "Export files") {
+                        if (!importing) {
+                            importing = true
+                            importNote = "Starting…"
+                            Thread {
+                                try {
+                                    val r = com.biaruuu.kiro.data.SenpaiDub.collectAll(context) { line -> mainHandler.post { importNote = line } }
+                                    val dir = java.io.File(context.cacheDir, "export").apply { mkdirs() }
+                                    val up = java.io.File(dir, "tagalog-dub-upload.json").apply { writeText(com.biaruuu.kiro.data.SenpaiDub.toUploadJson(r.entries)) }
+                                    val all = java.io.File(dir, "senpaitambayan-all-sources.json").apply { writeText(r.rows.toString(1)) }
+                                    val uris = ArrayList<android.net.Uri>(listOf(up, all).map {
+                                        androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", it)
+                                    })
+                                    mainHandler.post {
+                                        importing = false
+                                        importNote = "${r.entries.size} episodes ready, ${r.skipped} titles not matched."
+                                        val send = android.content.Intent(android.content.Intent.ACTION_SEND_MULTIPLE).apply {
+                                            type = "application/json"
+                                            putParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, uris)
+                                            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                        context.startActivity(android.content.Intent.createChooser(send, "Export Senpai Tambayan data"))
+                                    }
+                                } catch (e: Exception) {
+                                    mainHandler.post { importing = false; importNote = "Failed: ${e.message}" }
+                                }
+                            }.start()
+                        }
+                    }
+                    AdmTextAction("Upload file") { if (!importing) uploadPicker.launch("*/*") }
+                    AdmTextAction("Import all") {
+                        if (!importing) {
+                            importing = true
+                            importNote = "Starting…"
+                            Thread {
+                                try {
+                                    val r = com.biaruuu.kiro.data.SenpaiDub.collectAll(context) { line -> mainHandler.post { importNote = line } }
+                                    mainHandler.post { importNote = "Uploading ${r.entries.size} episodes…" }
+                                    com.biaruuu.kiro.data.TagalogDub.publishAll(r.entries) { n, err ->
+                                        mainHandler.post { importing = false; importNote = (if (err != null) "Stopped: $err. " else "Done. ") + "$n episodes saved, ${r.skipped} titles not matched." }
+                                    }
+                                } catch (e: Exception) {
+                                    mainHandler.post { importing = false; importNote = "Failed: ${e.message}" }
+                                }
+                            }.start()
+                        }
                     }
                 }
             }

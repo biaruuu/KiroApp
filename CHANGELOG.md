@@ -1,3 +1,8 @@
+## [1.0.31]
+
+- Admin: export all Senpai Tambayan dubbed episodes and video links as upload-ready files, upload such a file into the Filipino dub library, or do both with Import all.
+- The Tagalog Dubbed row and Search now use your own Filipino dub library; the Senpai Tambayan stream provider is removed.
+
 ## [1.0.30]
 
 - Admin: "Import from Senpai Tambayan" copies every Tagalog-dubbed anime and episode into the Filipino dub library in one tap.
