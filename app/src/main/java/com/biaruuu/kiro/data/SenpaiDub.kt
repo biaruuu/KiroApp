@@ -263,6 +263,52 @@ object SenpaiDub {
         }.apply { isDaemon = true; name = "senpai-match" }.start()
     }
 
+    // ------------------------------------------------------------------ import into the Filipino dub library
+
+    /**
+     * Copies every Tagalog-dubbed episode of the whole catalog into the app's own Filipino dub library (Firestore "tagdub"),
+     * one direct video link per episode (Server 1, else a direct Server 2 file). Titles are matched to AniList first.
+     * Runs on its own thread; [progress] gets a line per title, [done] gets (episodes saved, titles skipped, error).
+     */
+    fun importAll(context: Context, progress: (String) -> Unit, done: (Int, Int, String?) -> Unit) {
+        ctx = context.applicationContext
+        Thread {
+            var saved = 0
+            var skipped = 0
+            var error: String? = null
+            try {
+                loadMap()
+                val cat = catalog(true).sortedByDescending { it.views }
+                val seen = HashSet<String>()
+                cat.forEachIndexed { i, t ->
+                    val label = "${i + 1}/${cat.size} · ${t.name.trim()}"
+                    progress(label)
+                    val anime = byWeblink[t.weblink] ?: try {
+                        resolve(t)?.also { byWeblink[t.weblink] = it; saveMap(); Thread.sleep(700) }
+                    } catch (e: Exception) { null }
+                    val page = if (anime != null) page(t.weblink) else null
+                    if (anime == null || page == null) { skipped++; return@forEachIndexed }
+                    val entries = page.episodes.mapNotNull { ep ->
+                        val url = listOf(ep.server1, ep.server2).firstOrNull { it != null && kind(it) != "embed" } ?: return@mapNotNull null
+                        if (!seen.add("${anime.id}_${ep.number}")) return@mapNotNull null
+                        TagalogDub.Entry("", anime.id, anime.displayTitle, anime.posterUrl.orEmpty(), ep.number, url, 0, "$SITE/", 0L)
+                    }
+                    if (entries.isEmpty()) { skipped++; return@forEachIndexed }
+                    val latch = java.util.concurrent.CountDownLatch(1)
+                    var err: String? = null
+                    TagalogDub.publishAll(entries) { n, e -> saved += n; err = e; latch.countDown() }
+                    latch.await(120, java.util.concurrent.TimeUnit.SECONDS)
+                    if (err != null) { error = err; return@Thread }
+                    progress("$label · ${entries.size} episodes")
+                }
+                rebuildShows()
+            } catch (e: Exception) {
+                error = e.message ?: "failed"
+            }
+            done(saved, skipped, error)
+        }.apply { isDaemon = true; name = "senpai-import" }.start()
+    }
+
     // ------------------------------------------------------------------ lookups
 
     /** Catalog entries for an AniList anime: the matched ones first, then same-title entries as a fallback. Blocking (may load the catalog). */

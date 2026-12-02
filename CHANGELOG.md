@@ -1,3 +1,7 @@
+## [1.0.30]
+
+- Admin: "Import from Senpai Tambayan" copies every Tagalog-dubbed anime and episode into the Filipino dub library in one tap.
+
 ## [1.0.29]
 
 - Fixed the Tagalog dub: Senpai Tambayan episodes now show as a **Filipino Dub** source (Filipino audio label), including the site's Server 2 videos.

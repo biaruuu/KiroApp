@@ -906,7 +906,34 @@ private fun TagalogTab() {
         })
     }
 
+    var importing by remember { mutableStateOf(false) }
+    var importNote by remember { mutableStateOf("") }
+    val mainHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
     LazyColumn(modifier = Modifier.fillMaxSize().imePadding(), contentPadding = AdmListPad, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            AdmCard {
+                AdmSectionTitle("Import from Senpai Tambayan", "Copies every Tagalog-dubbed anime and episode of senpaitambayan.com into your Filipino dub library (one direct video link per episode). Safe to run again: existing episodes are updated, not duplicated.")
+                Spacer(Modifier.height(10.dp))
+                if (importNote.isNotBlank()) {
+                    Text(importNote, color = Muted, fontSize = 12.sp)
+                    Spacer(Modifier.height(8.dp))
+                }
+                AdmTextAction(if (importing) "Importing…" else "Import all") {
+                    if (!importing) {
+                        importing = true
+                        importNote = "Starting…"
+                        com.biaruuu.kiro.data.SenpaiDub.importAll(
+                            context,
+                            progress = { line -> mainHandler.post { importNote = line } },
+                            done = { saved, skipped, err -> mainHandler.post {
+                                importing = false
+                                importNote = (if (err != null) "Stopped: $err. " else "Done. ") + "$saved episodes saved" + if (skipped > 0) ", $skipped titles skipped (not matched on AniList or no direct video)." else "."
+                            } },
+                        )
+                    }
+                }
+            }
+        }
         item {
             AdmCard {
                 AdmSectionTitle("Add a Filipino dub episode", "Played as a \"Filipino Dub\" source for that anime and episode. Use a direct video link (.m3u8 or .mp4) that opens without signing in.")

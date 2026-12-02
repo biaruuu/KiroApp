@@ -58,7 +58,7 @@ object TagalogDub {
     /** Live list for the admin panel; call the returned function to stop listening. */
     fun listen(): () -> Unit {
         val reg = FirebaseFirestore.getInstance().collection(COLLECTION)
-            .orderBy("createdAt", Query.Direction.DESCENDING).limit(1500)
+            .orderBy("createdAt", Query.Direction.DESCENDING).limit(5000)
             .addSnapshotListener { snap, _ ->
                 if (snap != null) entries.value = snap.documents.mapNotNull { parse(it) }
             }
