@@ -1,3 +1,8 @@
+## [1.0.32]
+
+- Search, Me, the bottom navigation bar and the admin panel are back to their earlier look.
+- Removed the shadcn-style component library (RikkaUi) and the Top Watchers code.
+
 ## [1.0.31]
 
 - Admin: export all Senpai Tambayan dubbed episodes and video links as upload-ready files, upload such a file into the Filipino dub library, or do both with Import all.

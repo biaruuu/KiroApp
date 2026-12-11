@@ -76,10 +76,10 @@ private fun NavItem(
             // Quiet pill behind the active icon.
             Box(
                 modifier = Modifier
-                    .width(56.dp)
-                    .height(30.dp)
-                    .clip(RoundedCornerShape(15.dp))
-                    .background(if (selected) Color.White.copy(alpha = 0.12f) else Color.Transparent),
+                    .width(48.dp)
+                    .height(28.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (selected) Color.White.copy(alpha = 0.10f) else Color.Transparent),
             )
             Icon(
                 painter = painterResource(if (selected) destination.iconSelected else destination.icon),
@@ -120,10 +120,10 @@ private fun NavItem(
         Text(
             text = destination.label,
             color = tint,
-            fontSize = 10.5.sp,
+            fontSize = 10.sp,
             fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
             maxLines = 1,
-            modifier = Modifier.padding(top = 3.dp),
+            modifier = Modifier.padding(top = 2.dp),
         )
     }
 }
@@ -137,11 +137,17 @@ fun KiroBottomBar(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.background(KiroBackground)) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(DividerColor),
+        )
         Row(
             modifier = Modifier
                 .navigationBarsPadding()
                 .fillMaxWidth()
-                .height(64.dp),
+                .height(60.dp),
         ) {
             destinations.forEachIndexed { index, destination ->
                 NavItem(

@@ -128,20 +128,7 @@ fun KiroTheme(content: @Composable () -> Unit) {
         typography = KiroTypography,
         shapes = KiroShapes,
     ) {
-        // RikkaUi (shadcn-style components) follows the same colours and fonts as the rest of the app.
-        zed.rainxch.rikkaui.foundation.RikkaTheme(
-            colors = RikkaKiroColors,
-            typography = zed.rainxch.rikkaui.foundation.rikkaTypography(fontFamily = AppFont),
-        ) {
-            // Makes plain Text() calls (no explicit style) use the app font too.
-            ProvideTextStyle(KiroTypography.bodyMedium, content)
-        }
+        // Makes plain Text() calls (no explicit style) use the app font too.
+        ProvideTextStyle(KiroTypography.bodyMedium, content)
     }
 }
-
-/** RikkaUi's neutral dark palette, set on Kiro's pure-black background and surface. */
-private val RikkaKiroColors = zed.rainxch.rikkaui.foundation.RikkaPalettes.NeutralDark.copy(
-    background = KiroBackground,
-    surface = KiroSurface,
-    border = KiroOutline,
-)
