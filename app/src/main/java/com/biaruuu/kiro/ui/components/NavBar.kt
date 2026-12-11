@@ -37,9 +37,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.biaruuu.kiro.ui.theme.KiroBackground
 import com.biaruuu.kiro.ui.theme.KiroAccent
+import com.biaruuu.kiro.ui.theme.KiroBlue
+import androidx.compose.foundation.border
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 
 /** Hairline between the bar and the content, same as in the design. */
 private val DividerColor = Color(0xFF232328)
+
+/** The bottom bar is a dark gray, not black, like the reference. */
+private val NavBackground = Color(0xFF1C1C1E)
 
 /** One destination. Idle uses the outline Fluent icon, selected uses the filled one in white, idle ones are muted gray. */
 data class NavDestination(
@@ -49,6 +56,8 @@ data class NavDestination(
     val badge: Boolean = false,
     /** A number on the icon (new messages); 0 hides it. */
     val count: Int = 0,
+    /** Show the signed-in user's picture instead of the icon (the Account tab). */
+    val avatar: Boolean = false,
 )
 
 @Composable
@@ -58,7 +67,7 @@ private fun NavItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val tint = if (selected) Color.White else Color(0xFF6A6A70)
+    val tint = if (selected) KiroBlue else Color.White
     Column(
         modifier = modifier
             .selectable(
@@ -73,20 +82,21 @@ private fun NavItem(
         verticalArrangement = Arrangement.Center,
     ) {
         Box(contentAlignment = Alignment.Center) {
-            // Quiet pill behind the active icon.
-            Box(
-                modifier = Modifier
-                    .width(48.dp)
-                    .height(28.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (selected) Color.White.copy(alpha = 0.10f) else Color.Transparent),
-            )
-            Icon(
-                painter = painterResource(if (selected) destination.iconSelected else destination.icon),
-                contentDescription = null,
-                tint = tint,
-                modifier = Modifier.size(22.dp),
-            )
+            if (destination.avatar) {
+                val profile by com.biaruuu.kiro.data.ProfileRepository.profile.collectAsState()
+                Box(
+                    Modifier.size(28.dp).clip(CircleShape).then(if (selected) Modifier.border(2.dp, KiroBlue, CircleShape) else Modifier),
+                ) {
+                    com.biaruuu.kiro.ui.auth.Avatar(profile.avatar, profile.username.ifBlank { "K" }, 28.dp)
+                }
+            } else {
+                Icon(
+                    painter = painterResource(if (selected) destination.iconSelected else destination.icon),
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
             if (destination.count > 0) {
                 Box(
                     modifier = Modifier
@@ -120,15 +130,15 @@ private fun NavItem(
         Text(
             text = destination.label,
             color = tint,
-            fontSize = 10.sp,
-            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Normal,
             maxLines = 1,
-            modifier = Modifier.padding(top = 2.dp),
+            modifier = Modifier.padding(top = 4.dp),
         )
     }
 }
 
-/** Phone bottom bar: flat, dark, with a thin top divider. */
+/** Phone bottom bar: flat dark gray, no divider. */
 @Composable
 fun KiroBottomBar(
     destinations: List<NavDestination>,
@@ -136,18 +146,12 @@ fun KiroBottomBar(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.background(KiroBackground)) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(DividerColor),
-        )
+    Column(modifier = modifier.background(NavBackground)) {
         Row(
             modifier = Modifier
                 .navigationBarsPadding()
                 .fillMaxWidth()
-                .height(60.dp),
+                .height(64.dp),
         ) {
             destinations.forEachIndexed { index, destination ->
                 NavItem(

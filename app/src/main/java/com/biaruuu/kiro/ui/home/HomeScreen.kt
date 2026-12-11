@@ -8,7 +8,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.WindowInsets
@@ -49,6 +49,7 @@ fun HomeScreen(
     onContinue: (Int, Int) -> Unit,
     onNotifications: () -> Unit,
     onSchedule: () -> Unit = {},
+    onSearch: () -> Unit = {},
     modifier: Modifier = Modifier,
     hasUnread: Boolean = false,
     viewModel: HomeViewModel = viewModel(),
@@ -88,77 +89,100 @@ fun HomeScreen(
         )
 
         is HomeUiState.Success -> Box(modifier = modifier.fillMaxSize()) {
-        // Quick jumps: section name -> position in the list. Filled while the list is built, read when the chips draw.
-        val anchors = ArrayList<Pair<String, Int>>()
-        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val favouriteIds = remember(history, watchedVersion) {
+            val ids = HashSet<Int>()
+            com.biaruuu.kiro.data.MyListStore.all(appContext).forEach { ids.add(it.id) }
+            history.forEach { ids.add(it.animeId) }
+            ids
+        }
+        // Row models, in the order Crunchyroll shows them: trending, latest, top picks, Filipino dubs, then the rest.
+        val rows = remember(current, moreRows, dubShows, because, favouriteIds) {
+            val out = ArrayList<HomeRow>()
+            val main = current.content.sections
+            val extra = moreRows
+            val trending = main.firstOrNull()
+            val latest = extra.firstOrNull { it.title == "Latest Releases" }
+            val used = HashSet<String>()
+            fun add(title: String, key: String, items: List<Anime>, ranked: Boolean = false) {
+                if (items.isNotEmpty() && used.add(key)) out.add(HomeRow(key, title, items, ranked))
+            }
+            if (trending != null) add(rowTitle(trending.title), trending.title, trending.items, trending.isRanked)
+            if (latest != null) add(rowTitle(latest.title), latest.title, latest.items)
+            val pool = (main + extra).flatMap { it.items }.distinctBy { it.id }
+            add("Top Picks for You", "top-picks", topPicks(pool, favouriteIds, main.firstOrNull { it.title == "Popular Right Now" }?.items.orEmpty()))
+            add("Filipino Dubs Now on Kiro", "tagalog-dubbed", dubShows)
+            because.forEach { add(it.title, "by:" + it.title, it.items) }
+            (main + extra).forEach { add(rowTitle(it.title), it.title, it.items, it.isRanked && it !== trending) }
+            out
+        }
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 40.dp),
+            contentPadding = PaddingValues(
+                top = if (current.content.hero.isEmpty()) WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + HomeTopBarHeight else 0.dp,
+                bottom = 40.dp,
+            ),
             verticalArrangement = Arrangement.spacedBy(dims.rowSpacing),
         ) {
-            anchors.clear()
-            var n = 0
             if (current.content.hero.isNotEmpty()) {
-                n++
                 item(key = "hero", contentType = "hero") {
-                    HeroCarousel(
-                        heroes = current.content.hero,
-                        onPlay = onPlay,
-                        onNotifications = onNotifications,
-                        onSchedule = onSchedule,
-                        hasUnread = hasUnread,
-                    )
+                    HeroCarousel(heroes = current.content.hero, onPlay = onPlay)
                 }
             }
-            n++
             if (history.isNotEmpty()) {
-                anchors.add("Continue" to n); n++
                 item(key = "continue", contentType = "continue") {
                     ContinueWatchingRow(items = history, onContinue = onContinue)
                 }
             }
-            if (dubShows.isNotEmpty()) {
-                anchors.add("Tagalog Dubbed" to n); n++
-                item(key = "tagalog-dubbed", contentType = "row") {
-                    AnimeRow(title = "Tagalog Dubbed", items = dubShows, onAnimeClick = onAnimeClick)
-                }
-            }
-            // Latest Releases and Binge-worthy sit right under Trending; the genre rows follow the main rows.
-            val first = moreRows.take(2)
-            val rest = moreRows.drop(2)
-            val allSections = current.content.sections.take(1) + first + current.content.sections.drop(1) + rest
-            allSections.forEachIndexed { index, section ->
-                anchors.add(section.title to n); n++
-                item(key = section.title, contentType = if (section.isRanked) "ranked" else "row") {
-                    if (section.isRanked) {
-                        RankedRow(title = section.title, items = section.items, onAnimeClick = onAnimeClick)
-                    } else {
-                        AnimeRow(title = section.title, items = section.items, onAnimeClick = onAnimeClick)
-                    }
-                }
-                // Right under Trending Now.
-                if (index == 0) {
-                    n += because.size
-                    items(because, key = { "by:" + it.title }, contentType = { "row" }) { row ->
-                        AnimeRow(title = row.title, items = row.items, onAnimeClick = onAnimeClick)
-                    }
-                }
+            items(rows, key = { it.key }, contentType = { "row" }) { row ->
+                AnimeRow(title = row.title, items = row.items, onAnimeClick = onAnimeClick)
             }
         }
-        // Once the hero has scrolled away, a black strip keeps titles from running under the clock.
-        val showStrip by remember(listState) { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
-        if (showStrip) {
-            Spacer(
-                Modifier
-                    .fillMaxWidth()
-                    .windowInsetsTopHeight(WindowInsets.statusBars)
-                    .background(Color.Black)
-                    .align(Alignment.TopCenter),
-            )
+        // Transparent over the hero, solid black once the page has scrolled past most of it.
+        val solidBar by remember(listState) {
+            derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > with(density) { 260.dp.toPx() } }
         }
+        HomeTopBar(
+            solid = solidBar,
+            onSchedule = onSchedule,
+            onNotifications = onNotifications,
+            onSearch = onSearch,
+            hasUnread = hasUnread,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
         }
     }
+}
+
+private class HomeRow(val key: String, val title: String, val items: List<Anime>, val ranked: Boolean)
+
+/** Section names as they read on the home page. */
+private fun rowTitle(title: String): String = when (title) {
+    "Trending Now" -> "Trending Anime on Kiro"
+    "Latest Releases" -> "Latest Releases on Kiro"
+    "Popular Right Now" -> "Popular on Kiro"
+    "Airing This Season" -> "New Episodes This Season on Kiro"
+    else -> title
+}
+
+/**
+ * "Top Picks for You": titles from the loaded rows that share the most genres with what the user saved or
+ * watched. Without any such history it falls back to what is popular.
+ */
+private fun topPicks(pool: List<Anime>, likedIds: Set<Int>, popular: List<Anime>): List<Anime> {
+    val liked = pool.filter { it.id in likedIds }
+    if (liked.isEmpty()) return popular
+    val weight = HashMap<String, Int>()
+    liked.forEach { a -> a.genres.forEach { g -> weight[g] = (weight[g] ?: 0) + 1 } }
+    val ranked = pool.filter { it.id !in likedIds }
+        .map { a -> a to a.genres.sumOf { weight[it] ?: 0 } }
+        .filter { it.second > 0 }
+        .sortedByDescending { it.second }
+        .map { it.first }
+        .take(20)
+    // Saved titles lead the row, like the reference, followed by the closest matches.
+    return (liked.take(3) + ranked).distinctBy { it.id }.ifEmpty { popular }
 }
 
 /** A slim row of section names under the banner: tap one to jump there; the one in view is highlighted. */

@@ -1,3 +1,11 @@
+## [1.0.37]
+
+- Home now follows the Crunchyroll layout closely: full-bleed key art that fades into black with the title logo on its lower edge, then the age tile, language chips, genres, a three-line description, the blue "Start Watching" button with a bookmark button, and left-aligned page pills whose current one fills over five seconds (tap a pill to jump).
+- New top bar: the Kiro mark on the left and schedule, notifications and search on the right. It is see-through over the hero and turns solid black when you scroll.
+- Poster cards are 140 dp wide with almost square corners, a dark corner with a blue bookmark for saved titles, a ⋮ menu (long press opens it too) and a subtitle / Filipino dub line.
+- Row order and names: "Trending Anime on Kiro", "Latest Releases on Kiro", "Top Picks for You" (from what you saved and watched), "Filipino Dubs Now on Kiro", then the genre rows.
+- Bottom bar is dark gray with 24 dp icons, blue for the current tab and your profile picture on Account. Tabs are named Home, Browse, Community, My Lists and Account.
+
 ## [1.0.36]
 
 - Home hero is taller (about three quarters of the screen) with the poster art filling it, and a darkened, blurred band behind the description and buttons so the text is always readable.

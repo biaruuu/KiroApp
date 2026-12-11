@@ -2,7 +2,10 @@ package com.biaruuu.kiro.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Path
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,7 +46,7 @@ import com.biaruuu.kiro.data.Anime
 import com.biaruuu.kiro.data.TmdbMeta
 import com.biaruuu.kiro.ui.theme.KiroSurface
 
-private val Muted = Color(0xFFA6A6AD)
+private val Muted = Color(0xFFA0A0A8)
 
 /** "14+" from TMDB's age rating ("U/A 13+", "TV-14", "R"...); null when there is none. */
 fun ageLabel(meta: TmdbMeta?): String? {
@@ -61,10 +64,8 @@ fun ageLabel(meta: TmdbMeta?): String? {
  * audio chip when the title is in the Filipino dub library.
  */
 @Composable
-fun AudioSubLine(dubbed: Boolean, modifier: Modifier = Modifier, color: Color = Muted, size: Int = 11) {
+fun AudioSubLine(dubbed: Boolean, modifier: Modifier = Modifier, color: Color = Muted, size: Int = 14) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        LangChip("JP", R.drawable.fluent_mic_regular, color, size)
-        Spacer(Modifier.width(8.dp))
         LangChip("EN", R.drawable.fluent_closed_caption_regular, color, size)
         if (dubbed) {
             Spacer(Modifier.width(8.dp))
@@ -76,8 +77,8 @@ fun AudioSubLine(dubbed: Boolean, modifier: Modifier = Modifier, color: Color = 
 @Composable
 private fun LangChip(label: String, icon: Int, color: Color, size: Int) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = color, fontSize = size.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-        Icon(painterResource(icon), contentDescription = null, tint = color, modifier = Modifier.padding(start = 1.dp).size((size + 3).dp))
+        Text(label, color = color, fontSize = size.sp, fontWeight = FontWeight.Normal, maxLines = 1)
+        Icon(painterResource(icon), contentDescription = null, tint = color, modifier = Modifier.padding(start = 1.dp).size((size + 2).dp))
     }
 }
 
@@ -85,6 +86,7 @@ private fun LangChip(label: String, icon: Int, color: Color, size: Int) {
  * Home poster card: the poster with the title's own logo artwork over its bottom edge, then the title
  * and the audio / subtitle languages with a ⋮ menu.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CrPosterCard(
     anime: Anime,
@@ -96,12 +98,12 @@ fun CrPosterCard(
     val meta by rememberTmdbMeta(anime)
     val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
-    Column(modifier = modifier.clickable(onClick = onClick)) {
+    Column(modifier = modifier.combinedClickable(onClick = onClick, onLongClick = { menu = true })) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .clip(RoundedCornerShape(4.dp))
+                .clip(RoundedCornerShape(2.dp))
                 .background(KiroSurface),
         ) {
             AsyncImage(
@@ -129,9 +131,19 @@ fun CrPosterCard(
                 }
             }
             if (com.biaruuu.kiro.data.MyListStore.isInList(context, anime.id)) {
+                // Dark corner with a blue bookmark flag, like the saved marker on the reference.
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(40.dp)
+                        .drawBehind {
+                            val path = Path().apply { moveTo(0f, 0f); lineTo(size.width, 0f); lineTo(size.width, size.height); close() }
+                            drawPath(path, Color.Black.copy(alpha = 0.72f))
+                        },
+                )
                 Icon(
                     painterResource(R.drawable.ic_bookmark_filled), contentDescription = "In your favourites", tint = com.biaruuu.kiro.ui.theme.KiroBlue,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(end = 6.dp).size(26.dp),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(end = 2.dp).size(20.dp),
                 )
             }
             if (rank > 0) {
@@ -142,17 +154,17 @@ fun CrPosterCard(
                 )
             }
         }
-        Spacer(Modifier.size(10.dp))
+        Spacer(Modifier.size(8.dp))
         Text(
             anime.displayTitle, color = Color.White, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-            AudioSubLine(dubbed, Modifier.weight(1f), size = 13)
+            AudioSubLine(dubbed, Modifier.weight(1f), size = 14)
             Box {
                 Icon(
                     painterResource(R.drawable.fluent_more_vertical_regular), contentDescription = "More",
-                    tint = Muted, modifier = Modifier.size(28.dp).clip(RoundedCornerShape(14.dp)).clickable { menu = true }.padding(4.dp),
+                    tint = Muted, modifier = Modifier.size(24.dp).clip(RoundedCornerShape(12.dp)).combinedClickable(onClick = { menu = true }).padding(2.dp),
                 )
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     val inList = com.biaruuu.kiro.data.MyListStore.isInList(context, anime.id)

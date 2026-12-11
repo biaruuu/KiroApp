@@ -46,10 +46,10 @@ fun dimensFor(widthDp: Int): Dimens {
             Dimens(
                 windowClass = windowClass,
                 gutter = gutter.dp,
-                rowSpacing = 30.dp,
+                rowSpacing = 32.dp,
                 cardSpacing = 8.dp,
                 // About 2.7 cards fit, so the third peeks in and hints that the row scrolls.
-                cardWidth = ((widthDp - gutter - 8f) / 2.45f).coerceIn(130f, 180f).dp,
+                cardWidth = (widthDp * 0.389f).coerceIn(130f, 180f).dp,
                 gridMinCell = 108.dp,
                 heroAspect = 0.64f,
                 heroTitle = 26.sp,

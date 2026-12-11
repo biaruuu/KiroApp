@@ -74,10 +74,10 @@ private const val TAB_ME = 4
 
 private val Destinations = listOf(
     NavDestination("Home", R.drawable.fluent_home_regular, R.drawable.fluent_home_filled),
-    NavDestination("Search", R.drawable.fluent_search_regular, R.drawable.fluent_search_filled),
+    NavDestination("Browse", R.drawable.ic_browse_grid, R.drawable.ic_browse_grid),
     NavDestination("Community", R.drawable.fluent_chat_regular, R.drawable.fluent_chat_regular),
-    NavDestination("Your Library", R.drawable.fluent_inbox_regular, R.drawable.fluent_inbox_regular),
-    NavDestination("Me", R.drawable.fluent_emoji_regular, R.drawable.fluent_emoji_filled),
+    NavDestination("My Lists", R.drawable.ic_bookmark_outline, R.drawable.ic_bookmark_filled),
+    NavDestination("Account", R.drawable.fluent_emoji_regular, R.drawable.fluent_emoji_filled, avatar = true),
 )
 
 @Composable
@@ -377,6 +377,7 @@ private fun KiroScaffold() {
                     onContinue = { id, ep -> openRoute("p:$id:$ep") },
                     onNotifications = { backStack.add("s:notifications") },
                     onSchedule = { backStack.add("sched") },
+                    onSearch = { backStack.clear(); selectTab(TAB_SEARCH) },
                     hasUnread = hasUnread,
                     modifier = contentModifier,
                 )

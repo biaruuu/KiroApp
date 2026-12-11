@@ -1,14 +1,11 @@
 package com.biaruuu.kiro.ui.home
 
-import com.biaruuu.kiro.ui.theme.KiroText
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.clickable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,90 +18,94 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import com.biaruuu.kiro.ui.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.biaruuu.kiro.ui.components.rememberTmdbMeta
-import com.biaruuu.kiro.ui.components.TitleLogo
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Brush
 import com.biaruuu.kiro.R
 import com.biaruuu.kiro.core.NativeCore
 import com.biaruuu.kiro.data.Anime
+import com.biaruuu.kiro.ui.components.AudioSubLine
+import com.biaruuu.kiro.ui.components.TitleLogo
+import com.biaruuu.kiro.ui.components.ageLabel
+import com.biaruuu.kiro.ui.components.rememberTmdbMeta
+import com.biaruuu.kiro.ui.i18n.Text
 import com.biaruuu.kiro.ui.theme.Dimens
+import com.biaruuu.kiro.ui.theme.HeadingFont
 import com.biaruuu.kiro.ui.theme.KiroBackground
 import com.biaruuu.kiro.ui.theme.KiroBlue
+import com.biaruuu.kiro.ui.theme.KiroText
 import com.biaruuu.kiro.ui.theme.LocalDimens
 import com.biaruuu.kiro.ui.theme.WindowClass
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private const val AUTO_ADVANCE_MS = 5000L
 
-/** Soft shadow so white text stays readable on any artwork without a gradient overlay. */
+/** Key art height as a share of the screen width on phones (about 1:1, like the reference). */
+private const val ART_RATIO = 1.02f
+
+/**
+ * Everything under the art on phones: 8 gap + 22 meta row + 12 + 60 description (3 lines) + 20 + 44 buttons,
+ * then 24 to the page pills, 6 for the pills and 4 under them.
+ */
+private val PhoneTextBlock = 200.dp
+
 private val TextShadow = Shadow(
     color = Color.Black.copy(alpha = 0.75f),
     offset = Offset(0f, 2f),
     blurRadius = 10f,
 )
 
-/** First sentence of the description, capped so it fits on one or two lines. */
-private fun tagline(description: String?): String {
-    val text = NativeCore.cleanDescription(description).replace('\n', ' ').trim()
-    if (text.isEmpty()) return ""
-    val end = text.indexOfFirst { it == '.' || it == '!' || it == '?' }
-    val sentence = if (end in 20..140) text.substring(0, end + 1) else text
-    return if (sentence.length > 140) sentence.take(137).trimEnd() + "..." else sentence
-}
-
 /** "Action, Fantasy" */
-private fun meta(anime: Anime): String {
-    val parts = listOfNotNull(
-        anime.genres.take(2).joinToString(", ").ifEmpty { null },
-    )
-    return parts.joinToString("  ·  ")
-}
+private fun meta(anime: Anime): String =
+    anime.genres.take(2).joinToString(", ")
 
+/**
+ * The featured slider. Phones: full-bleed key art that fades into black, the title logo on its lower edge, then
+ * the age / language / genre line, a three line description, the Start Watching button and left-aligned page
+ * pills whose current one fills over five seconds. Tablets: text on the left, the art fading in from the right.
+ */
 @Composable
 fun HeroCarousel(
     heroes: List<Anime>,
     onPlay: (Anime) -> Unit,
-    onNotifications: () -> Unit,
     modifier: Modifier = Modifier,
-    hasUnread: Boolean = false,
-    onSchedule: () -> Unit = {},
 ) {
     val dims = LocalDimens.current
     val wide = dims.windowClass != WindowClass.Compact
@@ -112,10 +113,7 @@ fun HeroCarousel(
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val pagerState = rememberPagerState(pageCount = { heroes.size })
 
-    // Auto-advance. Keyed on the current page so a manual swipe restarts the timer, and it
-    // never fights a swipe that is still in progress.
-    // settledPage (not currentPage) so the timer restarts only after a slide has fully landed: currentPage flips at
-    // the halfway point, which used to cancel the animation and leave the banner stuck between two slides.
+    // settledPage (not currentPage) so the timer restarts only after a slide has fully landed.
     LaunchedEffect(pagerState.settledPage, heroes.size) {
         if (heroes.size > 1) {
             delay(AUTO_ADVANCE_MS)
@@ -141,17 +139,12 @@ fun HeroCarousel(
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        // The hero runs behind the status bar, so add it on top of the design height. Never
-        // take more than most of the screen (matters in landscape).
-        // Phones: like Crunchyroll the key art fills about three quarters of the screen; wider screens keep their own ratio.
+        val artHeight = maxWidth * ART_RATIO
+        // The hero runs behind the status bar. Phones: art + text block; wider screens keep their own ratio.
         val height = if (wide) minOf(maxWidth / dims.heroAspect + statusBar, (screenHeightDp * 0.88f).dp)
-        else maxOf((screenHeightDp * 0.74f).dp, maxWidth / 0.8f).coerceAtMost((screenHeightDp * 0.86f).dp)
+        else artHeight + PhoneTextBlock
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(height),
-        ) {
+        Box(modifier = Modifier.fillMaxWidth().height(height)) {
             HorizontalPager(
                 state = pagerState,
                 beyondViewportPageCount = 1, // preload the next banner so swipes never show a blank page
@@ -161,226 +154,160 @@ fun HeroCarousel(
                 if (wide) {
                     WideHeroPage(anime = heroes[page], dims = dims, onPlay = onPlay)
                 } else {
-                    PhoneHeroPage(anime = heroes[page], dims = dims, onPlay = onPlay)
+                    PhoneHeroPage(anime = heroes[page], dims = dims, artHeight = artHeight, onPlay = onPlay)
                 }
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = dims.gutter, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Spacer(Modifier.width(1.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onSchedule, modifier = Modifier.size(42.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.32f))) {
-                    Icon(
-                        painter = painterResource(R.drawable.fluent_calendar_regular),
-                        contentDescription = "Schedule",
-                        tint = Color.White,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
-                Spacer(Modifier.width(16.dp))
-                IconButton(onClick = onNotifications, modifier = Modifier.size(42.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.32f))) {
-                    // Plain white bell like the reference. A faint offset copy underneath keeps
-                    // it readable on bright artwork without putting a dark disc behind it.
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            painter = painterResource(R.drawable.fluent_alert_regular),
-                            contentDescription = "Notifications",
-                            tint = Color.White,
-                            modifier = Modifier.size(24.dp),
-                        )
-                        if (hasUnread) {
-                            Box(
-                                Modifier
-                                    .align(Alignment.TopEnd)
-                                    .offset(x = 1.dp, y = (-1).dp)
-                                    .size(10.dp)
-                                    .clip(androidx.compose.foundation.shape.CircleShape)
-                                    .background(Color(0xFFFF4D4F)),
-                            )
-                        }
-                    }
-                }
-                }
-            }
-
-            val progress = remember { androidx.compose.animation.core.Animatable(0f) }
-            LaunchedEffect(pagerState.settledPage) {
-                progress.snapTo(0f)
-                progress.animateTo(1f, tween(durationMillis = AUTO_ADVANCE_MS.toInt(), easing = androidx.compose.animation.core.LinearEasing))
-            }
-            Row(
+            PagePills(
+                count = heroes.size,
+                state = pagerState,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(bottom = 14.dp, start = dims.gutter),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(bottom = if (wide) 14.dp else 4.dp, start = dims.gutter),
+            )
+        }
+    }
+}
+
+/** One 40 x 6 dp pill per slide; the current one fills in Kiro blue over the auto-advance time. Tap to jump. */
+@Composable
+private fun PagePills(count: Int, state: PagerState, modifier: Modifier = Modifier) {
+    val scope = rememberCoroutineScope()
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(state.settledPage) {
+        progress.snapTo(0f)
+        progress.animateTo(1f, tween(durationMillis = AUTO_ADVANCE_MS.toInt(), easing = LinearEasing))
+    }
+    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        repeat(count) { index ->
+            val current = index == state.currentPage
+            Box(
+                modifier = Modifier
+                    .height(6.dp)
+                    .width(if (count > 8) 28.dp else 40.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFFD6D6D6).copy(alpha = 0.85f))
+                    .clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) {
+                        scope.launch { state.animateScrollToPage(index) }
+                    },
             ) {
-                repeat(heroes.size) { index ->
-                    val current = index == pagerState.currentPage
+                if (current) {
                     Box(
-                        modifier = Modifier
-                            .height(4.dp)
-                            .width(if (heroes.size > 6) 28.dp else 40.dp)
+                        Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(progress.value)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.28f)),
-                    ) {
-                        Box(
-                            Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(if (current) progress.value else if (index < pagerState.currentPage) 1f else 0f)
-                                .clip(CircleShape)
-                                .background(KiroBlue),
-                        )
-                    }
+                            .background(KiroBlue),
+                    )
                 }
             }
         }
     }
 }
 
-/** Phone: full-bleed cover art with a flat dim layer and centred text. No gradients. */
+/** Phone page: key art that fades into black with the title logo on its lower edge, then the text on plain black. */
 @Composable
 private fun PhoneHeroPage(
     anime: Anime,
     dims: Dimens,
+    artHeight: Dp,
     onPlay: (Anime) -> Unit,
 ) {
+    val tmdb by rememberTmdbMeta(anime)
+    val art = tmdb?.posterUrl ?: anime.heroUrl
+    val dubbed by com.biaruuu.kiro.data.TagalogDub.shows.collectAsState()
+    val isDub = remember(dubbed, anime.id) { dubbed.any { it.id == anime.id } }
 
-    val artMeta by rememberTmdbMeta(anime)
-    val art = artMeta?.posterUrl ?: anime.heroUrl
-    Box(modifier = Modifier.fillMaxSize().background(KiroBackground)) {
-        AsyncImage(
-            model = art, contentDescription = anime.displayTitle, contentScale = ContentScale.Crop,
-            alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize(),
-        )
-        // Frosted, darkened band behind the text: the artwork blurred and dimmed, fading in from the top.
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .fillMaxHeight(0.55f)
-                .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
-                    drawRect(
-                        Brush.verticalGradient(0f to Color.Transparent, 0.4f to Color.Black, 1f to Color.Black),
-                        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
-                    )
-                },
-        ) {
+    Column(modifier = Modifier.fillMaxSize().background(KiroBackground)) {
+        Box(modifier = Modifier.fillMaxWidth().height(artHeight)) {
             AsyncImage(
-                model = art, contentDescription = null, contentScale = ContentScale.Crop,
-                alignment = Alignment.BottomCenter, modifier = Modifier.fillMaxSize().blur(28.dp),
+                model = art, contentDescription = anime.displayTitle, contentScale = ContentScale.Crop,
+                alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize(),
             )
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.62f)))
-        }
-        // The key art stays bright; only its lower part fades into the black page.
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .fillMaxHeight(0.62f)
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.Transparent,
-                        0.45f to Color.Black.copy(alpha = 0.72f),
-                        0.75f to Color.Black,
-                        1f to Color.Black,
+            // The lower part of the art melts into the black page.
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.45f)
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            0.55f to Color.Black.copy(alpha = 0.6f),
+                            1f to Color.Black,
+                        ),
                     ),
-                ),
-        )
-        val meta by rememberTmdbMeta(anime)
-        val dubbed by com.biaruuu.kiro.data.TagalogDub.shows.collectAsState()
-        val isDub = remember(dubbed, anime.id) { dubbed.any { it.id == anime.id } }
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 36.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
+            )
             TitleLogo(
-                logoUrl = meta?.logoUrl,
+                logoUrl = tmdb?.logoUrl,
                 contentDescription = anime.displayTitle,
                 alignment = Alignment.Center,
                 maxHeight = 120.dp,
-                modifier = Modifier.fillMaxWidth(0.92f),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 18.dp, start = 16.dp, end = 16.dp)
+                    .fillMaxWidth(0.92f),
             ) {
                 Text(
                     text = anime.displayTitle,
                     style = TextStyle(shadow = TextShadow),
-                    fontSize = dims.heroTitle,
-                    lineHeight = dims.heroTitle * 1.3f,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 28.sp,
+                    lineHeight = 34.sp,
+                    fontFamily = HeadingFont,
+                    fontWeight = FontWeight.Bold,
                     color = KiroText,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp),
                 )
             }
-            Spacer(Modifier.height(14.dp))
-            // Age rating, audio and subtitle languages, then the genres: one quiet line.
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                val age = com.biaruuu.kiro.ui.components.ageLabel(meta)
+        }
+
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = dims.gutter)) {
+            Spacer(Modifier.height(8.dp))
+            // Age tile, language chips, then the genres, all on one line.
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(22.dp)) {
+                val age = ageLabel(tmdb)
                 if (age != null) {
                     Text(
-                        age, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
-                        modifier = Modifier.clip(RoundedCornerShape(3.dp)).background(Color(0xFF3A3A3F)).padding(horizontal = 7.dp, vertical = 2.dp),
+                        age, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic,
+                        modifier = Modifier.clip(RoundedCornerShape(2.dp)).background(Color(0xFF3A3A3F)).padding(horizontal = 6.dp, vertical = 2.dp),
                     )
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(12.dp))
                 }
-                com.biaruuu.kiro.ui.components.AudioSubLine(isDub, color = Color.White, size = 14)
-                val info = remember(anime.id) { genreLine(anime).replace("  ·  ", ", ") }
+                AudioSubLine(isDub, color = Color.White, size = 14)
+                val info = remember(anime.id) { anime.genres.take(3).joinToString(", ") }
                 if (info.isNotEmpty()) {
                     Spacer(Modifier.width(12.dp))
-                    Text(
-                        info, style = TextStyle(shadow = TextShadow), color = Color.White, fontSize = 14.sp,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-                    )
+                    Text(info, color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 }
             }
-            val line = remember(anime.id) { fullDescription(anime.description) }
-            if (line.isNotEmpty()) {
-                Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
+            val line = remember(anime.id) { NativeCore.cleanDescription(anime.description).replace('\n', ' ').trim() }
+            Box(Modifier.fillMaxWidth().height(60.dp)) {
                 Text(
-                    text = line,
-                    style = TextStyle(shadow = TextShadow),
-                    color = KiroText,
-                    fontSize = 16.sp,
-                    lineHeight = 21.sp,
-                    textAlign = TextAlign.Start,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth(),
+                    text = line, color = Color.White, fontSize = 16.sp, lineHeight = 20.sp,
+                    maxLines = 3, overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(20.dp))
             HeroButtons(anime, onPlay, fill = true)
-            Spacer(Modifier.height(18.dp))
         }
     }
 }
 
-/** The description cleaned up, up to a few sentences. */
-private fun fullDescription(description: String?): String =
-    NativeCore.cleanDescription(description).replace('\n', ' ').trim()
-
-/** "Action  ·  Adventure  ·  Drama" */
-private fun genreLine(anime: Anime): String =
-    anime.genres.take(3).joinToString("  ·  ")
-
-/** "Start Watching E1" in Kiro blue plus an outlined add-to-favourites button. */
+/** "Start Watching E1" in Kiro blue plus an outlined bookmark button for My List. */
 @Composable
 private fun HeroButtons(anime: Anime, onPlay: (Anime) -> Unit, fill: Boolean = false) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    var inList by androidx.compose.runtime.remember(anime.id) {
+    var inList by remember(anime.id) {
         androidx.compose.runtime.mutableStateOf(com.biaruuu.kiro.data.MyListStore.isInList(context, anime.id))
     }
+    // The episode in progress if there is one, otherwise the first.
+    val history = rememberWatchHistory()
+    val resume = remember(history, anime.id) { history.firstOrNull { it.animeId == anime.id } }
+    val label = if (resume != null) "Resume Watching E${resume.episode}" else "Start Watching E1"
     Row(
         modifier = if (fill) Modifier.fillMaxWidth() else Modifier,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -390,16 +317,16 @@ private fun HeroButtons(anime: Anime, onPlay: (Anime) -> Unit, fill: Boolean = f
             onClick = { onPlay(anime) },
             shape = CircleShape,
             colors = ButtonDefaults.buttonColors(containerColor = KiroBlue, contentColor = Color.White),
-            modifier = (if (fill) Modifier.weight(1f) else Modifier.width(190.dp)).height(46.dp),
+            modifier = (if (fill) Modifier.weight(1f) else Modifier.width(230.dp)).height(44.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
         ) {
-            Icon(painterResource(R.drawable.fluent_play_filled), contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Start Watching E1", fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, fontFamily = com.biaruuu.kiro.ui.theme.HeadingFont)
+            Icon(painterResource(R.drawable.fluent_play_regular), contentDescription = null, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(label, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, maxLines = 1, fontFamily = HeadingFont)
         }
         Box(
             modifier = Modifier
-                .size(46.dp)
+                .size(44.dp)
                 .clip(CircleShape)
                 .border(2.dp, KiroBlue, CircleShape)
                 .clickable {
@@ -424,7 +351,7 @@ private fun HeroButtons(anime: Anime, onPlay: (Anime) -> Unit, fill: Boolean = f
     }
 }
 
-/** Tablet / landscape: solid text panel on the left, artwork on the right. No gradients. */
+/** Tablet / landscape: text on the left, the artwork on the right fading into black. */
 @Composable
 private fun WideHeroPage(
     anime: Anime,
@@ -433,10 +360,24 @@ private fun WideHeroPage(
 ) {
     val details = remember(anime.id) { meta(anime) }
 
-    Row(modifier = Modifier.fillMaxSize().background(KiroBackground)) {
+    Box(modifier = Modifier.fillMaxSize().background(KiroBackground)) {
+        com.biaruuu.kiro.ui.components.HdArtwork(
+            anime,
+            Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.62f).fillMaxHeight(),
+            anime.displayTitle,
+        )
+        // Fade the art into black from the left and from the bottom.
+        Box(
+            Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.62f).fillMaxHeight()
+                .background(Brush.horizontalGradient(0f to KiroBackground, 0.5f to KiroBackground.copy(alpha = 0f))),
+        )
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.3f)
+                .background(Brush.verticalGradient(0f to Color.Transparent, 1f to KiroBackground)),
+        )
         Column(
             modifier = Modifier
-                .weight(0.46f)
+                .fillMaxWidth(0.46f)
                 .fillMaxHeight()
                 .padding(start = dims.gutter, end = 24.dp, top = 64.dp, bottom = 40.dp),
             verticalArrangement = Arrangement.Center,
@@ -463,34 +404,5 @@ private fun WideHeroPage(
             Spacer(Modifier.height(20.dp))
             HeroButtons(anime, onPlay)
         }
-        com.biaruuu.kiro.ui.components.HdArtwork(
-            anime,
-            Modifier.weight(0.54f).fillMaxHeight(),
-            anime.displayTitle,
-        )
-    }
-}
-
-@Composable
-private fun PlayButton(onClick: () -> Unit) {
-    Button(
-        onClick = onClick,
-        shape = RoundedCornerShape(21.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = KiroText,
-            contentColor = Color.Black,
-        ),
-        modifier = Modifier
-            .width(136.dp)
-            .height(42.dp),
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.fluent_play_filled),
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-        )
-        Spacer(Modifier.width(6.dp))
-        Text("Play", fontWeight = FontWeight.Medium, fontSize = 14.sp, fontFamily = com.biaruuu.kiro.ui.theme.HeadingFont)
     }
 }
