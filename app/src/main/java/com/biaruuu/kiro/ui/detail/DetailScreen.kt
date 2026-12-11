@@ -377,7 +377,7 @@ private fun DetailContent(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ActionButton(
                         label = "Favourites",
-                        icon = if (inList) R.drawable.fluent_checkmark_regular else R.drawable.fluent_add_regular,
+                        icon = if (inList) R.drawable.ic_bookmark_filled else R.drawable.ic_bookmark_outline,
                         tint = if (inList) KiroAccent else Color.White,
                         modifier = Modifier.weight(1f),
                     ) {

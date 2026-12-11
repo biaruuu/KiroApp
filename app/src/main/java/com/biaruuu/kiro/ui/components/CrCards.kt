@@ -43,7 +43,7 @@ import com.biaruuu.kiro.data.Anime
 import com.biaruuu.kiro.data.TmdbMeta
 import com.biaruuu.kiro.ui.theme.KiroSurface
 
-private val Muted = Color(0xFF9A9AA2)
+private val Muted = Color(0xFFA6A6AD)
 
 /** "14+" from TMDB's age rating ("U/A 13+", "TV-14", "R"...); null when there is none. */
 fun ageLabel(meta: TmdbMeta?): String? {
@@ -100,10 +100,9 @@ fun CrPosterCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(0.68f)
-                .clip(RoundedCornerShape(10.dp))
-                .background(KiroSurface)
-                .border(0.5.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp)),
+                .aspectRatio(2f / 3f)
+                .clip(RoundedCornerShape(4.dp))
+                .background(KiroSurface),
         ) {
             AsyncImage(
                 model = anime.posterUrl,
@@ -129,6 +128,12 @@ fun CrPosterCard(
                     )
                 }
             }
+            if (com.biaruuu.kiro.data.MyListStore.isInList(context, anime.id)) {
+                Icon(
+                    painterResource(R.drawable.ic_bookmark_filled), contentDescription = "In your favourites", tint = com.biaruuu.kiro.ui.theme.KiroBlue,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(end = 6.dp).size(26.dp),
+                )
+            }
             if (rank > 0) {
                 Text(
                     "$rank", color = Color.White, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold,
@@ -137,13 +142,13 @@ fun CrPosterCard(
                 )
             }
         }
-        Spacer(Modifier.size(8.dp))
+        Spacer(Modifier.size(10.dp))
         Text(
-            anime.displayTitle, color = Color.White, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium,
+            anime.displayTitle, color = Color.White, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-            AudioSubLine(dubbed, Modifier.weight(1f))
+            AudioSubLine(dubbed, Modifier.weight(1f), size = 13)
             Box {
                 Icon(
                     painterResource(R.drawable.fluent_more_vertical_regular), contentDescription = "More",

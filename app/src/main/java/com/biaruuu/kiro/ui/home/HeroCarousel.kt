@@ -211,8 +211,8 @@ fun HeroCarousel(
             }
             Row(
                 modifier = Modifier
-                    .align(if (wide) Alignment.BottomStart else Alignment.BottomCenter)
-                    .padding(bottom = 14.dp, start = if (wide) dims.gutter else 0.dp),
+                    .align(Alignment.BottomStart)
+                    .padding(bottom = 14.dp, start = dims.gutter),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 repeat(heroes.size) { index ->
@@ -248,23 +248,18 @@ private fun PhoneHeroPage(
 
     Box(modifier = Modifier.fillMaxSize().background(KiroBackground)) {
         com.biaruuu.kiro.ui.components.HdArtwork(anime, Modifier.fillMaxSize(), anime.displayTitle)
-        // One flat, even dim over the artwork keeps the white title readable.
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.28f)),
-        )
-        // Soft fade behind the title, tagline and Play button into the page background.
+        // The key art stays bright; only its lower part fades into the black page.
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .fillMaxHeight(0.5f)
+                .fillMaxHeight(0.62f)
                 .background(
                     Brush.verticalGradient(
                         0f to Color.Transparent,
-                        0.55f to KiroBackground.copy(alpha = 0.55f),
-                        1f to KiroBackground,
+                        0.45f to Color.Black.copy(alpha = 0.72f),
+                        0.75f to Color.Black,
+                        1f to Color.Black,
                     ),
                 ),
         )
@@ -274,16 +269,16 @@ private fun PhoneHeroPage(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 40.dp),
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 36.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             TitleLogo(
                 logoUrl = meta?.logoUrl,
                 contentDescription = anime.displayTitle,
                 alignment = Alignment.Center,
-                maxHeight = 110.dp,
-                modifier = Modifier.fillMaxWidth(0.78f),
+                maxHeight = 120.dp,
+                modifier = Modifier.fillMaxWidth(0.92f),
             ) {
                 Text(
                     text = anime.displayTitle,
@@ -303,17 +298,17 @@ private fun PhoneHeroPage(
                 val age = com.biaruuu.kiro.ui.components.ageLabel(meta)
                 if (age != null) {
                     Text(
-                        age, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Color.White.copy(alpha = 0.22f)).padding(horizontal = 6.dp, vertical = 2.dp),
+                        age, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                        modifier = Modifier.clip(RoundedCornerShape(3.dp)).background(Color(0xFF3A3A3F)).padding(horizontal = 7.dp, vertical = 2.dp),
                     )
                     Spacer(Modifier.width(10.dp))
                 }
-                com.biaruuu.kiro.ui.components.AudioSubLine(isDub, color = Color.White.copy(alpha = 0.85f), size = 12)
+                com.biaruuu.kiro.ui.components.AudioSubLine(isDub, color = Color.White, size = 14)
                 val info = remember(anime.id) { genreLine(anime).replace("  ·  ", ", ") }
                 if (info.isNotEmpty()) {
                     Spacer(Modifier.width(12.dp))
                     Text(
-                        info, style = TextStyle(shadow = TextShadow), color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp,
+                        info, style = TextStyle(shadow = TextShadow), color = Color.White, fontSize = 14.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                     )
                 }
@@ -324,16 +319,16 @@ private fun PhoneHeroPage(
                 Text(
                     text = line,
                     style = TextStyle(shadow = TextShadow),
-                    color = KiroText.copy(alpha = 0.82f),
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp,
+                    color = KiroText,
+                    fontSize = 16.sp,
+                    lineHeight = 21.sp,
                     textAlign = TextAlign.Start,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(18.dp))
             HeroButtons(anime, onPlay, fill = true)
             Spacer(Modifier.height(18.dp))
         }
@@ -364,16 +359,16 @@ private fun HeroButtons(anime: Anime, onPlay: (Anime) -> Unit, fill: Boolean = f
             onClick = { onPlay(anime) },
             shape = CircleShape,
             colors = ButtonDefaults.buttonColors(containerColor = KiroBlue, contentColor = Color.White),
-            modifier = (if (fill) Modifier.weight(1f) else Modifier.width(190.dp)).height(48.dp),
+            modifier = (if (fill) Modifier.weight(1f) else Modifier.width(190.dp)).height(46.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
         ) {
             Icon(painterResource(R.drawable.fluent_play_filled), contentDescription = null, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Start Watching E1", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, fontFamily = com.biaruuu.kiro.ui.theme.HeadingFont)
+            Text("Start Watching E1", fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, fontFamily = com.biaruuu.kiro.ui.theme.HeadingFont)
         }
         Box(
             modifier = Modifier
-                .size(48.dp)
+                .size(46.dp)
                 .clip(CircleShape)
                 .border(2.dp, KiroBlue, CircleShape)
                 .clickable {
@@ -391,7 +386,7 @@ private fun HeroButtons(anime: Anime, onPlay: (Anime) -> Unit, fill: Boolean = f
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                painter = painterResource(if (inList) R.drawable.fluent_checkmark_regular else R.drawable.fluent_add_regular),
+                painter = painterResource(if (inList) R.drawable.ic_bookmark_filled else R.drawable.ic_bookmark_outline),
                 contentDescription = "Favourites", tint = KiroBlue, modifier = Modifier.size(24.dp),
             )
         }

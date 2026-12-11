@@ -1,3 +1,8 @@
+## [1.0.35]
+
+- Home looks closer to Crunchyroll: bigger 2:3 poster cards with square-ish corners, larger titles and row headings, a brighter full-bleed hero with a fade into black, a dark age-rating tile and bigger text.
+- The add-to-favourites button is now a bookmark (hero, details and the card menu); saved titles show a blue bookmark on their poster.
+
 ## [1.0.34]
 
 - Home revamp in the style of Crunchyroll: a taller hero with the title's logo artwork, age rating, audio and subtitle languages, genres, description and a blue "Start Watching" button with round progress bars.
