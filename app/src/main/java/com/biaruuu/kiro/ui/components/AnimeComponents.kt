@@ -24,6 +24,8 @@ import androidx.compose.material3.MaterialTheme
 import com.biaruuu.kiro.ui.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -142,18 +144,7 @@ fun AnimeRow(
     val dubbed by com.biaruuu.kiro.data.TagalogDub.shows.collectAsState()
     val dubIds = remember(dubbed) { dubbed.map { it.id }.toHashSet() }
     Column(modifier = modifier) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-            fontSize = dims.sectionTitle,
-            fontWeight = FontWeight.SemiBold,
-            fontFamily = com.biaruuu.kiro.ui.theme.HeadingFont,
-            letterSpacing = 0.sp,
-            color = Color.White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = dims.gutter),
-        )
+        SectionHeading(title, Modifier.padding(horizontal = dims.gutter))
         Spacer(Modifier.height(14.dp))
         LazyRow(
             contentPadding = PaddingValues(horizontal = dims.gutter),
@@ -183,18 +174,7 @@ fun RankedRow(
     val dubbed by com.biaruuu.kiro.data.TagalogDub.shows.collectAsState()
     val dubIds = remember(dubbed) { dubbed.map { it.id }.toHashSet() }
     Column(modifier = modifier) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-            fontSize = dims.sectionTitle,
-            fontWeight = FontWeight.SemiBold,
-            fontFamily = com.biaruuu.kiro.ui.theme.HeadingFont,
-            letterSpacing = 0.sp,
-            color = Color.White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = dims.gutter),
-        )
+        SectionHeading(title, Modifier.padding(horizontal = dims.gutter))
         Spacer(Modifier.height(14.dp))
         LazyRow(
             contentPadding = PaddingValues(horizontal = dims.gutter),
@@ -210,4 +190,24 @@ fun RankedRow(
             }
         }
     }
+}
+
+/** Row heading: Poppins Bold 18 sp, one line. It shrinks (down to 15 sp) instead of ever being cut with "...". */
+@Composable
+fun SectionHeading(title: String, modifier: Modifier = Modifier) {
+    var size by remember(title) { mutableStateOf(18f) }
+    Text(
+        text = title,
+        color = Color.White,
+        fontFamily = com.biaruuu.kiro.ui.theme.HeadingFont,
+        fontWeight = FontWeight.Bold,
+        fontSize = size.sp,
+        lineHeight = (size + 6f).sp,
+        letterSpacing = 0.sp,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Clip,
+        onTextLayout = { if (it.hasVisualOverflow && size > 15f) size -= 0.5f },
+        modifier = modifier,
+    )
 }

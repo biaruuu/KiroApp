@@ -62,7 +62,8 @@ import com.biaruuu.kiro.core.NativeCore
 import com.biaruuu.kiro.data.Anime
 import com.biaruuu.kiro.ui.components.AudioSubLine
 import com.biaruuu.kiro.ui.components.TitleLogo
-import com.biaruuu.kiro.ui.components.ageLabel
+import com.biaruuu.kiro.ui.components.AgeTile
+import com.biaruuu.kiro.ui.components.ageFor
 import com.biaruuu.kiro.ui.components.rememberTmdbMeta
 import com.biaruuu.kiro.ui.i18n.Text
 import com.biaruuu.kiro.ui.theme.Dimens
@@ -82,9 +83,9 @@ private const val ART_RATIO = 1.02f
 
 /**
  * Everything under the art on phones: 8 gap + 22 meta row + 12 + 60 description (3 lines) + 20 + 44 buttons,
- * then 24 to the page pills, 6 for the pills and 4 under them.
+ * then 24 to the page pills, 8 for the pills and 4 under them.
  */
-private val PhoneTextBlock = 200.dp
+private val PhoneTextBlock = 202.dp
 
 private val TextShadow = Shadow(
     color = Color.Black.copy(alpha = 0.75f),
@@ -178,13 +179,16 @@ private fun PagePills(count: Int, state: PagerState, modifier: Modifier = Modifi
         progress.snapTo(0f)
         progress.animateTo(1f, tween(durationMillis = AUTO_ADVANCE_MS.toInt(), easing = LinearEasing))
     }
+    // 40 x 8 dp each; on narrow screens they shrink so all of them still fit between the gutters.
+    val screenWidth = LocalConfiguration.current.screenWidthDp
+    val pillWidth = ((screenWidth - 32 - 8 * (count - 1)) / count.coerceAtLeast(1).toFloat()).coerceIn(16f, 40f).dp
     Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         repeat(count) { index ->
             val current = index == state.currentPage
             Box(
                 modifier = Modifier
-                    .height(6.dp)
-                    .width(if (count > 8) 28.dp else 40.dp)
+                    .height(8.dp)
+                    .width(pillWidth)
                     .clip(CircleShape)
                     .background(Color(0xFFD6D6D6).copy(alpha = 0.85f))
                     .clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) {
@@ -266,28 +270,22 @@ private fun PhoneHeroPage(
 
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = dims.gutter)) {
             Spacer(Modifier.height(8.dp))
-            // Age tile, language chips, then the genres, all on one line.
+            // Slanted age tile, English audio and subtitle chips, then up to four genres: one line that never wraps.
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(22.dp)) {
-                val age = ageLabel(tmdb)
-                if (age != null) {
-                    Text(
-                        age, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic,
-                        modifier = Modifier.clip(RoundedCornerShape(2.dp)).background(Color(0xFF3A3A3F)).padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
+                AgeTile(ageFor(tmdb, anime))
+                Spacer(Modifier.width(12.dp))
+                AudioSubLine(isDub, color = Color.White, size = 14, iconSize = 20)
+                val genres = remember(anime.id) { heroGenres(anime) }
+                if (genres.isNotEmpty()) {
                     Spacer(Modifier.width(12.dp))
-                }
-                AudioSubLine(isDub, color = Color.White, size = 14)
-                val info = remember(anime.id) { anime.genres.take(3).joinToString(", ") }
-                if (info.isNotEmpty()) {
-                    Spacer(Modifier.width(12.dp))
-                    Text(info, color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    GenreLine(genres, Modifier.weight(1f))
                 }
             }
             Spacer(Modifier.height(12.dp))
             val line = remember(anime.id) { NativeCore.cleanDescription(anime.description).replace('\n', ' ').trim() }
             Box(Modifier.fillMaxWidth().height(60.dp)) {
                 Text(
-                    text = line, color = Color.White, fontSize = 16.sp, lineHeight = 20.sp,
+                    text = line, color = Color.White, fontSize = 14.sp, lineHeight = 20.sp,
                     maxLines = 3, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -322,7 +320,7 @@ private fun HeroButtons(anime: Anime, onPlay: (Anime) -> Unit, fill: Boolean = f
         ) {
             Icon(painterResource(R.drawable.fluent_play_regular), contentDescription = null, modifier = Modifier.size(24.dp))
             Spacer(Modifier.width(10.dp))
-            Text(label, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, maxLines = 1, fontFamily = HeadingFont)
+            Text(label, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, fontFamily = HeadingFont)
         }
         Box(
             modifier = Modifier
@@ -404,5 +402,38 @@ private fun WideHeroPage(
             Spacer(Modifier.height(20.dp))
             HeroButtons(anime, onPlay)
         }
+    }
+}
+
+/** Genre names that read like Crunchyroll's; AniList tags are only used when they are one of these. */
+private val GenreTags = setOf(
+    "Sci-Fi", "Slice of Life", "Fantasy", "Romance", "Drama", "Comedy", "Action", "Adventure", "Supernatural",
+    "Mystery", "Thriller", "Horror", "Sports", "Music", "Mecha", "Isekai", "School", "Magic", "Military",
+    "Historical", "Parody", "Psychological", "Super Power", "Martial Arts", "Samurai", "Vampire", "Demons", "Space",
+)
+
+/** Up to four names: the AniList genres first, then the strongest tags that read like genres. */
+private fun heroGenres(anime: Anime): List<String> =
+    (anime.genres + com.biaruuu.kiro.data.AniListApi.tagsFor(anime.id).filter { it in GenreTags })
+        .distinctBy { it.lowercase() }
+        .take(4)
+
+/** "Action, Fantasy, Comedy, Adventure" on one line; when it does not fit, whole genres are dropped from the end. */
+@Composable
+private fun GenreLine(genres: List<String>, modifier: Modifier = Modifier) {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val style = androidx.compose.material3.LocalTextStyle.current.copy(fontSize = 14.sp)
+    BoxWithConstraints(modifier) {
+        val maxPx = constraints.maxWidth
+        val text = remember(genres, maxPx, style) {
+            var n = genres.size
+            while (n > 1 && measurer.measure(
+                    androidx.compose.ui.text.AnnotatedString(genres.take(n).joinToString(", ")), style,
+                    softWrap = false, maxLines = 1,
+                ).size.width > maxPx
+            ) n--
+            genres.take(n).joinToString(", ")
+        }
+        Text(text, color = Color.White, fontSize = 14.sp, maxLines = 1, softWrap = false)
     }
 }

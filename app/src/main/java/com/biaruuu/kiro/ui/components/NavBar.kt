@@ -81,7 +81,7 @@ private fun NavItem(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Box(contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.height(28.dp), contentAlignment = Alignment.Center) {
             if (destination.avatar) {
                 val profile by com.biaruuu.kiro.data.ProfileRepository.profile.collectAsState()
                 Box(
@@ -130,10 +130,11 @@ private fun NavItem(
         Text(
             text = destination.label,
             color = tint,
-            fontSize = 12.sp,
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
             fontWeight = FontWeight.Normal,
             maxLines = 1,
-            modifier = Modifier.padding(top = 4.dp),
+            modifier = Modifier.padding(top = 2.dp),
         )
     }
 }

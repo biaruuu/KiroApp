@@ -76,15 +76,7 @@ fun ContinueWatchingRow(
     if (items.isEmpty()) return
     val dims = LocalDimens.current
     Column(modifier = modifier) {
-        Text(
-            text = "Continue Watching",
-            style = MaterialTheme.typography.titleLarge,
-            fontSize = dims.sectionTitle,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = (-0.3).sp,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(horizontal = dims.gutter),
-        )
+        com.biaruuu.kiro.ui.components.SectionHeading("Continue Watching", Modifier.padding(horizontal = dims.gutter))
         Spacer(Modifier.height(14.dp))
         LazyRow(
             contentPadding = PaddingValues(horizontal = dims.gutter),

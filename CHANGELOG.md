@@ -1,3 +1,12 @@
+## [1.0.38]
+
+- Home text is smaller and matches Crunchyroll's sizes, so row headings are never cut off (they shrink a little if needed). "New Episodes on Kiro" replaces the long season title.
+- Every card and every hero slide shows the English microphone and subtitle icons (new thin outline icons); Filipino dubs get an extra FIL chip.
+- The hero age is a slanted tile and is always shown; the genre line shows up to four genres and drops whole genres instead of cutting words.
+- The hero has exactly six slides with thicker (8 dp) progress pills.
+- The top bar shows the app logo and, once you scroll, a frosted blurred background with a soft lower edge.
+- Saved titles show a proper bookmark ribbon; bottom bar labels are 11 sp and sit on one line.
+
 ## [1.0.37]
 
 - Home now follows the Crunchyroll layout closely: full-bleed key art that fades into black with the title logo on its lower edge, then the age tile, language chips, genres, a three-line description, the blue "Start Watching" button with a bookmark button, and left-aligned page pills whose current one fills over five seconds (tap a pill to jump).

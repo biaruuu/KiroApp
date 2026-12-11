@@ -49,7 +49,7 @@ public final class AniListApi {
     private static final String ENDPOINT = "https://graphql.anilist.co";
     private static final MediaType JSON_TYPE = MediaType.get("application/json; charset=utf-8");
     private static final int SEARCH_PAGE_SIZE = 24;
-    private static final int HERO_COUNT = 8;
+    private static final int HERO_COUNT = 6;
     private static final int TRENDING_COUNT = 10;
     private static final int ROW_SIZE = 16;
 
@@ -75,7 +75,8 @@ public final class AniListApi {
 
     private static final String HOME_QUERY =
             "query Home($season: MediaSeason, $seasonYear: Int) { "
-                    + rowQuery("trending", TRENDING_COUNT, "sort: TRENDING_DESC") + " "
+                    + rowQuery("trending", TRENDING_COUNT, "sort: TRENDING_DESC")
+                    .replace("...M }", "...M tags { name rank isMediaSpoiler } }") + " "
                     + rowQuery("season", ROW_SIZE,
                     "season: $season, seasonYear: $seasonYear, sort: POPULARITY_DESC") + " "
                     + rowQuery("popular", ROW_SIZE, "sort: POPULARITY_DESC") + " "
@@ -640,6 +641,16 @@ public final class AniListApi {
         return String.format(java.util.Locale.US, "%d.%02d.%02d", year, month, day);
     }
 
+    /** Strong, non-spoiler AniList tags by anime id (filled for the trending row). */
+    private static final java.util.Map<Integer, List<String>> TOP_TAGS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** The anime's top tags, best first; empty when none were loaded. */
+    @NonNull
+    public static List<String> tagsFor(int animeId) {
+        List<String> t = TOP_TAGS.get(animeId);
+        return t == null ? java.util.Collections.<String>emptyList() : t;
+    }
+
     private static Anime parseAnime(JSONObject o) {
         JSONObject title = o.optJSONObject("title");
         JSONObject cover = o.optJSONObject("coverImage");
@@ -653,6 +664,20 @@ public final class AniListApi {
                     genres.add(genre);
                 }
             }
+        }
+
+        // Top non-spoiler tags (only the trending row asks for them); the hero shows them after the genres.
+        JSONArray tagArray = o.optJSONArray("tags");
+        if (tagArray != null) {
+            List<String> tags = new ArrayList<>();
+            for (int i = 0; i < tagArray.length(); i++) {
+                JSONObject t = tagArray.optJSONObject(i);
+                if (t != null && !t.optBoolean("isMediaSpoiler", false) && t.optInt("rank", 0) >= 60) {
+                    String n = t.optString("name", "");
+                    if (!n.isEmpty()) tags.add(n);
+                }
+            }
+            TOP_TAGS.put(o.optInt("id"), tags);
         }
 
         Anime anime = new Anime(

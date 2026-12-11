@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -64,21 +66,57 @@ fun ageLabel(meta: TmdbMeta?): String? {
  * audio chip when the title is in the Filipino dub library.
  */
 @Composable
-fun AudioSubLine(dubbed: Boolean, modifier: Modifier = Modifier, color: Color = Muted, size: Int = 14) {
+fun AudioSubLine(dubbed: Boolean, modifier: Modifier = Modifier, color: Color = Muted, size: Int = 13, iconSize: Int = 18) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        LangChip("EN", R.drawable.fluent_closed_caption_regular, color, size)
+        // English audio and English subtitles are shown on every title; Filipino dubs get a third chip.
+        LangChip("EN", R.drawable.ic_mic_outline, color, size, iconSize)
+        Spacer(Modifier.width(8.dp))
+        LangChip("EN", R.drawable.ic_subtitles, color, size, iconSize)
         if (dubbed) {
             Spacer(Modifier.width(8.dp))
-            LangChip("FIL", R.drawable.fluent_mic_regular, color, size)
+            LangChip("FIL", R.drawable.ic_mic_outline, color, size, iconSize)
         }
     }
 }
 
 @Composable
-private fun LangChip(label: String, icon: Int, color: Color, size: Int) {
+private fun LangChip(label: String, icon: Int, color: Color, size: Int, iconSize: Int) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = color, fontSize = size.sp, fontWeight = FontWeight.Normal, maxLines = 1)
-        Icon(painterResource(icon), contentDescription = null, tint = color, modifier = Modifier.padding(start = 1.dp).size((size + 2).dp))
+        Text(label, color = color, fontSize = size.sp, fontWeight = FontWeight.Normal, maxLines = 1, softWrap = false)
+        Icon(painterResource(icon), contentDescription = null, tint = color, modifier = Modifier.padding(start = 2.dp).size(iconSize.dp))
+    }
+}
+
+/** The age to show: TMDB's certification, otherwise a guess from the genres (18+ ecchi, 16+ dark, else 13+). */
+fun ageFor(meta: TmdbMeta?, anime: Anime): String {
+    ageLabel(meta)?.let { return it }
+    val g = anime.genres
+    return when {
+        g.any { it.equals("Hentai", true) || it.equals("Ecchi", true) } -> "18+"
+        g.any { it.equals("Horror", true) || it.equals("Psychological", true) || it.equals("Thriller", true) } -> "16+"
+        else -> "13+"
+    }
+}
+
+/** Slanted age tile ("/" lean): 20 dp tall, at least 34 dp wide, dark gray, bold italic white text. */
+@Composable
+fun AgeTile(text: String, modifier: Modifier = Modifier) {
+    val slant = with(androidx.compose.ui.platform.LocalDensity.current) { 6.dp.toPx() }
+    val shape = remember(slant) {
+        androidx.compose.foundation.shape.GenericShape { size, _ ->
+            moveTo(slant, 0f); lineTo(size.width, 0f); lineTo(size.width - slant, size.height); lineTo(0f, size.height); close()
+        }
+    }
+    Box(
+        modifier = modifier
+            .height(20.dp)
+            .widthIn(min = 34.dp)
+            .clip(shape)
+            .background(Color(0xFF3A3A3F))
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, color = Color.White, fontSize = 14.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, maxLines = 1, softWrap = false)
     }
 }
 
@@ -141,9 +179,19 @@ fun CrPosterCard(
                             drawPath(path, Color.Black.copy(alpha = 0.72f))
                         },
                 )
-                Icon(
-                    painterResource(R.drawable.ic_bookmark_filled), contentDescription = "In your favourites", tint = com.biaruuu.kiro.ui.theme.KiroBlue,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(end = 2.dp).size(20.dp),
+                // Bookmark ribbon with a V notch, hanging from the top edge.
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(end = 4.dp)
+                        .size(width = 12.dp, height = 18.dp)
+                        .drawBehind {
+                            val ribbon = Path().apply {
+                                moveTo(0f, 0f); lineTo(size.width, 0f); lineTo(size.width, size.height)
+                                lineTo(size.width / 2f, size.height * 0.72f); lineTo(0f, size.height); close()
+                            }
+                            drawPath(ribbon, com.biaruuu.kiro.ui.theme.KiroBlue)
+                        },
                 )
             }
             if (rank > 0) {
@@ -156,11 +204,11 @@ fun CrPosterCard(
         }
         Spacer(Modifier.size(8.dp))
         Text(
-            anime.displayTitle, color = Color.White, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal,
+            anime.displayTitle, color = Color.White, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Normal,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-            AudioSubLine(dubbed, Modifier.weight(1f), size = 14)
+            AudioSubLine(dubbed, Modifier.weight(1f))
             Box {
                 Icon(
                     painterResource(R.drawable.fluent_more_vertical_regular), contentDescription = "More",
