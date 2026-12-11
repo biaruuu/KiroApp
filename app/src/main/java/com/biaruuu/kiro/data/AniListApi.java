@@ -89,6 +89,30 @@ public final class AniListApi {
                     + " } "
                     + MEDIA_FIELDS;
 
+    private static final String HOME_MORE_A =
+            "query HomeMoreA { "
+                    + rowQuery("latest", ROW_SIZE, "status: RELEASING, sort: START_DATE_DESC") + " "
+                    + rowQuery("binge", ROW_SIZE, "status: FINISHED, episodes_greater: 11, sort: SCORE_DESC") + " "
+                    + rowQuery("action", ROW_SIZE, "genre: \"Action\", sort: TRENDING_DESC") + " "
+                    + rowQuery("comedy", ROW_SIZE, "genre: \"Comedy\", sort: TRENDING_DESC") + " "
+                    + rowQuery("adventure", ROW_SIZE, "genre: \"Adventure\", sort: POPULARITY_DESC") + " "
+                    + rowQuery("drama", ROW_SIZE, "genre: \"Drama\", sort: POPULARITY_DESC") + " "
+                    + rowQuery("mystery", ROW_SIZE, "genre: \"Mystery\", sort: POPULARITY_DESC")
+                    + " } "
+                    + MEDIA_FIELDS;
+
+    private static final String HOME_MORE_B =
+            "query HomeMoreB { "
+                    + rowQuery("slice", ROW_SIZE, "genre: \"Slice of Life\", sort: POPULARITY_DESC") + " "
+                    + rowQuery("supernatural", ROW_SIZE, "genre: \"Supernatural\", sort: POPULARITY_DESC") + " "
+                    + rowQuery("mecha", ROW_SIZE, "genre: \"Mecha\", sort: POPULARITY_DESC") + " "
+                    + rowQuery("music", ROW_SIZE, "genre: \"Music\", sort: POPULARITY_DESC") + " "
+                    + rowQuery("isekai", ROW_SIZE, "tag: \"Isekai\", sort: POPULARITY_DESC") + " "
+                    + rowQuery("psych", ROW_SIZE, "genre: \"Psychological\", sort: POPULARITY_DESC") + " "
+                    + rowQuery("horror", ROW_SIZE, "genre: \"Horror\", sort: POPULARITY_DESC")
+                    + " } "
+                    + MEDIA_FIELDS;
+
     private static final String SEARCH_QUERY =
             "query Search($search: String, $genre: String, $page: Int, $perPage: Int,"
                     + " $sort: [MediaSort], $statusIn: [MediaStatus]) {"
@@ -178,6 +202,33 @@ public final class AniListApi {
                 throw new IOException("AniList returned no anime. Please try again.");
             }
             return new HomeContent(hero, sections);
+        }, callback);
+    }
+
+    /** The extra genre rows (group 0 = latest, binge-worthy and the big genres, 1 = the rest). */
+    @NonNull
+    public static Cancelable loadHomeMore(int group, @NonNull Callback<List<HomeSection>> callback) {
+        final boolean a = group == 0;
+        return post(a ? HOME_MORE_A : HOME_MORE_B, new JSONObject(), data -> {
+            List<HomeSection> out = new ArrayList<>();
+            if (a) {
+                addSection(out, "Latest Releases", mediaList(data, "latest"));
+                addSection(out, "Binge-worthy Anime", mediaList(data, "binge"));
+                addSection(out, "Action-Packed Battles", mediaList(data, "action"));
+                addSection(out, "Laugh Out Loud", mediaList(data, "comedy"));
+                addSection(out, "Epic Adventures", mediaList(data, "adventure"));
+                addSection(out, "Heartfelt Drama", mediaList(data, "drama"));
+                addSection(out, "Mind-Bending Mysteries", mediaList(data, "mystery"));
+            } else {
+                addSection(out, "Cozy Slice of Life", mediaList(data, "slice"));
+                addSection(out, "Supernatural Thrills", mediaList(data, "supernatural"));
+                addSection(out, "Mecha Madness", mediaList(data, "mecha"));
+                addSection(out, "Music & Idols", mediaList(data, "music"));
+                addSection(out, "Isekai Escapes", mediaList(data, "isekai"));
+                addSection(out, "Psychological Twists", mediaList(data, "psych"));
+                addSection(out, "Spine-Chilling Horror", mediaList(data, "horror"));
+            }
+            return out;
         }, callback);
     }
 

@@ -22,6 +22,10 @@ class HomeViewModel : ViewModel() {
     private val _state = MutableStateFlow<HomeUiState>(HomeUiState.Loading)
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
 
+    /** Latest releases, binge-worthy picks and the genre rows; they arrive after the main rows. */
+    private val _more = MutableStateFlow<List<com.biaruuu.kiro.data.HomeSection>>(emptyList())
+    val more: StateFlow<List<com.biaruuu.kiro.data.HomeSection>> = _more.asStateFlow()
+
     init {
         load()
         // Keep the Top 10 live: quietly reload every few minutes while the app is open.
@@ -54,7 +58,10 @@ class HomeViewModel : ViewModel() {
                 throw e
             } catch (e: Exception) {
                 _state.value = HomeUiState.Error(ApiErrors.userMessage(e))
+                return@launch
             }
+            val more = AniListRepository.loadHomeMore()
+            if (more.isNotEmpty()) _more.value = more
         }
     }
 }

@@ -24,6 +24,8 @@ import androidx.compose.material3.MaterialTheme
 import com.biaruuu.kiro.ui.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -137,6 +139,8 @@ fun AnimeRow(
     modifier: Modifier = Modifier,
 ) {
     val dims = LocalDimens.current
+    val dubbed by com.biaruuu.kiro.data.TagalogDub.shows.collectAsState()
+    val dubIds = remember(dubbed) { dubbed.map { it.id }.toHashSet() }
     Column(modifier = modifier) {
         Text(
             text = title,
@@ -155,11 +159,10 @@ fun AnimeRow(
             horizontalArrangement = Arrangement.spacedBy(dims.cardSpacing),
         ) {
             items(items, key = { it.id }, contentType = { "poster" }) { anime ->
-                PosterCard(
+                CrPosterCard(
                     anime = anime,
                     onClick = { onAnimeClick(anime) },
-                    compact = true,
-                    detail = true,
+                    dubbed = anime.id in dubIds,
                     modifier = Modifier.width(dims.cardWidth),
                 )
             }
@@ -167,10 +170,7 @@ fun AnimeRow(
     }
 }
 
-/**
- * "Top 10" row: the same quiet poster row as the others, with a small rank pill in the corner of
- * each poster instead of big outlined numerals.
- */
+/** "Top 10" row: the same cards with a small rank pill in the corner of each poster. */
 @Composable
 fun RankedRow(
     title: String,
@@ -179,6 +179,8 @@ fun RankedRow(
     modifier: Modifier = Modifier,
 ) {
     val dims = LocalDimens.current
+    val dubbed by com.biaruuu.kiro.data.TagalogDub.shows.collectAsState()
+    val dubIds = remember(dubbed) { dubbed.map { it.id }.toHashSet() }
     Column(modifier = modifier) {
         Text(
             text = title,
@@ -197,29 +199,13 @@ fun RankedRow(
             horizontalArrangement = Arrangement.spacedBy(dims.cardSpacing),
         ) {
             itemsIndexed(items, key = { _, anime -> anime.id }, contentType = { _, _ -> "ranked" }) { index, anime ->
-                Box(modifier = Modifier.width(dims.cardWidth)) {
-                    PosterCard(
-                        anime = anime,
-                        onClick = { onAnimeClick(anime) },
-                        titleMaxLines = 1,
-                        compact = true,
-                        detail = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Text(
-                        text = "${index + 1}",
-                        color = KiroText,
-                        fontSize = 12.sp,
-                        lineHeight = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(6.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color.Black.copy(alpha = 0.55f))
-                            .padding(horizontal = 7.dp, vertical = 2.dp),
-                    )
-                }
+                CrPosterCard(
+                    anime = anime,
+                    onClick = { onAnimeClick(anime) },
+                    dubbed = anime.id in dubIds,
+                    rank = index + 1,
+                    modifier = Modifier.width(dims.cardWidth),
+                )
             }
         }
     }

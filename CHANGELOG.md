@@ -1,3 +1,9 @@
+## [1.0.34]
+
+- Home revamp in the style of Crunchyroll: a taller hero with the title's logo artwork, age rating, audio and subtitle languages, genres, description and a blue "Start Watching" button with round progress bars.
+- Every poster card shows the title's logo artwork, its audio and subtitle languages (Filipino dub where available) and a ⋮ menu.
+- Many more rows: Latest Releases, Binge-worthy Anime and a row for each big genre (action, comedy, adventure, drama, mystery, slice of life, supernatural, mecha, music, isekai, psychological, horror).
+
 ## [1.0.33]
 
 - Your Library is back to its earlier look.

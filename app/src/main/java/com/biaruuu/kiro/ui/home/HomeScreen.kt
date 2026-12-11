@@ -54,6 +54,7 @@ fun HomeScreen(
     viewModel: HomeViewModel = viewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val moreRows by viewModel.more.collectAsStateWithLifecycle()
     val dims = LocalDimens.current
     val history = rememberWatchHistory()
 
@@ -123,7 +124,11 @@ fun HomeScreen(
                     AnimeRow(title = "Tagalog Dubbed", items = dubShows, onAnimeClick = onAnimeClick)
                 }
             }
-            current.content.sections.forEachIndexed { index, section ->
+            // Latest Releases and Binge-worthy sit right under Trending; the genre rows follow the main rows.
+            val first = moreRows.take(2)
+            val rest = moreRows.drop(2)
+            val allSections = current.content.sections.take(1) + first + current.content.sections.drop(1) + rest
+            allSections.forEachIndexed { index, section ->
                 anchors.add(section.title to n); n++
                 item(key = section.title, contentType = if (section.isRanked) "ranked" else "row") {
                     if (section.isRanked) {

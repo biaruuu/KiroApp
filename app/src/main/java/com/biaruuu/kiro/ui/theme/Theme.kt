@@ -20,6 +20,8 @@ import com.biaruuu.kiro.R
 /** Primary text and labels: crisp white on black. */
 val KiroText = Color(0xFFFFFFFF)
 val KiroAccent = KiroText
+/** Kiro blue: bright enough to read on pure black, used for the main buttons and the hero progress bar. */
+val KiroBlue = Color(0xFF3D8BFF)
 val KiroOnAccent = Color.Black
 val KiroBackground = Color(0xFF000000)
 val KiroSurface = Color(0xFF1C1C1E)

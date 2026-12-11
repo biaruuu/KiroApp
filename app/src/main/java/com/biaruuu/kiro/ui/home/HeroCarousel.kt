@@ -3,6 +3,9 @@ package com.biaruuu.kiro.ui.home
 import com.biaruuu.kiro.ui.theme.KiroText
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -60,6 +63,7 @@ import com.biaruuu.kiro.core.NativeCore
 import com.biaruuu.kiro.data.Anime
 import com.biaruuu.kiro.ui.theme.Dimens
 import com.biaruuu.kiro.ui.theme.KiroBackground
+import com.biaruuu.kiro.ui.theme.KiroBlue
 import com.biaruuu.kiro.ui.theme.LocalDimens
 import com.biaruuu.kiro.ui.theme.WindowClass
 import kotlinx.coroutines.delay
@@ -200,6 +204,11 @@ fun HeroCarousel(
                 }
             }
 
+            val progress = remember { androidx.compose.animation.core.Animatable(0f) }
+            LaunchedEffect(pagerState.settledPage) {
+                progress.snapTo(0f)
+                progress.animateTo(1f, tween(durationMillis = AUTO_ADVANCE_MS.toInt(), easing = androidx.compose.animation.core.LinearEasing))
+            }
             Row(
                 modifier = Modifier
                     .align(if (wide) Alignment.BottomStart else Alignment.BottomCenter)
@@ -207,14 +216,22 @@ fun HeroCarousel(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 repeat(heroes.size) { index ->
-                    val selected = index == pagerState.currentPage
+                    val current = index == pagerState.currentPage
                     Box(
                         modifier = Modifier
                             .height(4.dp)
-                            .width(if (selected) 16.dp else 4.dp)
+                            .width(if (heroes.size > 6) 28.dp else 40.dp)
                             .clip(CircleShape)
-                            .background(if (selected) Color.White else Color.White.copy(alpha = 0.35f)),
-                    )
+                            .background(Color.White.copy(alpha = 0.28f)),
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(if (current) progress.value else if (index < pagerState.currentPage) 1f else 0f)
+                                .clip(CircleShape)
+                                .background(KiroBlue),
+                        )
+                    }
                 }
             }
         }
@@ -252,10 +269,12 @@ private fun PhoneHeroPage(
                 ),
         )
         val meta by rememberTmdbMeta(anime)
+        val dubbed by com.biaruuu.kiro.data.TagalogDub.shows.collectAsState()
+        val isDub = remember(dubbed, anime.id) { dubbed.any { it.id == anime.id } }
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(horizontal = 24.dp)
+                .padding(horizontal = 20.dp)
                 .padding(bottom = 40.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -263,8 +282,8 @@ private fun PhoneHeroPage(
                 logoUrl = meta?.logoUrl,
                 contentDescription = anime.displayTitle,
                 alignment = Alignment.Center,
-                maxHeight = 96.dp,
-                modifier = Modifier.fillMaxWidth(0.72f),
+                maxHeight = 110.dp,
+                modifier = Modifier.fillMaxWidth(0.78f),
             ) {
                 Text(
                     text = anime.displayTitle,
@@ -278,82 +297,103 @@ private fun PhoneHeroPage(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            val info = remember(anime.id) { genreLine(anime) }
-            if (info.isNotEmpty()) {
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = info,
-                    style = TextStyle(shadow = TextShadow),
-                    color = KiroText.copy(alpha = 0.9f),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            Spacer(Modifier.height(14.dp))
+            // Age rating, audio and subtitle languages, then the genres: one quiet line.
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                val age = com.biaruuu.kiro.ui.components.ageLabel(meta)
+                if (age != null) {
+                    Text(
+                        age, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Color.White.copy(alpha = 0.22f)).padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                }
+                com.biaruuu.kiro.ui.components.AudioSubLine(isDub, color = Color.White.copy(alpha = 0.85f), size = 12)
+                val info = remember(anime.id) { genreLine(anime).replace("  ·  ", ", ") }
+                if (info.isNotEmpty()) {
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        info, style = TextStyle(shadow = TextShadow), color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                    )
+                }
             }
-            val line = remember(anime.id) { tagline(anime.description) }
+            val line = remember(anime.id) { fullDescription(anime.description) }
             if (line.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
                 Text(
                     text = line,
                     style = TextStyle(shadow = TextShadow),
-                    color = KiroText.copy(alpha = 0.66f),
-                    fontSize = 12.5.sp,
-                    lineHeight = 18.sp,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
+                    color = KiroText.copy(alpha = 0.82f),
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                    textAlign = TextAlign.Start,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth(0.88f),
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
+            Spacer(Modifier.height(16.dp))
+            HeroButtons(anime, onPlay, fill = true)
             Spacer(Modifier.height(18.dp))
-            HeroButtons(anime, onPlay)
         }
     }
 }
+
+/** The description cleaned up, up to a few sentences. */
+private fun fullDescription(description: String?): String =
+    NativeCore.cleanDescription(description).replace('\n', ' ').trim()
 
 /** "Action  ·  Adventure  ·  Drama" */
 private fun genreLine(anime: Anime): String =
     anime.genres.take(3).joinToString("  ·  ")
 
-/** Play + Favourites side by side; Favourites toggles the show in the user's list. */
+/** "Start Watching E1" in Kiro blue plus an outlined add-to-favourites button. */
 @Composable
-private fun HeroButtons(anime: Anime, onPlay: (Anime) -> Unit) {
+private fun HeroButtons(anime: Anime, onPlay: (Anime) -> Unit, fill: Boolean = false) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var inList by androidx.compose.runtime.remember(anime.id) {
         androidx.compose.runtime.mutableStateOf(com.biaruuu.kiro.data.MyListStore.isInList(context, anime.id))
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        PlayButton(onClick = { onPlay(anime) })
+    Row(
+        modifier = if (fill) Modifier.fillMaxWidth() else Modifier,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Button(
-            onClick = {
-                if (!com.biaruuu.kiro.data.CloudSync.allowed(context)) {
-                    com.biaruuu.kiro.data.CloudSync.requireLogin(context)
-                } else {
-                    inList = com.biaruuu.kiro.data.MyListStore.toggle(context, anime)
-                    com.biaruuu.kiro.ui.i18n.I18nToast.make(
-                        context,
-                        if (inList) "Added to Favourites" else "Removed from Favourites",
-                        android.widget.Toast.LENGTH_SHORT,
-                    ).show()
-                }
-            },
-            shape = RoundedCornerShape(21.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = KiroText.copy(alpha = 0.18f),
-                contentColor = KiroText,
-            ),
-            modifier = Modifier.width(136.dp).height(42.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
+            onClick = { onPlay(anime) },
+            shape = CircleShape,
+            colors = ButtonDefaults.buttonColors(containerColor = KiroBlue, contentColor = Color.White),
+            modifier = (if (fill) Modifier.weight(1f) else Modifier.width(190.dp)).height(48.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+        ) {
+            Icon(painterResource(R.drawable.fluent_play_filled), contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Start Watching E1", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, fontFamily = com.biaruuu.kiro.ui.theme.HeadingFont)
+        }
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .border(2.dp, KiroBlue, CircleShape)
+                .clickable {
+                    if (!com.biaruuu.kiro.data.CloudSync.allowed(context)) {
+                        com.biaruuu.kiro.data.CloudSync.requireLogin(context)
+                    } else {
+                        inList = com.biaruuu.kiro.data.MyListStore.toggle(context, anime)
+                        com.biaruuu.kiro.ui.i18n.I18nToast.make(
+                            context,
+                            if (inList) "Added to Favourites" else "Removed from Favourites",
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                },
+            contentAlignment = Alignment.Center,
         ) {
             Icon(
                 painter = painterResource(if (inList) R.drawable.fluent_checkmark_regular else R.drawable.fluent_add_regular),
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
+                contentDescription = "Favourites", tint = KiroBlue, modifier = Modifier.size(24.dp),
             )
-            Spacer(Modifier.width(6.dp))
-            Text("Favourites", fontWeight = FontWeight.Medium, fontSize = 14.sp, maxLines = 1, fontFamily = com.biaruuu.kiro.ui.theme.HeadingFont)
         }
     }
 }

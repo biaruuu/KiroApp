@@ -16,6 +16,20 @@ object AniListRepository {
         return await<HomeContent> { callback -> AniListApi.loadHome(season, year, callback) }
     }
 
+    /** The extra genre rows; a group that fails is simply left out. */
+    suspend fun loadHomeMore(): List<HomeSection> {
+        val out = ArrayList<HomeSection>()
+        for (group in 0..1) {
+            try {
+                out.addAll(await<List<HomeSection>> { callback -> AniListApi.loadHomeMore(group, callback) })
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
+        return out
+    }
+
     suspend fun search(query: String, genre: String?, sort: SortOrder, page: Int): SearchResult =
         await<SearchResult> { callback -> AniListApi.search(query, genre, sort, page, callback) }
 
