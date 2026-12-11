@@ -203,7 +203,6 @@ fun RankedRow(
                     anime = anime,
                     onClick = { onAnimeClick(anime) },
                     dubbed = anime.id in dubIds,
-                    rank = index + 1,
                     modifier = Modifier.width(dims.cardWidth),
                 )
             }

@@ -4,6 +4,9 @@ import com.biaruuu.kiro.ui.theme.KiroText
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -140,7 +143,9 @@ fun HeroCarousel(
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         // The hero runs behind the status bar, so add it on top of the design height. Never
         // take more than most of the screen (matters in landscape).
-        val height = minOf(maxWidth / dims.heroAspect + statusBar, (screenHeightDp * if (wide) 0.88f else 0.6f).dp)
+        // Phones: like Crunchyroll the key art fills about three quarters of the screen; wider screens keep their own ratio.
+        val height = if (wide) minOf(maxWidth / dims.heroAspect + statusBar, (screenHeightDp * 0.88f).dp)
+        else maxOf((screenHeightDp * 0.74f).dp, maxWidth / 0.8f).coerceAtMost((screenHeightDp * 0.86f).dp)
 
         Box(
             modifier = Modifier
@@ -246,8 +251,34 @@ private fun PhoneHeroPage(
     onPlay: (Anime) -> Unit,
 ) {
 
+    val artMeta by rememberTmdbMeta(anime)
+    val art = artMeta?.posterUrl ?: anime.heroUrl
     Box(modifier = Modifier.fillMaxSize().background(KiroBackground)) {
-        com.biaruuu.kiro.ui.components.HdArtwork(anime, Modifier.fillMaxSize(), anime.displayTitle)
+        AsyncImage(
+            model = art, contentDescription = anime.displayTitle, contentScale = ContentScale.Crop,
+            alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize(),
+        )
+        // Frosted, darkened band behind the text: the artwork blurred and dimmed, fading in from the top.
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .fillMaxHeight(0.55f)
+                .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        Brush.verticalGradient(0f to Color.Transparent, 0.4f to Color.Black, 1f to Color.Black),
+                        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                    )
+                },
+        ) {
+            AsyncImage(
+                model = art, contentDescription = null, contentScale = ContentScale.Crop,
+                alignment = Alignment.BottomCenter, modifier = Modifier.fillMaxSize().blur(28.dp),
+            )
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.62f)))
+        }
         // The key art stays bright; only its lower part fades into the black page.
         Box(
             modifier = Modifier

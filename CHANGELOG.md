@@ -1,3 +1,8 @@
+## [1.0.36]
+
+- Home hero is taller (about three quarters of the screen) with the poster art filling it, and a darkened, blurred band behind the description and buttons so the text is always readable.
+- Trending Now no longer shows rank numbers.
+
 ## [1.0.35]
 
 - Home looks closer to Crunchyroll: bigger 2:3 poster cards with square-ish corners, larger titles and row headings, a brighter full-bleed hero with a fade into black, a dark age-rating tile and bigger text.
