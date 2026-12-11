@@ -28,7 +28,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.biaruuu.kiro.R
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeChild
 
 /** Height of the bar below the status bar. */
 val HomeTopBarHeight = 56.dp
@@ -57,7 +57,7 @@ fun HomeTopBar(
                 Modifier
                     .matchParentSize()
                     .graphicsLayer { alpha = frost }
-                    .hazeEffect(state = hazeState) { blurRadius = 20.dp }
+                    .hazeChild(state = hazeState) { blurRadius = 20.dp }
                     .background(Color.Black.copy(alpha = tint)),
             )
             Box(

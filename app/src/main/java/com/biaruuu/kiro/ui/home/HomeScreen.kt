@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.layout.asPaddingValues
-import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.haze
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.WindowInsets
@@ -120,7 +120,7 @@ fun HomeScreen(
         }
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize().hazeSource(state = hazeState),
+            modifier = Modifier.fillMaxSize().haze(state = hazeState),
             contentPadding = PaddingValues(
                 top = if (current.content.hero.isEmpty()) WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + HomeTopBarHeight else 0.dp,
                 bottom = 40.dp,
