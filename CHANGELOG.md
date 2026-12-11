@@ -1,3 +1,7 @@
+## [1.0.33]
+
+- Your Library is back to its earlier look.
+
 ## [1.0.32]
 
 - Search, Me, the bottom navigation bar and the admin panel are back to their earlier look.
