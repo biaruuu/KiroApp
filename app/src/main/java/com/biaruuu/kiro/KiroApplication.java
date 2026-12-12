@@ -23,6 +23,7 @@ public class KiroApplication extends Application implements ImageLoaderFactory {
     @Override
     public void onCreate() {
         super.onCreate();
+        com.biaruuu.kiro.data.CrashLog.install(this);
         // iOS-style emoji everywhere in chat, even on Android (vanniktech/Emoji).
         com.biaruuu.kiro.ui.party.EmojiSetupKt.installIosEmoji();
         com.biaruuu.kiro.data.ApiDiskCache.init(this);

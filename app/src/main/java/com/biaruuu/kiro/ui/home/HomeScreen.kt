@@ -9,7 +9,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.layout.asPaddingValues
-import dev.chrisbanes.haze.haze
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.WindowInsets
@@ -91,7 +90,6 @@ fun HomeScreen(
 
         is HomeUiState.Success -> Box(modifier = modifier.fillMaxSize()) {
         val density = androidx.compose.ui.platform.LocalDensity.current
-        val hazeState = remember { dev.chrisbanes.haze.HazeState() }
         val favouriteIds = remember(history, watchedVersion) {
             val ids = HashSet<Int>()
             com.biaruuu.kiro.data.MyListStore.all(appContext).forEach { ids.add(it.id) }
@@ -120,7 +118,7 @@ fun HomeScreen(
         }
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize().haze(state = hazeState),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 top = if (current.content.hero.isEmpty()) WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + HomeTopBarHeight else 0.dp,
                 bottom = 40.dp,
@@ -151,7 +149,6 @@ fun HomeScreen(
             onNotifications = onNotifications,
             onSearch = onSearch,
             hasUnread = hasUnread,
-            hazeState = hazeState,
             modifier = Modifier.align(Alignment.TopCenter),
         )
         }

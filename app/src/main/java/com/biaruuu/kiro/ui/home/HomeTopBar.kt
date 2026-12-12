@@ -1,6 +1,5 @@
 package com.biaruuu.kiro.ui.home
 
-import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -27,8 +26,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.biaruuu.kiro.R
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeChild
 
 /** Height of the bar below the status bar. */
 val HomeTopBarHeight = 56.dp
@@ -45,19 +42,17 @@ fun HomeTopBar(
     onNotifications: () -> Unit,
     onSearch: () -> Unit,
     hasUnread: Boolean,
-    hazeState: HazeState,
     modifier: Modifier = Modifier,
 ) {
     val frost by animateFloatAsState(if (solid) 1f else 0f, tween(180), label = "frost")
     // Without real blur (older Android) the tint is almost opaque so text underneath never fights the icons.
-    val tint = if (Build.VERSION.SDK_INT >= 31) 0.55f else 0.92f
+    val tint = 0.86f
     Column(modifier = modifier.fillMaxWidth()) {
         Box(modifier = Modifier.fillMaxWidth()) {
             Box(
                 Modifier
                     .matchParentSize()
                     .graphicsLayer { alpha = frost }
-                    .hazeChild(state = hazeState) { blurRadius = 20.dp }
                     .background(Color.Black.copy(alpha = tint)),
             )
             Box(

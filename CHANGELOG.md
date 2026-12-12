@@ -1,3 +1,8 @@
+## [1.0.39]
+
+- Fixes the app closing when opened: the frosted-blur library added in 1.0.38 is removed, and the top bar now turns into a dark translucent bar when you scroll.
+- If the app ever closes unexpectedly again, the next launch shows the error text with a "Copy error" button so it can be sent for a fix.
+
 ## [1.0.38]
 
 - Home text is smaller and matches Crunchyroll's sizes, so row headings are never cut off (they shrink a little if needed). "New Episodes on Kiro" replaces the long season title.
