@@ -1,3 +1,11 @@
+## [1.0.50]
+
+- The "EN" audio and "EN" subtitle chips are back on every card, the hero and the details page, exactly as before, with "FIL" added for shows in the Filipino dub library. The Kitsu lookup is gone.
+- On the details page each episode now checks which audio and subtitle sources it really has. Until an episode is checked its chips look dimmer; once checked, only what was found stays (no English dub source means no EN audio chip, no English subtitle track means no EN subtitle chip). Episodes are checked as you scroll, a couple at a time, and the results are remembered for a week.
+- More Details lists the audio and subtitle languages found in the episodes checked so far, and says how many were checked.
+- Hard-subbed streams have no subtitle track, so they do not count as English subtitles.
+- Test build: not yet checked on a device.
+
 ## [1.0.49]
 
 - The "EN" audio and "EN" subtitle chips are back on cards, the hero, the details page and episode rows. Kiro now asks Kitsu, once per title, which English dub and English subtitles exist, and shows a chip only when Kitsu says so. Streams you play or download still add proof for that episode. "FIL" still comes from the Filipino dub library.

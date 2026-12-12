@@ -35,6 +35,7 @@ import com.biaruuu.kiro.ui.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -130,11 +131,21 @@ fun MoreDetailScreen(animeId: Int, onBack: () -> Unit, modifier: Modifier = Modi
 
                     val dubShows by com.biaruuu.kiro.data.TagalogDub.shows.collectAsState()
                     val dubbed = dubShows.any { it.id == anime.id }
-                    // Only languages Kiro has actually seen in a stream (or the Filipino dub library); nothing is guessed.
-                    val (enAudio, enSubs) = com.biaruuu.kiro.ui.components.rememberEnglishFacts(anime.id)
-                    val audio = listOfNotNull("English".takeIf { enAudio }, "Filipino".takeIf { dubbed })
+                    // Languages Kiro has actually seen in the streams of the episodes checked so far (plus the
+                    // Filipino dub library). Nothing is guessed.
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    val langVersion by com.biaruuu.kiro.data.LangFacts.version.collectAsState()
+                    val (checked, seen) = remember(anime.id, langVersion) { com.biaruuu.kiro.data.LangFacts.summary(context, anime.id) }
+                    val audio = listOfNotNull("Japanese".takeIf { seen.ja }, "English".takeIf { seen.enAudio }, "Filipino".takeIf { dubbed })
                     if (audio.isNotEmpty()) Facet("Audio", audio.joinToString(", "))
-                    if (enSubs) Facet("Subtitles", "English")
+                    if (seen.enSubs) Facet("Subtitles", "English")
+                    if (checked > 0) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            if (checked == 1) "Based on 1 episode checked so far" else "Based on $checked episodes checked so far",
+                            color = Muted, fontFamily = CrBody, fontSize = 12.sp,
+                        )
+                    }
 
                     val cast = detail?.cast.orEmpty()
                     if (cast.isNotEmpty()) Facet("Cast", cast.joinToString(", "))

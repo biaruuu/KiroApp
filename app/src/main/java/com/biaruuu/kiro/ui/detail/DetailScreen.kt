@@ -114,6 +114,8 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 private val Bg = Color(0xFF000000)
@@ -415,6 +417,33 @@ private fun DetailContent(
     }
     val hazeState = remember { HazeState() }
     val blurOn = remember { !com.biaruuu.kiro.data.CrashLog.blurDisabled(context.applicationContext) }
+    // Checks which audio / subtitle sources the visible episodes (plus the next 3) really have, 2 at a time.
+    // Scrolling away cancels the work that is no longer needed.
+    LaunchedEffect(anime.id, released, episodeCols) {
+        androidx.compose.runtime.snapshotFlow {
+            val keys = listState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? Int }
+            if (keys.isEmpty()) emptyList() else {
+                val first = released.indexOfFirst { it.number == keys.min() }
+                val last = released.indexOfFirst { it.number == keys.max() }
+                if (first < 0 || last < 0) emptyList()
+                else released.subList(first, minOf(released.size, last + episodeCols + 3)).map { it.number }
+            }
+        }.distinctUntilChanged().collectLatest { numbers ->
+            kotlinx.coroutines.coroutineScope {
+                numbers.forEach { n ->
+                    launch {
+                        com.biaruuu.kiro.data.LangFacts.ensureEpisode(
+                            context,
+                            com.biaruuu.kiro.data.stream.StreamRequest(
+                                anime.id, n, anime.displayTitle, anime.titleEnglish, anime.titleRomaji,
+                                anime.seasonYear, detail?.malId ?: 0, anime.episodes,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
     val seasons = seasonsFromState
     val hasSeasons = seasons.size > 1
     val seasonName = seasons.firstOrNull { it.id == anime.id }?.title ?: anime.displayTitle
@@ -524,9 +553,8 @@ private fun DetailContent(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                         AgeTile(ageFor(meta, anime))
-                        val (enA, enS) = com.biaruuu.kiro.ui.components.rememberEnglishFacts(anime.id)
-                        if (dubbed || enA || enS) Spacer(Modifier.width(12.dp))
-                        AudioSubLine(dubbed = dubbed, color = MutedText, size = 13, iconSize = 16, enAudio = enA, enSubs = enS)
+                        Spacer(Modifier.width(12.dp))
+                        AudioSubLine(dubbed = dubbed, color = MutedText, size = 13, iconSize = 16)
                     }
                     val genres = heroGenres(anime)
                     if (genres.isNotEmpty()) {
@@ -698,14 +726,15 @@ private fun DetailContent(
                                 val episodeDubbed = remember(dubbed, episode.number) {
                                     dubbed && com.biaruuu.kiro.data.TagalogDub.lookup(anime.id, episode.number, listOf(anime.displayTitle)) != null
                                 }
-                                val (enA, enS) = com.biaruuu.kiro.ui.components.rememberEnglishFacts(anime.id, episode.number)
+                                val fact = com.biaruuu.kiro.ui.components.rememberEpisodeLangs(anime.id, episode.number)
                                 EpisodeRow(
                                     episode,
                                     fallbackImage = anime.heroUrl,
                                     thumbWidth = thumbWidth,
                                     dubbed = episodeDubbed,
-                                    enAudio = enA,
-                                    enSubs = enS,
+                                    checked = fact != null,
+                                    enAudio = fact?.enAudio ?: true,
+                                    enSubs = fact?.enSubs ?: true,
                                     download = downloads.firstOrNull { it.animeId == anime.id && it.episode == episode.number },
                                     onDownload = { startDownload(episode) },
                                     onRemoveDownload = { com.biaruuu.kiro.data.Downloads.remove(context, anime.id, episode.number) },
@@ -1042,6 +1071,7 @@ private fun EpisodeRow(
     fallbackImage: String?,
     thumbWidth: androidx.compose.ui.unit.Dp,
     dubbed: Boolean,
+    checked: Boolean,
     enAudio: Boolean,
     enSubs: Boolean,
     download: com.biaruuu.kiro.data.Downloads.Item?,
@@ -1098,7 +1128,7 @@ private fun EpisodeRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(6.dp))
-            AudioSubLine(dubbed = dubbed, color = MutedText, size = 12, iconSize = 16, enAudio = enAudio, enSubs = enSubs)
+            AudioSubLine(dubbed = dubbed, color = MutedText, size = 12, iconSize = 16, enAudio = enAudio, enSubs = enSubs, dim = !checked)
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             DownloadButton(download, onDownload, onRemoveDownload)

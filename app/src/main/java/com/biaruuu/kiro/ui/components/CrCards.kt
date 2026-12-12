@@ -63,9 +63,9 @@ fun ageLabel(meta: TmdbMeta?): String? {
 }
 
 /**
- * Language chips, only for what Kiro has verified: "FIL" audio when the title (or episode) is in the Filipino dub
- * library, "EN" audio / "EN" subtitles only once a real stream proved them (see LangFacts). Nothing is guessed, and
- * with nothing verified no row is drawn at all.
+ * Crunchyroll-style language line: English audio and English subtitles on every title (a default, since AniList
+ * and TMDB do not publish languages), plus a Filipino audio chip when the title is in the Filipino dub library.
+ * Episode rows pass [enAudio] / [enSubs] from what their streams really offer, and [dim] while that is unchecked.
  */
 @Composable
 fun AudioSubLine(
@@ -76,37 +76,36 @@ fun AudioSubLine(
     iconSize: Int = 16,
     gap: Int = 9,
     shadow: androidx.compose.ui.graphics.Shadow? = null,
-    enAudio: Boolean = false,
-    enSubs: Boolean = false,
+    enAudio: Boolean = true,
+    enSubs: Boolean = true,
+    dim: Boolean = false,
 ) {
     if (!dubbed && !enAudio && !enSubs) return
+    val tint = if (dim) color.copy(alpha = color.alpha * 0.6f) else color
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         var first = true
-        fun gapIfNeeded(): Boolean { val g = !first; first = false; return g }
         if (enAudio) {
-            gapIfNeeded()
-            LangChip("EN", R.drawable.ic_mic_outline, color, size, iconSize, shadow)
+            first = false
+            LangChip("EN", R.drawable.ic_mic_outline, tint, size, iconSize, shadow)
         }
         if (enSubs) {
-            if (gapIfNeeded()) Spacer(Modifier.width(gap.dp))
-            LangChip("EN", R.drawable.ic_subtitles, color, size, iconSize, shadow)
+            if (!first) Spacer(Modifier.width(gap.dp))
+            first = false
+            LangChip("EN", R.drawable.ic_subtitles, tint, size, iconSize, shadow)
         }
         if (dubbed) {
-            if (gapIfNeeded()) Spacer(Modifier.width(gap.dp))
-            LangChip("FIL", R.drawable.ic_mic_outline, color, size, iconSize, shadow)
+            if (!first) Spacer(Modifier.width(gap.dp))
+            LangChip("FIL", R.drawable.ic_mic_outline, tint, size, iconSize, shadow)
         }
     }
 }
 
-/** The verified English chips for a title ([episode] 0) or one episode, recomputed when new facts arrive. */
+/** What the streams of one episode really offer (null until checked); keeps the row up to date as facts arrive. */
 @Composable
-fun rememberEnglishFacts(animeId: Int, episode: Int = 0): Pair<Boolean, Boolean> {
+fun rememberEpisodeLangs(animeId: Int, episode: Int): com.biaruuu.kiro.data.EpFact? {
     val context = androidx.compose.ui.platform.LocalContext.current
     val version by com.biaruuu.kiro.data.LangFacts.version.collectAsState()
-    androidx.compose.runtime.LaunchedEffect(animeId) { com.biaruuu.kiro.data.LangFacts.ensure(context, animeId) }
-    return remember(animeId, episode, version) {
-        com.biaruuu.kiro.data.LangFacts.enAudio(context, animeId, episode) to com.biaruuu.kiro.data.LangFacts.enSubs(context, animeId, episode)
-    }
+    return remember(animeId, episode, version) { com.biaruuu.kiro.data.LangFacts.episode(context, animeId, episode) }
 }
 
 @Composable
@@ -245,8 +244,7 @@ fun CrPosterCard(
             onTextLayout = { if (it.hasVisualOverflow && titleSize > 12f) titleSize -= 0.5f },
         )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-            val (enA, enS) = rememberEnglishFacts(anime.id)
-            AudioSubLine(dubbed, Modifier.weight(1f), enAudio = enA, enSubs = enS)
+            AudioSubLine(dubbed, Modifier.weight(1f))
             Box {
                 Icon(
                     painterResource(R.drawable.fluent_more_vertical_regular), contentDescription = "More",

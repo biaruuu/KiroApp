@@ -1,145 +1,131 @@
 package com.biaruuu.kiro.data
 
 import android.content.Context
+import com.biaruuu.kiro.data.stream.StreamRepository
+import com.biaruuu.kiro.data.stream.StreamRequest
 import com.biaruuu.kiro.data.stream.StreamSource
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
-import kotlinx.coroutines.withContext
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 /**
- * Language facts Kiro has actually SEEN, never guessed. AniList and TMDB do not say whether an
- * English dub or English subtitles exist, so there are two proofs:
- *  - Kitsu: the streaming links of a show list the subtitle and dub languages each service offers
- *    (looked up once per title through its AniList id, then saved on the phone).
- *  - A resolved stream: a stream filed as a dub (not from the Filipino library) is English audio, and a subtitle
- *    track tagged "en" is English subtitles.
- * Kitsu answers per show, so an episode shows the show's chips unless a stream proved something for that episode.
+ * What the stream sources of one episode really offer, as seen by Kiro's own resolver (the one the player uses).
+ *  - [enAudio]: a dub stream that is not from the Filipino library.
+ *  - [enSubs]: a subtitle track tagged "en". Hard-subbed streams carry no track, so they are not counted.
+ *  - [ja]: a non-dub (original audio) stream exists.
+ * Facts are saved on the phone for 7 days; a resolve that found no sources at all is remembered for 1 day only.
  */
+data class EpFact(val enAudio: Boolean, val enSubs: Boolean, val ja: Boolean)
+
 object LangFacts {
     private const val PREFS = "lang_facts"
-    private const val KEY = "seen"
-    private val seen = HashSet<String>()
+    private const val KEY = "episodes"
+    private const val WEEK_MS = 7L * 24 * 3600 * 1000
+    private const val DAY_MS = 24L * 3600 * 1000
+
+    private class Entry(val savedAt: Long, val fact: EpFact, val empty: Boolean)
+
+    private val entries = HashMap<String, Entry>()
     private var loaded = false
+    private val inFlight = HashSet<String>()
+    private val gate = Semaphore(2)
     private val _version = MutableStateFlow(0)
     val version: StateFlow<Int> = _version
 
+    private fun key(animeId: Int, episode: Int) = "$animeId:$episode"
+
+    @Synchronized
     private fun load(context: Context) {
         if (loaded) return
         loaded = true
-        seen.addAll(context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet(KEY, emptySet()).orEmpty())
-    }
-
-    /** Records what one resolve call proved for [animeId] episode [episode]. */
-    @Synchronized
-    fun record(context: Context, animeId: Int, episode: Int, sources: List<StreamSource>) {
-        load(context)
-        var changed = false
-        for (s in sources) {
-            // The Filipino library is also filed as "dub"; it is not English audio.
-            if (s.isDub && !s.providerName.contains("Filipino", ignoreCase = true)) {
-                changed = seen.add("a:$animeId") or changed
-                changed = seen.add("a:$animeId:$episode") or changed
-            }
-            if (s.subtitles.any { it.language == "en" }) {
-                changed = seen.add("s:$animeId") or changed
-                changed = seen.add("s:$animeId:$episode") or changed
-            }
+        val raw = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet(KEY, emptySet()).orEmpty()
+        for (line in raw) {
+            // animeId:episode|savedAt|audio|subs|ja|empty
+            val p = line.split('|')
+            if (p.size != 6) continue
+            val at = p[1].toLongOrNull() ?: continue
+            entries[p[0]] = Entry(at, EpFact(p[2] == "1", p[3] == "1", p[4] == "1"), p[5] == "1")
         }
-        if (changed) persist(context)
     }
 
     private fun persist(context: Context) {
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putStringSet(KEY, HashSet(seen)).apply()
+        val now = System.currentTimeMillis()
+        val lines = entries.entries.filter { now - it.value.savedAt < WEEK_MS }.map {
+            val e = it.value
+            "${it.key}|${e.savedAt}|${if (e.fact.enAudio) 1 else 0}|${if (e.fact.enSubs) 1 else 0}|${if (e.fact.ja) 1 else 0}|${if (e.empty) 1 else 0}"
+        }.toSet()
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putStringSet(KEY, lines).apply()
         _version.value++
     }
 
-    private val inFlight = HashSet<Int>()
-    private val gate = Semaphore(3)
+    private fun fresh(e: Entry, now: Long) = now - e.savedAt < (if (e.empty) DAY_MS else WEEK_MS)
 
-    /** Asks Kitsu once per title which English audio / subtitles exist; the answer is saved. Errors change nothing. */
-    suspend fun ensure(context: Context, animeId: Int) {
+    /** The saved fact for one episode, or null when unknown or expired. */
+    @Synchronized
+    fun episode(context: Context, animeId: Int, episode: Int): EpFact? {
+        load(context)
+        val e = entries[key(animeId, episode)] ?: return null
+        return if (fresh(e, System.currentTimeMillis())) e.fact else null
+    }
+
+    /** Everything proven so far for a title: how many episodes were checked and which languages were seen. */
+    @Synchronized
+    fun summary(context: Context, animeId: Int): Pair<Int, EpFact> {
+        load(context)
+        val now = System.currentTimeMillis()
+        var count = 0
+        var a = false
+        var s = false
+        var j = false
+        for ((k, e) in entries) {
+            if (!k.startsWith("$animeId:") || !fresh(e, now) || e.empty) continue
+            count++
+            a = a || e.fact.enAudio
+            s = s || e.fact.enSubs
+            j = j || e.fact.ja
+        }
+        return count to EpFact(a, s, j)
+    }
+
+    /** Records what one resolve call proved. Called for every resolve: the player, downloads and the details page. */
+    @Synchronized
+    fun record(context: Context, animeId: Int, episode: Int, sources: List<StreamSource>) {
+        load(context)
+        val fact = EpFact(
+            enAudio = sources.any { it.isDub && !it.providerName.contains("Filipino", ignoreCase = true) },
+            enSubs = sources.any { s -> s.subtitles.any { it.language == "en" } },
+            ja = sources.any { !it.isDub },
+        )
+        val now = System.currentTimeMillis()
+        // Nothing found can be a flaky provider, so it only counts for a day and never overwrites real proof.
+        val old = entries[key(animeId, episode)]
+        if (sources.isEmpty() && old != null && !old.empty && fresh(old, now)) return
+        entries[key(animeId, episode)] = Entry(now, fact, sources.isEmpty())
+        persist(context)
+    }
+
+    /** Resolves one episode in the background unless a fresh fact exists. Network errors save nothing. At most 2 at a time. */
+    suspend fun ensureEpisode(context: Context, request: StreamRequest) {
         val app = context.applicationContext
+        val k = key(request.animeId, request.episode)
         val go = synchronized(this) {
             load(app)
-            !seen.contains("k:$animeId") && inFlight.add(animeId)
+            val e = entries[k]
+            !(e != null && fresh(e, System.currentTimeMillis())) && inFlight.add(k)
         }
         if (!go) return
         try {
-            val found = gate.withPermit { withContext(Dispatchers.IO) { fetchKitsu(animeId) } } ?: return
-            synchronized(this) {
-                seen.add("k:$animeId")
-                if (found.first) seen.add("a:$animeId")
-                if (found.second) seen.add("s:$animeId")
-                persist(app)
-            }
-        } finally {
-            synchronized(this) { inFlight.remove(animeId) }
-        }
-    }
-
-    private fun get(url: String): String? {
-        val c = URL(url).openConnection() as HttpURLConnection
-        return try {
-            c.connectTimeout = 8000
-            c.readTimeout = 8000
-            c.setRequestProperty("Accept", "application/vnd.api+json")
-            c.setRequestProperty("User-Agent", "Kiro")
-            if (c.responseCode in 200..299) c.inputStream.bufferedReader().use { it.readText() } else null
-        } finally {
-            c.disconnect()
-        }
-    }
-
-    private fun isEnglish(code: String): Boolean {
-        val l = code.trim().lowercase()
-        return l == "en" || l.startsWith("en-") || l.startsWith("en_") || l == "eng" || l == "english"
-    }
-
-    /** (English audio, English subtitles) from Kitsu; null on a network error, (false, false) when Kitsu has nothing. */
-    private fun fetchKitsu(animeId: Int): Pair<Boolean, Boolean>? = try {
-        val mapping = get("https://kitsu.io/api/edge/mappings?filter%5BexternalSite%5D=anilist%2Fanime&filter%5BexternalId%5D=$animeId&include=item")
-        if (mapping == null) null else {
-            val data = JSONObject(mapping).optJSONArray("data")
-            val kitsuId = data?.optJSONObject(0)?.optJSONObject("relationships")?.optJSONObject("item")
-                ?.optJSONObject("data")?.optString("id").orEmpty()
-            if (kitsuId.isEmpty()) {
-                false to false
-            } else {
-                val links = get("https://kitsu.io/api/edge/anime/$kitsuId/streaming-links?page%5Blimit%5D=20")
-                if (links == null) null else {
-                    var audio = false
-                    var subs = false
-                    val arr = JSONObject(links).optJSONArray("data")
-                    for (i in 0 until (arr?.length() ?: 0)) {
-                        val attrs = arr?.optJSONObject(i)?.optJSONObject("attributes") ?: continue
-                        val dubs = attrs.optJSONArray("dubs")
-                        val subtitles = attrs.optJSONArray("subs")
-                        for (j in 0 until (dubs?.length() ?: 0)) if (isEnglish(dubs!!.optString(j))) audio = true
-                        for (j in 0 until (subtitles?.length() ?: 0)) if (isEnglish(subtitles!!.optString(j))) subs = true
-                    }
-                    audio to subs
+            gate.withPermit {
+                try {
+                    StreamRepository.resolve(app, request) // records the result itself
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
                 }
             }
+        } finally {
+            synchronized(this) { inFlight.remove(k) }
         }
-    } catch (_: Exception) {
-        null
-    }
-
-    @Synchronized
-    fun enAudio(context: Context, animeId: Int, episode: Int = 0): Boolean {
-        load(context)
-        return seen.contains("a:$animeId") || (episode > 0 && seen.contains("a:$animeId:$episode"))
-    }
-
-    @Synchronized
-    fun enSubs(context: Context, animeId: Int, episode: Int = 0): Boolean {
-        load(context)
-        return seen.contains("s:$animeId") || (episode > 0 && seen.contains("s:$animeId:$episode"))
     }
 }
