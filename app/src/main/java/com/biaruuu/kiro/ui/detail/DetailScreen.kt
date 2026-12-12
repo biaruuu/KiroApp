@@ -17,7 +17,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,6 +54,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -66,6 +74,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -76,6 +85,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -100,6 +110,9 @@ import com.biaruuu.kiro.ui.theme.CrBrand
 import com.biaruuu.kiro.ui.theme.CrunchyrollType
 import com.biaruuu.kiro.ui.theme.KiroAccent
 import com.biaruuu.kiro.ui.theme.KiroBlue
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -149,6 +162,9 @@ fun DetailScreen(
                     episodesFromState = state.episodes,
                     seasonsFromState = state.seasons,
                     similar = state.similar,
+                    savedIndex = vm.savedIndex,
+                    savedOffset = vm.savedOffset,
+                    onSaveScroll = { i, o -> vm.savedIndex = i; vm.savedOffset = o },
                 )
             }
         }
@@ -189,15 +205,37 @@ private fun DetailContent(
     episodesFromState: List<EpisodeInfo>,
     seasonsFromState: List<SeasonEntry>,
     similar: List<Anime>,
+    savedIndex: Int,
+    savedOffset: Int,
+    onSaveScroll: (Int, Int) -> Unit,
 ) {
     val context = LocalContext.current
     val config = LocalConfiguration.current
     val density = LocalDensity.current
-    val heroHeight = minOf((config.screenWidthDp * 1.07f).dp, 560.dp)
+    val wide = config.screenWidthDp >= 600
+    val landscape = config.screenWidthDp > config.screenHeightDp
+    // 1.07 x width, but never taller than 62% of the screen (55% in landscape) and 560 dp on tablets, so the
+    // logo and meta row always start on the first screen.
+    val heroHeight = minOf(
+        (config.screenWidthDp * 1.07f).dp,
+        (config.screenHeightDp * (if (landscape) 0.55f else 0.62f)).dp,
+        560.dp,
+    )
     // The video is 16:9. Make it just big enough to cover the hero (like CSS "cover"), centered
     // and clipped, so it fills the hero from top to bottom instead of sitting in a strip.
     val coverWidth = maxOf(config.screenWidthDp.dp, heroHeight * (16f / 9f)) * 1.08f
     val coverHeight = coverWidth * (9f / 16f)
+    val episodeCols = if (config.screenWidthDp >= 840) 2 else 1
+    val similarCols = when { config.screenWidthDp >= 840 -> 4; config.screenWidthDp >= 600 -> 3; else -> 2 }
+    val gridMax = if (episodeCols == 2 || similarCols > 2) 960.dp else ContentMax
+    val columnDp = if (episodeCols == 2) (minOf(config.screenWidthDp.toFloat(), 960f) - 40f) / 2f else minOf(config.screenWidthDp.toFloat(), 640f)
+    // 160 dp thumbnails at 360 dp wide (44% of the column), shrinking on narrow phones so the title keeps room.
+    val thumbWidth = (columnDp * 0.444f).coerceIn(112f, 160f).dp
+    val cutout = WindowInsets.displayCutout.asPaddingValues()
+    val sidePad = PaddingValues(
+        start = cutout.calculateLeftPadding(LayoutDirection.Ltr),
+        end = cutout.calculateRightPadding(LayoutDirection.Ltr),
+    )
     val headerPx = WindowInsets.statusBars.getTop(density) + with(density) { HeaderBarHeight.toPx() }
     val headerDp = with(density) { headerPx.toDp() }
     val meta by rememberTmdbMeta(anime)
@@ -212,12 +250,12 @@ private fun DetailContent(
     val trailerIds = trailers
     var trailerIndex by remember(trailerIds) { mutableIntStateOf(0) }
     var trailerPlaying by remember(trailerIds, trailerIndex) { mutableStateOf(false) }
-    var showRating by remember { mutableStateOf(false) }
-    var showSeasons by remember { mutableStateOf(false) }
-    var showStatus by remember { mutableStateOf(false) }
-    var showSort by remember { mutableStateOf(false) }
-    var showMenu by remember { mutableStateOf(false) }
-    var confirmAll by remember { mutableStateOf(false) }
+    var showRating by rememberSaveable { mutableStateOf(false) }
+    var showSeasons by rememberSaveable { mutableStateOf(false) }
+    var showStatus by rememberSaveable { mutableStateOf(false) }
+    var showSort by rememberSaveable { mutableStateOf(false) }
+    var showMenu by rememberSaveable { mutableStateOf(false) }
+    var confirmAll by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val cloudVersion by com.biaruuu.kiro.data.CloudSync.version.collectAsState()
     var status by remember(anime.id, cloudVersion) { mutableStateOf(com.biaruuu.kiro.data.ShowStatus.get(context, anime.id)) }
@@ -352,100 +390,118 @@ private fun DetailContent(
         else -> { ctaLabel = "Resume Watching E${nextUnwatched.number}"; ctaEpisode = nextUnwatched.number }
     }
 
-    val listState = rememberLazyListState()
-    // 0 = clear over the art, 1 = solid black bar with the title; flips once the logo scrolls away.
-    val fadeStartPx = with(density) { (heroHeight - 190.dp).toPx() }
-    val frost by remember(fadeStartPx) {
+    val listState = rememberLazyListState(savedIndex, savedOffset)
+    DisposableEffect(Unit) {
+        onDispose { onSaveScroll(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) }
+    }
+    // The art is a fixed layer; the first list item is a see-through spacer, so scrolling it away is the scroll
+    // distance that dims the art. Everything after the spacer (logo, meta, tabs, episodes) slides over the art.
+    val logoZone = 120.dp
+    val spacerHeight = (heroHeight - logoZone).coerceAtLeast(120.dp)
+    val spacerPx = with(density) { spacerHeight.toPx() }
+    val dim by remember(spacerPx) {
         derivedStateOf {
             if (listState.firstVisibleItemIndex > 0) 1f
-            else ((listState.firstVisibleItemScrollOffset - fadeStartPx) / with(density) { 60.dp.toPx() }).coerceIn(0f, 1f)
+            else (listState.firstVisibleItemScrollOffset / (spacerPx * 0.75f)).coerceIn(0f, 1f)
         }
     }
-    // The tab bar is pinned under the header once its own row has scrolled up behind it.
-    val tabsPinned by remember(headerPx) {
+    // 0 = clear over the art, 1 = dark blurred bar with the title; flips once the logo has scrolled under it.
+    val frost by remember(headerPx) {
         derivedStateOf {
-            val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "tabs" }
-            if (info != null) info.offset < headerPx else listState.firstVisibleItemIndex > 2
+            val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "logo" }
+            if (info != null) 1f - ((info.offset + info.size - headerPx) / with(density) { 40.dp.toPx() }).coerceIn(0f, 1f)
+            else if (listState.firstVisibleItemIndex > 1) 1f else 0f
         }
     }
+    val hazeState = remember { HazeState() }
+    val blurOn = remember { !com.biaruuu.kiro.data.CrashLog.blurDisabled(context.applicationContext) }
     val seasons = seasonsFromState
     val hasSeasons = seasons.size > 1
     val seasonName = seasons.firstOrNull { it.id == anime.id }?.title ?: anime.displayTitle
     BackHandler(enabled = showSeasons) { showSeasons = false }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(modifier = Modifier.fillMaxSize(), state = listState, horizontalAlignment = Alignment.CenterHorizontally) {
-            // ---- Hero: textless art (and trailer) with the title logo along the bottom ----
-            item(key = "hero") {
-                Box(modifier = Modifier.fillMaxWidth().height(heroHeight).clipToBounds().background(Color.Black)) {
-                    com.biaruuu.kiro.ui.components.HdArtwork(anime, Modifier.fillMaxSize())
-                    if (trailerId != null && AppSettings.autoplayPreviews(context)) {
-                        val alpha by animateFloatAsState(
-                            if (trailerPlaying) 1f else 0.01f,
-                            tween(500),
-                            label = "trailer-fade",
-                        )
-                        androidx.compose.runtime.key(trailerId) {
-                            LaunchedEffect(trailerId) {
-                                // Give each video 25 seconds to start before moving on.
-                                delay(25_000)
-                                if (!trailerPlaying) trailerIndex++
-                            }
-                            TrailerPlayer(
-                                videoId = trailerId,
-                                muted = muted,
-                                onPlaying = { trailerPlaying = true },
-                                onFailed = { trailerIndex++ },
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .requiredSize(coverWidth, coverHeight)
-                                    .alpha(alpha),
-                            )
-                        }
+      Box(modifier = Modifier.fillMaxSize().then(if (blurOn) Modifier.hazeSource(state = hazeState) else Modifier)) {
+        // ---- Fixed hero: textless art (and trailer). It stays put and darkens while the page scrolls over it ----
+        Box(modifier = Modifier.fillMaxWidth().height(heroHeight).align(Alignment.TopCenter).clipToBounds().background(Color.Black)) {
+            com.biaruuu.kiro.ui.components.HdArtwork(anime, Modifier.fillMaxSize(), alignment = Alignment.TopCenter)
+            if (trailerId != null && AppSettings.autoplayPreviews(context)) {
+                val alpha by animateFloatAsState(
+                    if (trailerPlaying) 1f else 0.01f,
+                    tween(500),
+                    label = "trailer-fade",
+                )
+                androidx.compose.runtime.key(trailerId) {
+                    LaunchedEffect(trailerId) {
+                        // Give each video 25 seconds to start before moving on.
+                        delay(25_000)
+                        if (!trailerPlaying) trailerIndex++
                     }
-                    // Clear over the top, then melts into black behind the logo.
-                    Box(
-                        modifier = Modifier.matchParentSize().background(
-                            Brush.verticalGradient(
-                                0f to Color.Transparent,
-                                0.5f to Color.Transparent,
-                                0.75f to Bg.copy(alpha = 0.7f),
-                                0.92f to Bg,
-                                1f to Bg,
-                            ),
-                        ),
+                    TrailerPlayer(
+                        videoId = trailerId,
+                        muted = muted,
+                        onPlaying = { trailerPlaying = true },
+                        onFailed = { trailerIndex++ },
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .requiredSize(coverWidth, coverHeight)
+                            .alpha(alpha),
                     )
-                    // Swallows taps so the video behind never shows YouTube's own controls.
-                    Box(modifier = Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { } })
+                }
+            }
+            // Clear over the top, then melts into black behind the logo.
+            Box(
+                modifier = Modifier.matchParentSize().background(
+                    Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.5f to Color.Transparent,
+                        0.75f to Bg.copy(alpha = 0.7f),
+                        0.92f to Bg,
+                        1f to Bg,
+                    ),
+                ),
+            )
+            // Darkens as the page scrolls over it.
+            Box(modifier = Modifier.matchParentSize().graphicsLayer { alpha = dim }.background(Bg))
+        }
 
-                    Box(
-                        modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = ContentMax).fillMaxWidth()
-                            .padding(horizontal = 16.dp).padding(bottom = 8.dp),
-                        contentAlignment = Alignment.BottomCenter,
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            state = listState,
+            contentPadding = sidePad,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            // See-through spacer: the fixed art shows through it. It also swallows taps so the video never shows
+            // YouTube's own controls (the list covers the whole screen).
+            item(key = "spacer") { Spacer(Modifier.fillMaxWidth().height(spacerHeight)) }
+            item(key = "logo") {
+                Box(
+                    modifier = Modifier.widthIn(max = ContentMax).fillMaxWidth()
+                        .padding(horizontal = 16.dp).padding(bottom = 8.dp),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    TitleLogo(
+                        logoUrl = meta?.logoUrl,
+                        contentDescription = anime.displayTitle,
+                        alignment = Alignment.BottomCenter,
+                        maxHeight = 96.dp,
+                        modifier = Modifier.fillMaxWidth(0.8f),
                     ) {
-                        TitleLogo(
-                            logoUrl = meta?.logoUrl,
-                            contentDescription = anime.displayTitle,
-                            alignment = Alignment.BottomCenter,
-                            maxHeight = 96.dp,
-                            modifier = Modifier.fillMaxWidth(0.8f),
-                        ) {
-                            Text(
-                                anime.displayTitle,
-                                color = Color.White,
-                                fontFamily = CrBrand,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 28.sp,
-                                lineHeight = 32.sp,
-                                textAlign = TextAlign.Center,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                        Text(
+                            anime.displayTitle,
+                            color = Color.White,
+                            fontFamily = CrBrand,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 28.sp,
+                            lineHeight = 32.sp,
+                            textAlign = TextAlign.Center,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                     if (trailerId != null && trailerPlaying) {
                         Box(
-                            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 8.dp)
+                            modifier = Modifier.align(Alignment.BottomEnd)
                                 .size(30.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).clickable { muted = !muted },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -468,8 +524,9 @@ private fun DetailContent(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                         AgeTile(ageFor(meta, anime))
-                        Spacer(Modifier.width(12.dp))
-                        AudioSubLine(dubbed = dubbed, color = MutedText, size = 13, iconSize = 16)
+                        val (enA, enS) = com.biaruuu.kiro.ui.components.rememberEnglishFacts(anime.id)
+                        if (dubbed || enA || enS) Spacer(Modifier.width(12.dp))
+                        AudioSubLine(dubbed = dubbed, color = MutedText, size = 13, iconSize = 16, enAudio = enA, enSubs = enS)
                     }
                     val genres = heroGenres(anime)
                     if (genres.isNotEmpty()) {
@@ -549,7 +606,7 @@ private fun DetailContent(
 
             // ---- Tabs ----
             item(key = "tabs") {
-                Box(Modifier.widthIn(max = ContentMax).fillMaxWidth()) {
+                Box(Modifier.widthIn(max = gridMax).fillMaxWidth()) {
                     DetailTabs(tab) { tab = it }
                 }
             }
@@ -558,7 +615,7 @@ private fun DetailContent(
                 if (hasSeasons) {
                     item(key = "season") {
                         Row(
-                            modifier = Modifier.widthIn(max = ContentMax).fillMaxWidth().padding(start = 16.dp, end = 4.dp).height(56.dp),
+                            modifier = Modifier.widthIn(max = gridMax).fillMaxWidth().padding(start = 16.dp, end = 4.dp).height(56.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Row(
@@ -589,7 +646,7 @@ private fun DetailContent(
                 }
                 item(key = "controls") {
                     Row(
-                        modifier = Modifier.widthIn(max = ContentMax).fillMaxWidth().padding(start = 4.dp, end = 16.dp).height(48.dp),
+                        modifier = Modifier.widthIn(max = gridMax).fillMaxWidth().padding(start = 4.dp, end = 16.dp).height(48.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
@@ -613,7 +670,7 @@ private fun DetailContent(
                 }
                 if (detail == null && loadingMore) {
                     item(key = "loading") {
-                        Column(modifier = Modifier.widthIn(max = ContentMax).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        Column(modifier = Modifier.widthIn(max = gridMax).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                             repeat(3) {
                                 EpisodeSkeletonRow()
                                 Spacer(Modifier.height(14.dp))
@@ -624,8 +681,9 @@ private fun DetailContent(
                 if (nextEp > 0) {
                     item(key = "countdown") {
                         val still = episodes.firstOrNull { it.number == nextEp }?.thumbnailUrl
-                        Box(Modifier.widthIn(max = ContentMax).fillMaxWidth()) {
+                        Box(Modifier.widthIn(max = gridMax).fillMaxWidth()) {
                             CountdownRow(
+                                thumbWidth = thumbWidth,
                                 number = nextEp,
                                 label = if (nextAt > 0) countdownLabel(nextAt - nowSeconds) else "Coming soon",
                                 image = still ?: anime.heroUrl,
@@ -633,21 +691,30 @@ private fun DetailContent(
                         }
                     }
                 }
-                items(released, key = { it.number }, contentType = { "episode" }) { episode ->
-                    Box(Modifier.widthIn(max = ContentMax).fillMaxWidth()) {
-                        val episodeDubbed = remember(dubbed, episode.number) {
-                            dubbed && com.biaruuu.kiro.data.TagalogDub.lookup(anime.id, episode.number, listOf(anime.displayTitle)) != null
+                items(released.chunked(episodeCols), key = { it.first().number }, contentType = { "episode" }) { group ->
+                    Row(Modifier.widthIn(max = gridMax).fillMaxWidth().padding(horizontal = if (episodeCols > 1) 8.dp else 0.dp)) {
+                        group.forEach { episode ->
+                            Box(Modifier.weight(1f)) {
+                                val episodeDubbed = remember(dubbed, episode.number) {
+                                    dubbed && com.biaruuu.kiro.data.TagalogDub.lookup(anime.id, episode.number, listOf(anime.displayTitle)) != null
+                                }
+                                val (enA, enS) = com.biaruuu.kiro.ui.components.rememberEnglishFacts(anime.id, episode.number)
+                                EpisodeRow(
+                                    episode,
+                                    fallbackImage = anime.heroUrl,
+                                    thumbWidth = thumbWidth,
+                                    dubbed = episodeDubbed,
+                                    enAudio = enA,
+                                    enSubs = enS,
+                                    download = downloads.firstOrNull { it.animeId == anime.id && it.episode == episode.number },
+                                    onDownload = { startDownload(episode) },
+                                    onRemoveDownload = { com.biaruuu.kiro.data.Downloads.remove(context, anime.id, episode.number) },
+                                    watched = episode.number in watchedEps,
+                                    onClick = { playEpisode(episode.number) },
+                                )
+                            }
                         }
-                        EpisodeRow(
-                            episode,
-                            fallbackImage = anime.heroUrl,
-                            dubbed = episodeDubbed,
-                            download = downloads.firstOrNull { it.animeId == anime.id && it.episode == episode.number },
-                            onDownload = { startDownload(episode) },
-                            onRemoveDownload = { com.biaruuu.kiro.data.Downloads.remove(context, anime.id, episode.number) },
-                            watched = episode.number in watchedEps,
-                            onClick = { playEpisode(episode.number) },
-                        )
+                        if (group.size < episodeCols) Spacer(Modifier.weight((episodeCols - group.size).toFloat()))
                     }
                 }
             } else {
@@ -664,9 +731,9 @@ private fun DetailContent(
                     }
                 } else {
                     item(key = "similar-top") { Spacer(Modifier.height(16.dp)) }
-                    items(similar.chunked(2), key = { it.first().id }, contentType = { "similar-row" }) { pair ->
+                    items(similar.chunked(similarCols), key = { it.first().id }, contentType = { "similar-row" }) { pair ->
                         Row(
-                            modifier = Modifier.widthIn(max = ContentMax).fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp),
+                            modifier = Modifier.widthIn(max = gridMax).fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             pair.forEach { other ->
@@ -677,7 +744,7 @@ private fun DetailContent(
                                     dubbed = dubShows.any { it.id == other.id },
                                 )
                             }
-                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            if (pair.size < similarCols) Spacer(Modifier.weight((similarCols - pair.size).toFloat()))
                         }
                     }
                 }
@@ -686,18 +753,38 @@ private fun DetailContent(
             // Room for the pinned Start Watching bar.
             item(key = "end") { Spacer(Modifier.navigationBarsPadding().height(96.dp)) }
         }
+      }
 
         // ---- Floating header: clear over the art, solid black with the title once scrolled ----
         Box(modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter)) {
+            // Over the art: a dark scrim fading to clear. Once the logo is under it: dark frosted glass, with the page
+            // blurred and tinted black behind it and a soft bottom edge (solid dark when blur is off).
             Box(
-                modifier = Modifier.matchParentSize().alpha(1f - frost).background(
+                modifier = Modifier.matchParentSize().graphicsLayer { alpha = 1f - frost }.background(
                     Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.6f), 1f to Color.Transparent),
                 ),
             )
-            Box(modifier = Modifier.matchParentSize().alpha(frost).background(Bg))
+            Box(
+                modifier = Modifier.matchParentSize().graphicsLayer { alpha = frost }
+                    .then(
+                        if (blurOn) Modifier.hazeEffect(state = hazeState) {
+                            // Haze throws without a background colour (that was the startup crash in 1.0.40).
+                            backgroundColor = Color.Black
+                            blurRadius = 12.dp
+                            progressive = dev.chrisbanes.haze.HazeProgressive.verticalGradient(startIntensity = 1f, endIntensity = 0.35f)
+                        } else Modifier,
+                    )
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = if (blurOn) 0.66f else 0.92f),
+                            0.82f to Color.Black.copy(alpha = if (blurOn) 0.62f else 0.92f),
+                            1f to Color.Black.copy(alpha = if (blurOn) 0.0f else 0.92f),
+                        ),
+                    ),
+            )
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
-                    modifier = Modifier.statusBarsPadding().fillMaxWidth().height(HeaderBarHeight).padding(horizontal = 8.dp),
+                    modifier = Modifier.statusBarsPadding().windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)).fillMaxWidth().height(HeaderBarHeight).padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
@@ -744,11 +831,6 @@ private fun DetailContent(
                         }
                     }
                 }
-                if (tabsPinned) {
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                        Box(Modifier.widthIn(max = ContentMax).fillMaxWidth()) { DetailTabs(tab) { tab = it } }
-                    }
-                }
             }
         }
 
@@ -760,12 +842,13 @@ private fun DetailContent(
         ) {
             Row(
                 modifier = Modifier.widthIn(max = ContentMax).fillMaxWidth().navigationBarsPadding()
+                    .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
                     .padding(horizontal = 16.dp).padding(top = 24.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Box(
-                    modifier = Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(20.dp)).background(KiroBlue)
+                    modifier = Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp)).background(KiroBlue)
                         .clickable {
                             if (ctaEpisode != null) playEpisode(ctaEpisode)
                             else com.biaruuu.kiro.ui.i18n.I18nToast.make(context, "Not released yet", Toast.LENGTH_SHORT).show()
@@ -777,7 +860,7 @@ private fun DetailContent(
                             Icon(painterResource(R.drawable.fluent_play_filled), null, tint = Color.Black, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(8.dp))
                         }
-                        Text(ctaLabel, color = Color.Black, fontFamily = CrBrand, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
+                        Text(ctaLabel, color = Color.Black, fontFamily = CrBrand, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 2, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 8.dp))
                     }
                 }
                 val saved = inList || status != null
@@ -922,15 +1005,15 @@ private fun CrAction(label: String, icon: Int, onClick: () -> Unit) {
 private val awardDesign = com.biaruuu.kiro.data.Design("award_medal", "badge", "Award", asset = "badges/award_medal.png")
 
 @Composable
-private fun CountdownRow(number: Int, label: String, image: String?) {
+private fun CountdownRow(thumbWidth: androidx.compose.ui.unit.Dp, number: Int, label: String, image: String?) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .width(160.dp)
-                .height(90.dp)
+                .width(thumbWidth)
+                .aspectRatio(16f / 9f)
                 .clip(RoundedCornerShape(2.dp))
                 .background(ThumbBackground),
         ) {
@@ -957,7 +1040,10 @@ private fun CountdownRow(number: Int, label: String, image: String?) {
 private fun EpisodeRow(
     episode: EpisodeInfo,
     fallbackImage: String?,
+    thumbWidth: androidx.compose.ui.unit.Dp,
     dubbed: Boolean,
+    enAudio: Boolean,
+    enSubs: Boolean,
     download: com.biaruuu.kiro.data.Downloads.Item?,
     onDownload: () -> Unit,
     onRemoveDownload: () -> Unit,
@@ -974,8 +1060,8 @@ private fun EpisodeRow(
     ) {
         Box(
             modifier = Modifier
-                .width(160.dp)
-                .height(90.dp)
+                .width(thumbWidth)
+                .aspectRatio(16f / 9f)
                 .clip(RoundedCornerShape(2.dp))
                 .background(ThumbBackground),
         ) {
@@ -1012,7 +1098,7 @@ private fun EpisodeRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(6.dp))
-            AudioSubLine(dubbed = dubbed, color = MutedText, size = 12, iconSize = 16)
+            AudioSubLine(dubbed = dubbed, color = MutedText, size = 12, iconSize = 16, enAudio = enAudio, enSubs = enSubs)
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             DownloadButton(download, onDownload, onRemoveDownload)
@@ -1049,7 +1135,8 @@ private fun EpisodeRow(
 @Composable
 private fun SeasonsPage(currentId: Int, entries: List<SeasonEntry>, onClose: () -> Unit, onSelect: (Int) -> Unit) {
     Column(
-        modifier = Modifier.fillMaxSize().background(Bg).pointerInput(Unit) { detectTapGestures { } }.statusBarsPadding(),
+        modifier = Modifier.fillMaxSize().background(Bg).pointerInput(Unit) { detectTapGestures { } }.statusBarsPadding()
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().height(HeaderBarHeight).padding(horizontal = 8.dp),

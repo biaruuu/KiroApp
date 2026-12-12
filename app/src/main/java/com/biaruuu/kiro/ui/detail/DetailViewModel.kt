@@ -48,6 +48,10 @@ class DetailViewModel(private val animeId: Int) : ViewModel() {
     )
     val state: StateFlow<DetailUiState> = _state.asStateFlow()
 
+    /** Where the page was scrolled to, so coming back from More Details lands in the same spot. */
+    var savedIndex: Int = 0
+    var savedOffset: Int = 0
+
     private var tmdb: List<String> = AniListRepository.cachedTmdbTrailers(animeId).orEmpty()
     private var anilist: List<String> = cachedDetail?.trailerIds.orEmpty()
     private var jikan: List<String> = emptyList()

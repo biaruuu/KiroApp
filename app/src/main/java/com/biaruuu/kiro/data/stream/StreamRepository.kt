@@ -15,6 +15,10 @@ object StreamRepository {
                 request,
                 object : AniListApi.Callback<List<StreamSource>> {
                     override fun onSuccess(result: List<StreamSource>) {
+                        try {
+                            com.biaruuu.kiro.data.LangFacts.record(context, request.animeId, request.episode, result)
+                        } catch (_: Exception) {
+                        }
                         if (cont.isActive) cont.resume(result)
                     }
 

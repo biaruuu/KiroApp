@@ -292,7 +292,8 @@ private fun PhoneHeroPage(
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 22.dp)) {
                 AgeTile(ageFor(tmdb, anime))
                 Spacer(Modifier.width(10.dp))
-                AudioSubLine(isDub, color = Color(0xFFD0D0D0), size = 12, iconSize = 14, gap = 10, shadow = SoftShadow)
+                val (enA, enS) = com.biaruuu.kiro.ui.components.rememberEnglishFacts(anime.id)
+                AudioSubLine(isDub, color = Color(0xFFD0D0D0), size = 12, iconSize = 14, gap = 10, shadow = SoftShadow, enAudio = enA, enSubs = enS)
                 val genres = remember(anime.id) { heroGenres(anime) }
                 if (genres.isNotEmpty()) {
                     Spacer(Modifier.width(10.dp))

@@ -1,3 +1,12 @@
+## [1.0.48]
+
+- Language chips are now honest. "EN" audio and "EN" subtitle chips only show once Kiro has actually seen an English dub or English subtitles in a stream for that title or episode (after you play or download it); "FIL" still shows for shows in the Filipino dub library. With nothing verified, no chips are shown. More Details lists only verified audio and subtitle languages.
+- Details page: the art now stays in place and darkens while the page scrolls over it, like the reference. Tabs, the season row and the sort row scroll away instead of staying pinned.
+- Details header is a dark, softly blurred bar once you scroll, with the page passing under it.
+- Better fit on every screen: art height limited on short or landscape screens, thumbnails shrink on narrow phones, two-column episodes and three or four column More Like This on tablets, screen cut-outs respected, and the bottom button grows with large text.
+- The details page keeps its scroll position when you come back from More Details, and keeps its tab, sort and open sheets when you rotate.
+- Test build: not yet checked on a device.
+
 ## [1.0.47]
 
 - Details page redesigned: full-width art with the title logo, then the age tile, language chips, genres, a star rating row (tap to rate), My List and Share, and a short description with "More Details".

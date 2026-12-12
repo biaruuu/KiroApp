@@ -130,8 +130,11 @@ fun MoreDetailScreen(animeId: Int, onBack: () -> Unit, modifier: Modifier = Modi
 
                     val dubShows by com.biaruuu.kiro.data.TagalogDub.shows.collectAsState()
                     val dubbed = dubShows.any { it.id == anime.id }
-                    Facet("Audio", if (dubbed) "English, Filipino" else "English")
-                    Facet("Subtitles", "English")
+                    // Only languages Kiro has actually seen in a stream (or the Filipino dub library); nothing is guessed.
+                    val (enAudio, enSubs) = com.biaruuu.kiro.ui.components.rememberEnglishFacts(anime.id)
+                    val audio = listOfNotNull("English".takeIf { enAudio }, "Filipino".takeIf { dubbed })
+                    if (audio.isNotEmpty()) Facet("Audio", audio.joinToString(", "))
+                    if (enSubs) Facet("Subtitles", "English")
 
                     val cast = detail?.cast.orEmpty()
                     if (cast.isNotEmpty()) Facet("Cast", cast.joinToString(", "))

@@ -119,12 +119,18 @@ private fun Badge(top: String, bottom: String, topBg: Color, topFg: Color, botto
  * full-resolution TMDB poster as soon as one is found, so the picture ends up sharp on any screen.
  */
 @androidx.compose.runtime.Composable
-fun HdArtwork(anime: Anime, modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier, contentDescription: String? = null) {
+fun HdArtwork(
+    anime: Anime,
+    modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
+    contentDescription: String? = null,
+    alignment: androidx.compose.ui.Alignment = androidx.compose.ui.Alignment.Center,
+) {
     val meta by rememberTmdbMeta(anime)
     coil.compose.AsyncImage(
         model = meta?.posterUrl ?: anime.heroUrl,
         contentDescription = contentDescription,
         contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+        alignment = alignment,
         modifier = modifier,
     )
 }
