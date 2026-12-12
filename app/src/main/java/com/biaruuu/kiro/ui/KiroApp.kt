@@ -71,12 +71,16 @@ private const val TAB_SEARCH = 1
 private const val TAB_COMMUNITY = 2
 private const val TAB_LIBRARY = 3
 private const val TAB_ME = 4
+private const val TAB_SIMULCAST = 5
+
+/** Bottom bar order: tab ids from left to right. Community is reached from Account. */
+private val BarTabs = listOf(TAB_HOME, TAB_LIBRARY, TAB_SEARCH, TAB_SIMULCAST, TAB_ME)
 
 private val Destinations = listOf(
     NavDestination("Home", R.drawable.fluent_home_regular, R.drawable.fluent_home_filled),
-    NavDestination("Browse", R.drawable.ic_browse_grid, R.drawable.ic_browse_grid),
-    NavDestination("Community", R.drawable.fluent_chat_regular, R.drawable.fluent_chat_regular),
     NavDestination("My Lists", R.drawable.ic_bookmark_outline, R.drawable.ic_bookmark_filled),
+    NavDestination("Browse", R.drawable.ic_browse_grid, R.drawable.ic_browse_grid),
+    NavDestination("Simulcasts", R.drawable.fluent_sparkle_regular, R.drawable.fluent_sparkle_regular),
     NavDestination("Account", R.drawable.fluent_emoji_regular, R.drawable.fluent_emoji_filled, avatar = true),
 )
 
@@ -326,7 +330,7 @@ private fun KiroScaffold() {
     // The Community tab shows a dot while a mention is waiting; open requests (from a pop-up) jump to it.
     val unreadMention by com.biaruuu.kiro.data.CommunityChat.unreadMention.collectAsState()
     val unreadCount by com.biaruuu.kiro.data.CommunityChat.unreadCount.collectAsState()
-    val navItems = remember(unreadMention, unreadCount) { Destinations.mapIndexed { i, d -> if (i == TAB_COMMUNITY) d.copy(badge = unreadMention, count = unreadCount) else d } }
+    val navItems = remember(unreadMention, unreadCount) { Destinations.mapIndexed { i, d -> if (i == BarTabs.indexOf(TAB_ME)) d.copy(badge = unreadMention, count = unreadCount) else d } }
     val openRequest by com.biaruuu.kiro.data.CommunityChat.openRequest.collectAsState()
     LaunchedEffect(openRequest) { if (openRequest > 0) { backStack.clear(); tab = TAB_COMMUNITY } }
     Scaffold(
@@ -337,8 +341,8 @@ private fun KiroScaffold() {
                 com.biaruuu.kiro.ui.theme.CrunchyrollType {
                     KiroBottomBar(
                         destinations = navItems,
-                        selectedIndex = tab,
-                        onSelect = selectTab,
+                        selectedIndex = BarTabs.indexOf(tab).let { if (it < 0) BarTabs.indexOf(TAB_ME) else it },
+                        onSelect = { selectTab(BarTabs[it]) },
                     )
                 }
             }
@@ -348,8 +352,8 @@ private fun KiroScaffold() {
             if (useRail) {
                 KiroSideRail(
                     destinations = navItems,
-                    selectedIndex = tab,
-                    onSelect = selectTab,
+                    selectedIndex = BarTabs.indexOf(tab).let { if (it < 0) BarTabs.indexOf(TAB_ME) else it },
+                    onSelect = { selectTab(BarTabs[it]) },
                     width = dims.navRailWidth,
                 )
             }
@@ -390,7 +394,7 @@ private fun KiroScaffold() {
                     modifier = contentModifier,
                 ) }
 
-                TAB_COMMUNITY -> com.biaruuu.kiro.ui.community.CommunityScreen(onBack = { selectTab(TAB_HOME) }, backEnabled = backStack.isEmpty(), modifier = contentModifier)
+                TAB_COMMUNITY -> com.biaruuu.kiro.ui.community.CommunityScreen(onBack = { selectTab(TAB_ME) }, backEnabled = backStack.isEmpty(), modifier = contentModifier)
 
                 TAB_LIBRARY -> LibraryScreen(
                     onOpenAnime = { backStack.add("d:$it") },
@@ -401,7 +405,18 @@ private fun KiroScaffold() {
                     openDownloadsKey = openDownloadsKey,
                     modifier = contentModifier,
                 )
-                TAB_ME -> MeScreen(onOpen = { backStack.add("s:$it") }, hasUnread = hasUnread, modifier = contentModifier)
+                TAB_SIMULCAST -> com.biaruuu.kiro.ui.theme.CrunchyrollType {
+                    Column(contentModifier.background(KiroBackground).statusBarsPadding()) {
+                        com.biaruuu.kiro.ui.schedule.ScheduleScreen(onAnimeClick = onAnimeClick, modifier = Modifier.weight(1f))
+                    }
+                }
+
+                TAB_ME -> MeScreen(
+                    onOpen = { backStack.add("s:$it") }, hasUnread = hasUnread,
+                    communityUnread = unreadMention || unreadCount > 0,
+                    onCommunity = { backStack.clear(); selectTab(TAB_COMMUNITY) },
+                    modifier = contentModifier,
+                )
             }
             }
         }

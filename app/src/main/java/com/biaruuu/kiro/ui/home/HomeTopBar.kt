@@ -49,37 +49,37 @@ fun HomeTopBar(
     modifier: Modifier = Modifier,
 ) {
     val frost by animateFloatAsState(if (solid) 1f else 0f, tween(180), label = "frost")
-    // Without real blur (older Android) the tint is almost opaque so text underneath never fights the icons.
-    // With real blur the tint is light; without it (blur switched off) the bar is nearly opaque.
-    val tint = if (blur) 0.25f else 0.86f
+    // Over the hero the bar is invisible (just a faint scrim); once the hero is gone it is a plain black bar.
+    // Haze only shows during the cross-fade so no blurred block with a hard edge is ever left on screen.
+    val mid = (frost * (1f - frost) * 4f).coerceIn(0f, 1f)
     Column(modifier = modifier.fillMaxWidth()) {
         Box(modifier = Modifier.fillMaxWidth()) {
             Box(
                 Modifier
                     .matchParentSize()
                     .then(
-                        if (blur) Modifier.hazeEffect(state = hazeState) {
+                        if (blur && mid > 0.01f) Modifier.hazeEffect(state = hazeState) {
                             // Haze throws without a background colour (that was the startup crash in 1.0.40).
                             backgroundColor = Color.Black
                             blurRadius = 20.dp
-                            alpha = frost
+                            alpha = mid
                         } else Modifier,
                     )
-                    .background(Color.Black.copy(alpha = tint * frost)),
+                    .background(Color.Black.copy(alpha = frost)),
             )
             Box(
                 Modifier
                     .matchParentSize()
                     .graphicsLayer { alpha = 1f - frost }
-                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent))),
+                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.5f), Color.Transparent))),
             )
             Row(
-                modifier = Modifier.fillMaxWidth().statusBarsPadding().height(HomeTopBarHeight).padding(horizontal = 16.dp),
+                modifier = Modifier.fillMaxWidth().statusBarsPadding().height(HomeTopBarHeight).padding(start = 16.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // The app's own logo (the launcher mark), cropped into a 36 dp circle.
+                // The app's own mark, bare (no disc behind it), 36 dp.
                 Box(
-                    modifier = Modifier.size(36.dp).clip(CircleShape).background(Color(0xFF111114)),
+                    modifier = Modifier.size(36.dp).clip(CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -88,10 +88,10 @@ fun HomeTopBar(
                     )
                 }
                 Box(Modifier.weight(1f))
-                IconButton(onClick = onSchedule, modifier = Modifier.size(48.dp)) {
+                IconButton(onClick = onSchedule, modifier = Modifier.size(40.dp)) {
                     Icon(painterResource(R.drawable.fluent_calendar_regular), contentDescription = "Schedule", tint = Color.White, modifier = Modifier.size(24.dp))
                 }
-                IconButton(onClick = onNotifications, modifier = Modifier.size(48.dp)) {
+                IconButton(onClick = onNotifications, modifier = Modifier.size(40.dp)) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(painterResource(R.drawable.fluent_alert_regular), contentDescription = "Notifications", tint = Color.White, modifier = Modifier.size(24.dp))
                         if (hasUnread) {
@@ -102,18 +102,10 @@ fun HomeTopBar(
                         }
                     }
                 }
-                IconButton(onClick = onSearch, modifier = Modifier.size(48.dp)) {
+                IconButton(onClick = onSearch, modifier = Modifier.size(40.dp)) {
                     Icon(painterResource(R.drawable.fluent_search_regular), contentDescription = "Search", tint = Color.White, modifier = Modifier.size(24.dp))
                 }
             }
         }
-        // Soft lower edge so posters never end in a hard line under the bar.
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(16.dp)
-                .graphicsLayer { alpha = frost }
-                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.5f), Color.Transparent))),
-        )
     }
 }

@@ -66,7 +66,7 @@ fun ageLabel(meta: TmdbMeta?): String? {
  * audio chip when the title is in the Filipino dub library.
  */
 @Composable
-fun AudioSubLine(dubbed: Boolean, modifier: Modifier = Modifier, color: Color = Muted, size: Int = 13, iconSize: Int = 18) {
+fun AudioSubLine(dubbed: Boolean, modifier: Modifier = Modifier, color: Color = Muted, size: Int = 12, iconSize: Int = 18) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         // English audio and English subtitles are shown on every title; Filipino dubs get a third chip.
         LangChip("EN", R.drawable.ic_mic_outline, color, size, iconSize)
@@ -82,7 +82,7 @@ fun AudioSubLine(dubbed: Boolean, modifier: Modifier = Modifier, color: Color = 
 @Composable
 private fun LangChip(label: String, icon: Int, color: Color, size: Int, iconSize: Int) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = color, fontSize = size.sp, fontWeight = FontWeight.Normal, maxLines = 1, softWrap = false)
+        Text(label, color = color, fontSize = size.sp, fontWeight = FontWeight.Medium, fontFamily = com.biaruuu.kiro.ui.theme.CrBody, maxLines = 1, softWrap = false)
         Icon(painterResource(icon), contentDescription = null, tint = color, modifier = Modifier.padding(start = 2.dp).size(iconSize.dp))
     }
 }
@@ -205,7 +205,9 @@ fun CrPosterCard(
         Spacer(Modifier.size(8.dp))
         Text(
             anime.displayTitle, color = Color.White, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Normal,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            fontFamily = com.biaruuu.kiro.ui.theme.CrBrand,
+            // Two lines with a fixed height so a long title is never cut and the cards in a row stay level.
+            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.height(36.dp),
         )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
             AudioSubLine(dubbed, Modifier.weight(1f))

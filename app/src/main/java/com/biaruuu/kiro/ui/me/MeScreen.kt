@@ -52,7 +52,13 @@ private val Hairline = com.biaruuu.kiro.ui.theme.KiroOutline
 
 /** The Me tab: account header and the settings list. [onOpen] pushes a settings page. */
 @Composable
-fun MeScreen(onOpen: (String) -> Unit, modifier: Modifier = Modifier, hasUnread: Boolean = false) {
+fun MeScreen(
+    onOpen: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    hasUnread: Boolean = false,
+    communityUnread: Boolean = false,
+    onCommunity: () -> Unit = {},
+) {
     val context = LocalContext.current
     val configured = remember { AuthRepository.isConfigured(context) }
     val state by AuthRepository.state.collectAsState()
@@ -127,6 +133,7 @@ fun MeScreen(onOpen: (String) -> Unit, modifier: Modifier = Modifier, hasUnread:
             if (signedIn != null) SettingsRow(R.drawable.fluent_sparkle_regular, "Customize profile") { onOpen("customize") }
             SettingsRow(R.drawable.fluent_play_circle_regular, "Watch stats") { onOpen("stats") }
             SettingsRow(R.drawable.fluent_trophy_regular, "Achievements") { onOpen("achievements") }
+            SettingsRow(R.drawable.fluent_chat_regular, "Community", badge = communityUnread) { onCommunity() }
             SettingsRow(R.drawable.fluent_people_regular, "Watch party") { onOpen("party") }
 
             Group("Alerts")

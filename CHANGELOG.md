@@ -1,3 +1,11 @@
+## [1.0.43]
+
+- Home header: the logo and icons now float directly on the hero art with only a faint dark fade, no blurred block. After the hero scrolls away the bar becomes plain black. The logo mark has no dark disc behind it, and the icons are tighter.
+- Hero: the title logo sits at the left, the genre line takes up to six names and wraps to two lines instead of being cut, and the button text is black on the blue pill.
+- Cards: titles can use two lines, and the "EN" labels are smaller.
+- Bottom bar now reads Home, My Lists, Browse, Simulcasts, Account. Simulcasts is the airing schedule; Community moved into the Account page.
+- Test build: not yet checked on a device.
+
 ## [1.0.42]
 
 - Home, Browse and the bottom bar now use a new type scale: bold display type for headings, buttons, card titles and tabs, and DM Sans for descriptions and small text.
