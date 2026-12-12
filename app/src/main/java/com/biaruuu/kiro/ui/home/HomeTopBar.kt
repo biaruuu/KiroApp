@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -79,21 +80,19 @@ fun HomeTopBar(
             ) {
                 // The app's own mark, bare (no disc behind it), 36 dp.
                 Box(
-                    modifier = Modifier.size(36.dp).clip(CircleShape),
+                    modifier = Modifier.size(32.dp),
                     contentAlignment = Alignment.Center,
                 ) {
+                    // The mark fills about 32 dp (the reference logo circle is 32 dp); the drawable has padding, so it is scaled up.
                     Icon(
                         painterResource(R.drawable.ic_launcher_foreground), contentDescription = "Kiro",
-                        tint = Color.Unspecified, modifier = Modifier.size(58.dp),
+                        tint = Color.Unspecified, modifier = Modifier.requiredSize(100.dp),
                     )
                 }
                 Box(Modifier.weight(1f))
-                IconButton(onClick = onSchedule, modifier = Modifier.size(40.dp)) {
-                    Icon(painterResource(R.drawable.fluent_calendar_regular), contentDescription = "Schedule", tint = Color.White, modifier = Modifier.size(24.dp))
-                }
-                IconButton(onClick = onNotifications, modifier = Modifier.size(40.dp)) {
+                IconButton(onClick = onNotifications, modifier = Modifier.size(44.dp)) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(painterResource(R.drawable.fluent_alert_regular), contentDescription = "Notifications", tint = Color.White, modifier = Modifier.size(24.dp))
+                        Icon(painterResource(R.drawable.fluent_alert_regular), contentDescription = "Notifications", tint = Color.White, modifier = Modifier.size(28.dp))
                         if (hasUnread) {
                             Box(
                                 Modifier.align(Alignment.TopEnd).offset(x = 1.dp, y = (-1).dp).size(10.dp)
@@ -102,8 +101,8 @@ fun HomeTopBar(
                         }
                     }
                 }
-                IconButton(onClick = onSearch, modifier = Modifier.size(40.dp)) {
-                    Icon(painterResource(R.drawable.fluent_search_regular), contentDescription = "Search", tint = Color.White, modifier = Modifier.size(24.dp))
+                IconButton(onClick = onSearch, modifier = Modifier.size(44.dp)) {
+                    Icon(painterResource(R.drawable.fluent_search_regular), contentDescription = "Search", tint = Color.White, modifier = Modifier.size(28.dp))
                 }
             }
         }

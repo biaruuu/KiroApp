@@ -166,14 +166,38 @@ public final class TrailerApi {
             }
             if (logo == null) logo = any;
         }
+        // Hero art: a textless poster first (no title drawn into it, the title shows as a logo), then a textless
+        // backdrop, then the ordinary poster.
+        String art = null;
+        if (images != null) {
+            art = firstTextless(images.optJSONArray("posters"), 0.0);
+            if (art == null) art = firstTextless(images.optJSONArray("backdrops"), 0.0);
+        }
+        if (art == null && !d.optString("poster_path", "").isEmpty()) art = d.optString("poster_path");
         String cert = movie ? movieCertification(d) : tvCertification(d);
         TmdbMeta meta = new TmdbMeta(
                 logo != null ? "https://image.tmdb.org/t/p/w500" + logo : null,
                 d.optDouble("vote_average", 0.0),
                 cert,
-                d.optString("poster_path", "").isEmpty() ? null : "https://image.tmdb.org/t/p/original" + d.optString("poster_path"));
+                art == null ? null : "https://image.tmdb.org/t/p/original" + art);
         META.put(anime.getId(), meta);
         return meta;
+    }
+
+    /** The best-voted image with no language (so no text drawn in it), or null. */
+    @Nullable
+    private static String firstTextless(@Nullable JSONArray list, double minVote) {
+        if (list == null) return null;
+        String best = null;
+        double bestVote = -1;
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject o = list.optJSONObject(i);
+            if (o == null || o.optString("file_path", "").isEmpty()) continue;
+            if (!o.isNull("iso_639_1") && !o.optString("iso_639_1", "").isEmpty()) continue;
+            double v = o.optDouble("vote_average", 0.0);
+            if (v >= minVote && v > bestVote) { bestVote = v; best = o.optString("file_path"); }
+        }
+        return best;
     }
 
     @Nullable

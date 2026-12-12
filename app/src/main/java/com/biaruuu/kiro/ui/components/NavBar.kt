@@ -81,7 +81,7 @@ private fun NavItem(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Box(modifier = Modifier.height(28.dp), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.height(30.dp), contentAlignment = Alignment.Center) {
             if (destination.avatar) {
                 val profile by com.biaruuu.kiro.data.ProfileRepository.profile.collectAsState()
                 Box(
@@ -94,7 +94,7 @@ private fun NavItem(
                     painter = painterResource(if (selected) destination.iconSelected else destination.icon),
                     contentDescription = null,
                     tint = tint,
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(28.dp),
                 )
             }
             if (destination.count > 0) {

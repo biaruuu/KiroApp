@@ -80,7 +80,7 @@ private val Destinations = listOf(
     NavDestination("Home", R.drawable.fluent_home_regular, R.drawable.fluent_home_filled),
     NavDestination("My Lists", R.drawable.ic_bookmark_outline, R.drawable.ic_bookmark_filled),
     NavDestination("Browse", R.drawable.ic_browse_grid, R.drawable.ic_browse_grid),
-    NavDestination("Simulcasts", R.drawable.fluent_sparkle_regular, R.drawable.fluent_sparkle_regular),
+    NavDestination("Schedule", R.drawable.fluent_calendar_regular, R.drawable.fluent_calendar_filled),
     NavDestination("Account", R.drawable.fluent_emoji_regular, R.drawable.fluent_emoji_filled, avatar = true),
 )
 

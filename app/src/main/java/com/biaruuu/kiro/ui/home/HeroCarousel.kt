@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -85,7 +86,10 @@ private const val ART_RATIO = 1.02f
  * Everything under the art on phones: 8 gap + 40 meta row (two genre lines) + 12 + 60 description (3 lines) + 20 + 44 buttons,
  * then 24 to the page pills, 8 for the pills and 4 under them.
  */
-private val PhoneTextBlock = 220.dp
+private val PhoneTextBlock = 229.dp
+
+/** Soft shadow under hero text so it stays readable on bright art: 1 dp down, 6 dp blur, black at 70%. */
+private val SoftShadow = Shadow(color = Color.Black.copy(alpha = 0.7f), offset = Offset(0f, 2f), blurRadius = 12f)
 
 private val TextShadow = Shadow(
     color = Color.Black.copy(alpha = 0.75f),
@@ -209,7 +213,10 @@ private fun PagePills(count: Int, state: PagerState, modifier: Modifier = Modifi
     }
 }
 
-/** Phone page: key art that fades into black with the title logo on its lower edge, then the text on plain black. */
+/**
+ * Phone page: the key art fills the whole page behind the logo, meta row, description and button, with only a
+ * light gradient over it (solid black just under the buttons, where the pills sit).
+ */
 @Composable
 private fun PhoneHeroPage(
     anime: Anime,
@@ -218,39 +225,43 @@ private fun PhoneHeroPage(
     onPlay: (Anime) -> Unit,
 ) {
     val tmdb by rememberTmdbMeta(anime)
+    // TMDB art without text drawn into it; the title is shown through the logo instead.
     val art = tmdb?.posterUrl ?: anime.heroUrl
     val dubbed by com.biaruuu.kiro.data.TagalogDub.shows.collectAsState()
     val isDub = remember(dubbed, anime.id) { dubbed.any { it.id == anime.id } }
 
-    Column(modifier = Modifier.fillMaxSize().background(KiroBackground)) {
-        Box(modifier = Modifier.fillMaxWidth().height(artHeight)) {
-            AsyncImage(
-                model = art, contentDescription = anime.displayTitle, contentScale = ContentScale.Crop,
-                alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize(),
-            )
-            // The lower part of the art melts into the black page.
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.45f)
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            0.55f to Color.Black.copy(alpha = 0.6f),
-                            1f to Color.Black,
-                        ),
+    Box(modifier = Modifier.fillMaxSize().background(KiroBackground)) {
+        AsyncImage(
+            model = art, contentDescription = anime.displayTitle, contentScale = ContentScale.Crop,
+            alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize(),
+        )
+        // Light gradient: clear for the top 45%, 0.55 black at 75%, solid black only in the last 10% (under the pills).
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.45f to Color.Transparent,
+                        0.75f to Color.Black.copy(alpha = 0.55f),
+                        0.9f to Color.Black,
+                        1f to Color.Black,
                     ),
-            )
+                ),
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = dims.gutter)
+                .padding(bottom = 36.dp),
+        ) {
             TitleLogo(
                 logoUrl = tmdb?.logoUrl,
                 contentDescription = anime.displayTitle,
                 alignment = Alignment.CenterStart,
-                maxHeight = 120.dp,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(bottom = 18.dp, start = dims.gutter, end = dims.gutter)
-                    .fillMaxWidth(0.7f),
+                maxHeight = 110.dp,
+                modifier = Modifier.fillMaxWidth(0.7f),
             ) {
                 Text(
                     text = anime.displayTitle,
@@ -263,33 +274,30 @@ private fun PhoneHeroPage(
                     textAlign = TextAlign.Start,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 18.dp),
                 )
             }
-        }
-
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = dims.gutter)) {
-            Spacer(Modifier.height(8.dp))
-            // Slanted age tile, English audio and subtitle chips, then up to four genres: one line that never wraps.
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(40.dp)) {
+            Spacer(Modifier.height(12.dp))
+            // Slanted age tile, English audio and subtitle chips, then the genres.
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 22.dp)) {
                 AgeTile(ageFor(tmdb, anime))
-                Spacer(Modifier.width(12.dp))
-                AudioSubLine(isDub, color = Color.White, size = 14, iconSize = 20)
+                Spacer(Modifier.width(10.dp))
+                AudioSubLine(isDub, color = Color(0xFFBBBBBB), size = 14, iconSize = 16, gap = 10, shadow = SoftShadow)
                 val genres = remember(anime.id) { heroGenres(anime) }
                 if (genres.isNotEmpty()) {
-                    Spacer(Modifier.width(12.dp))
-                    GenreLine(genres, Modifier.weight(1f).fillMaxHeight())
+                    Spacer(Modifier.width(10.dp))
+                    GenreLine(genres, Modifier.weight(1f))
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
             val line = remember(anime.id) { NativeCore.cleanDescription(anime.description).replace('\n', ' ').trim() }
             Box(Modifier.fillMaxWidth().height(60.dp)) {
                 Text(
                     text = line, color = Color.White, fontSize = 14.sp, lineHeight = 20.sp, fontFamily = com.biaruuu.kiro.ui.theme.CrBody,
+                    style = TextStyle(shadow = SoftShadow),
                     maxLines = 3, overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(18.dp))
             HeroButtons(anime, onPlay, fill = true)
         }
     }
@@ -419,24 +427,34 @@ private fun heroGenres(anime: Anime): List<String> =
         .distinctBy { it.lowercase() }
         .take(6)
 
-/** Up to six genres, centred, wrapped to at most two lines; when they do not fit, whole genres are dropped from the end. */
+/**
+ * Up to six genres. One line, left-aligned, when it fits; otherwise two lines, centred. When even two lines are
+ * not enough, whole genres are dropped from the end (never "...").
+ */
 @Composable
 private fun GenreLine(genres: List<String>, modifier: Modifier = Modifier) {
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-    val style = androidx.compose.material3.LocalTextStyle.current.copy(
-        fontSize = 14.sp, lineHeight = 18.sp, fontFamily = com.biaruuu.kiro.ui.theme.CrBody, textAlign = TextAlign.Center,
+    val base = androidx.compose.material3.LocalTextStyle.current.copy(
+        fontSize = 14.sp, lineHeight = 18.sp, fontFamily = com.biaruuu.kiro.ui.theme.CrBody, shadow = SoftShadow,
     )
-    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier) {
         val maxPx = constraints.maxWidth
-        val text = remember(genres, maxPx, style) {
-            var n = genres.size
-            while (n > 1 && measurer.measure(
-                    androidx.compose.ui.text.AnnotatedString(genres.take(n).joinToString(", ")), style,
-                    constraints = androidx.compose.ui.unit.Constraints(maxWidth = maxPx), maxLines = 2,
-                ).hasVisualOverflow
-            ) n--
-            genres.take(n).joinToString(", ")
+        val (text, oneLine) = remember(genres, maxPx, base) {
+            fun overflows(t: String, lines: Int) = measurer.measure(
+                androidx.compose.ui.text.AnnotatedString(t), base,
+                constraints = androidx.compose.ui.unit.Constraints(maxWidth = maxPx), maxLines = lines, softWrap = lines > 1,
+            ).hasVisualOverflow
+            val full = genres.joinToString(", ")
+            if (!overflows(full, 1)) full to true
+            else {
+                var n = genres.size
+                while (n > 1 && overflows(genres.take(n).joinToString(", "), 2)) n--
+                genres.take(n).joinToString(", ") to false
+            }
         }
-        Text(text, style = style, color = Color(0xFFBBBBBB), maxLines = 2, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        Text(
+            text, style = base, color = Color(0xFFBBBBBB), maxLines = if (oneLine) 1 else 2, softWrap = !oneLine,
+            textAlign = if (oneLine) TextAlign.Start else TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+        )
     }
 }

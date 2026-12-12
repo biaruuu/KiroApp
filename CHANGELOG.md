@@ -1,3 +1,13 @@
+## [1.0.44]
+
+- Hero: the artwork now stays visible behind the logo, the details, the description and the button, with only a light fade at the bottom, so it is no longer a dark block. Hero art prefers an image with no title drawn into it, so the title is not shown twice.
+- Small text on the hero has a soft shadow so it stays readable on bright art.
+- Language icons and the age tile are smaller and closer to the text. Genres sit on one line when they fit, and wrap to two centred lines when they do not.
+- Header: the schedule icon is gone (Schedule is now a tab), the bell and search icons are larger, and the logo mark is bigger.
+- Bottom bar: "Simulcasts" is now "Schedule" with a calendar icon, and the icons are a little larger.
+- Card titles are on one line again and shrink slightly for long titles; row spacing is tighter.
+- Test build: not yet checked on a device.
+
 ## [1.0.43]
 
 - Home header: the logo and icons now float directly on the hero art with only a faint dark fade, no blurred block. After the hero scrolls away the bar becomes plain black. The logo mark has no dark disc behind it, and the icons are tighter.

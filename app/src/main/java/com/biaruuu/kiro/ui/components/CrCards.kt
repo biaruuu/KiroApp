@@ -66,24 +66,35 @@ fun ageLabel(meta: TmdbMeta?): String? {
  * audio chip when the title is in the Filipino dub library.
  */
 @Composable
-fun AudioSubLine(dubbed: Boolean, modifier: Modifier = Modifier, color: Color = Muted, size: Int = 12, iconSize: Int = 18) {
+fun AudioSubLine(
+    dubbed: Boolean,
+    modifier: Modifier = Modifier,
+    color: Color = Muted,
+    size: Int = 12,
+    iconSize: Int = 16,
+    gap: Int = 9,
+    shadow: androidx.compose.ui.graphics.Shadow? = null,
+) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         // English audio and English subtitles are shown on every title; Filipino dubs get a third chip.
-        LangChip("EN", R.drawable.ic_mic_outline, color, size, iconSize)
-        Spacer(Modifier.width(8.dp))
-        LangChip("EN", R.drawable.ic_subtitles, color, size, iconSize)
+        LangChip("EN", R.drawable.ic_mic_outline, color, size, iconSize, shadow)
+        Spacer(Modifier.width(gap.dp))
+        LangChip("EN", R.drawable.ic_subtitles, color, size, iconSize, shadow)
         if (dubbed) {
-            Spacer(Modifier.width(8.dp))
-            LangChip("FIL", R.drawable.ic_mic_outline, color, size, iconSize)
+            Spacer(Modifier.width(gap.dp))
+            LangChip("FIL", R.drawable.ic_mic_outline, color, size, iconSize, shadow)
         }
     }
 }
 
 @Composable
-private fun LangChip(label: String, icon: Int, color: Color, size: Int, iconSize: Int) {
+private fun LangChip(label: String, icon: Int, color: Color, size: Int, iconSize: Int, shadow: androidx.compose.ui.graphics.Shadow?) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = color, fontSize = size.sp, fontWeight = FontWeight.Medium, fontFamily = com.biaruuu.kiro.ui.theme.CrBody, maxLines = 1, softWrap = false)
-        Icon(painterResource(icon), contentDescription = null, tint = color, modifier = Modifier.padding(start = 2.dp).size(iconSize.dp))
+        Text(
+            label, color = color, fontSize = size.sp, fontWeight = FontWeight.Medium, fontFamily = com.biaruuu.kiro.ui.theme.CrBody,
+            style = androidx.compose.ui.text.TextStyle(shadow = shadow), maxLines = 1, softWrap = false,
+        )
+        Icon(painterResource(icon), contentDescription = null, tint = color, modifier = Modifier.padding(start = 1.dp).size(iconSize.dp))
     }
 }
 
@@ -98,10 +109,10 @@ fun ageFor(meta: TmdbMeta?, anime: Anime): String {
     }
 }
 
-/** Slanted age tile ("/" lean): 20 dp tall, at least 34 dp wide, dark gray, bold italic white text. */
+/** Slanted age tile ("/" lean): 18 dp tall, at least 32 dp wide, dark gray, bold italic white text. */
 @Composable
 fun AgeTile(text: String, modifier: Modifier = Modifier) {
-    val slant = with(androidx.compose.ui.platform.LocalDensity.current) { 6.dp.toPx() }
+    val slant = with(androidx.compose.ui.platform.LocalDensity.current) { 5.dp.toPx() }
     val shape = remember(slant) {
         androidx.compose.foundation.shape.GenericShape { size, _ ->
             moveTo(slant, 0f); lineTo(size.width, 0f); lineTo(size.width - slant, size.height); lineTo(0f, size.height); close()
@@ -109,14 +120,14 @@ fun AgeTile(text: String, modifier: Modifier = Modifier) {
     }
     Box(
         modifier = modifier
-            .height(20.dp)
-            .widthIn(min = 34.dp)
+            .height(18.dp)
+            .widthIn(min = 32.dp)
             .clip(shape)
             .background(Color(0xFF3A3A3F))
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = 7.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = Color.White, fontSize = 14.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, maxLines = 1, softWrap = false)
+        Text(text, color = Color.White, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, maxLines = 1, softWrap = false)
     }
 }
 
@@ -203,11 +214,13 @@ fun CrPosterCard(
             }
         }
         Spacer(Modifier.size(8.dp))
+        // One line like the reference; a long title shrinks (14 sp down to 12 sp) before it is ever cut.
+        var titleSize by remember(anime.id) { androidx.compose.runtime.mutableFloatStateOf(14f) }
         Text(
-            anime.displayTitle, color = Color.White, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Normal,
+            anime.displayTitle, color = Color.White, fontSize = titleSize.sp, lineHeight = 18.sp, fontWeight = FontWeight.Normal,
             fontFamily = com.biaruuu.kiro.ui.theme.CrBrand,
-            // Two lines with a fixed height so a long title is never cut and the cards in a row stay level.
-            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.height(36.dp),
+            maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+            onTextLayout = { if (it.hasVisualOverflow && titleSize > 12f) titleSize -= 0.5f },
         )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
             AudioSubLine(dubbed, Modifier.weight(1f))
