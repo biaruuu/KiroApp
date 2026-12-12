@@ -1,3 +1,9 @@
+## [1.0.42]
+
+- Home, Browse and the bottom bar now use a new type scale: bold display type for headings, buttons, card titles and tabs, and DM Sans for descriptions and small text.
+- Spacing between Home rows is a little roomier on phones, following the measured layout of the reference page.
+- Test build: not yet checked on a device.
+
 ## [1.0.41]
 
 - Fixes the crash on open: the blur library needs a background colour for the top bar, which was missing in 1.0.40.

@@ -84,7 +84,7 @@ fun UnderlineTabs(labels: List<String>, pager: PagerState, onSelect: (Int) -> Un
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onSelect(index) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(label, color = color, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, fontFamily = com.biaruuu.kiro.ui.theme.HeadingFont, maxLines = 1)
+                    Text(label, color = color, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, fontFamily = com.biaruuu.kiro.ui.theme.CrBrand, maxLines = 1)
                 }
                 Spacer(Modifier.width(if (index == labels.lastIndex) 16.dp else 24.dp))
             }

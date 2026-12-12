@@ -199,7 +199,7 @@ fun SectionHeading(title: String, modifier: Modifier = Modifier) {
     Text(
         text = title,
         color = Color.White,
-        fontFamily = com.biaruuu.kiro.ui.theme.HeadingFont,
+        fontFamily = com.biaruuu.kiro.ui.theme.CrBrand,
         fontWeight = FontWeight.Bold,
         fontSize = size.sp,
         lineHeight = (size + 6f).sp,

@@ -76,6 +76,45 @@ val HeadingFont = FontFamily(
     Font(R.font.poppins_medium, FontWeight.Bold),
 )
 
+/** Crunchyroll Atyp: brand face for headings, buttons, card titles and navigation (Home / Browse only). */
+val CrBrand = FontFamily(
+    Font(R.font.crunchyroll_atyp_regular, FontWeight.Normal),
+    Font(R.font.crunchyroll_atyp_regular, FontWeight.Medium),
+    Font(R.font.crunchyroll_atyp_bold, FontWeight.SemiBold),
+    Font(R.font.crunchyroll_atyp_bold, FontWeight.Bold),
+    Font(R.font.crunchyroll_atyp_bold, FontWeight.ExtraBold),
+)
+
+/** DM Sans (variable) for body copy, descriptions and meta lines. */
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+val CrBody = FontFamily(
+    *listOf(300 to FontWeight.Light, 400 to FontWeight.Normal, 500 to FontWeight.Medium, 600 to FontWeight.SemiBold, 700 to FontWeight.Bold)
+        .map { (w, fw) ->
+            Font(R.font.dm_sans, fw, variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(
+                androidx.compose.ui.text.font.FontVariation.weight(w), androidx.compose.ui.text.font.FontVariation.Setting("opsz", 14f)))
+        }.toTypedArray()
+)
+
+/** Body text in DM Sans, headings and buttons in Atyp, inside Home, Browse and the bottom bar. */
+@androidx.compose.runtime.Composable
+fun CrunchyrollType(content: @androidx.compose.runtime.Composable () -> Unit) {
+    val base = MaterialTheme.typography.withFont(CrBody)
+    val t = base.copy(
+        displayLarge = base.displayLarge.copy(fontFamily = CrBrand),
+        displayMedium = base.displayMedium.copy(fontFamily = CrBrand),
+        displaySmall = base.displaySmall.copy(fontFamily = CrBrand),
+        headlineLarge = base.headlineLarge.copy(fontFamily = CrBrand),
+        headlineMedium = base.headlineMedium.copy(fontFamily = CrBrand),
+        headlineSmall = base.headlineSmall.copy(fontFamily = CrBrand),
+        titleLarge = base.titleLarge.copy(fontFamily = CrBrand),
+        titleMedium = base.titleMedium.copy(fontFamily = CrBrand),
+        labelLarge = base.labelLarge.copy(fontFamily = CrBrand),
+        labelMedium = base.labelMedium.copy(fontFamily = CrBrand),
+        labelSmall = base.labelSmall.copy(fontFamily = CrBrand),
+    )
+    MaterialTheme(colorScheme = MaterialTheme.colorScheme, shapes = MaterialTheme.shapes, typography = t, content = content)
+}
+
 private fun Typography.withFont(family: FontFamily): Typography = copy(
     displayLarge = displayLarge.copy(fontFamily = family),
     displayMedium = displayMedium.copy(fontFamily = family),

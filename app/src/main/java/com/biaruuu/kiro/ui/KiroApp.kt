@@ -334,11 +334,13 @@ private fun KiroScaffold() {
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             if (!useRail && tab != TAB_COMMUNITY) {
-                KiroBottomBar(
-                    destinations = navItems,
-                    selectedIndex = tab,
-                    onSelect = selectTab,
-                )
+                com.biaruuu.kiro.ui.theme.CrunchyrollType {
+                    KiroBottomBar(
+                        destinations = navItems,
+                        selectedIndex = tab,
+                        onSelect = selectTab,
+                    )
+                }
             }
         },
     ) { innerPadding ->
@@ -370,7 +372,7 @@ private fun KiroScaffold() {
                 label = "tabs",
             ) { shownTab ->
             when (shownTab) {
-                TAB_HOME -> HomeScreen(
+                TAB_HOME -> com.biaruuu.kiro.ui.theme.CrunchyrollType { HomeScreen(
                     listState = homeListState,
                     onAnimeClick = onAnimeClick,
                     onPlay = onAnimeClick,
@@ -380,13 +382,13 @@ private fun KiroScaffold() {
                     onSearch = { backStack.clear(); selectTab(TAB_SEARCH) },
                     hasUnread = hasUnread,
                     modifier = contentModifier,
-                )
+                ) }
 
-                TAB_SEARCH -> SearchScreen(
+                TAB_SEARCH -> com.biaruuu.kiro.ui.theme.CrunchyrollType { SearchScreen(
                     gridState = searchGridState,
                     onAnimeClick = onAnimeClick,
                     modifier = contentModifier,
-                )
+                ) }
 
                 TAB_COMMUNITY -> com.biaruuu.kiro.ui.community.CommunityScreen(onBack = { selectTab(TAB_HOME) }, backEnabled = backStack.isEmpty(), modifier = contentModifier)
 

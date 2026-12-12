@@ -67,7 +67,7 @@ import com.biaruuu.kiro.ui.components.ageFor
 import com.biaruuu.kiro.ui.components.rememberTmdbMeta
 import com.biaruuu.kiro.ui.i18n.Text
 import com.biaruuu.kiro.ui.theme.Dimens
-import com.biaruuu.kiro.ui.theme.HeadingFont
+import com.biaruuu.kiro.ui.theme.CrBrand
 import com.biaruuu.kiro.ui.theme.KiroBackground
 import com.biaruuu.kiro.ui.theme.KiroBlue
 import com.biaruuu.kiro.ui.theme.KiroText
@@ -257,7 +257,7 @@ private fun PhoneHeroPage(
                     style = TextStyle(shadow = TextShadow),
                     fontSize = 28.sp,
                     lineHeight = 34.sp,
-                    fontFamily = HeadingFont,
+                    fontFamily = CrBrand,
                     fontWeight = FontWeight.Bold,
                     color = KiroText,
                     textAlign = TextAlign.Center,
@@ -320,7 +320,7 @@ private fun HeroButtons(anime: Anime, onPlay: (Anime) -> Unit, fill: Boolean = f
         ) {
             Icon(painterResource(R.drawable.fluent_play_regular), contentDescription = null, modifier = Modifier.size(24.dp))
             Spacer(Modifier.width(10.dp))
-            Text(label, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, fontFamily = HeadingFont)
+            Text(label, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, fontFamily = CrBrand)
         }
         Box(
             modifier = Modifier
