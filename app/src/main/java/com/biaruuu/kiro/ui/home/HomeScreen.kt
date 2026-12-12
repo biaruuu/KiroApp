@@ -9,6 +9,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.layout.asPaddingValues
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.WindowInsets
@@ -90,6 +92,8 @@ fun HomeScreen(
 
         is HomeUiState.Success -> Box(modifier = modifier.fillMaxSize()) {
         val density = androidx.compose.ui.platform.LocalDensity.current
+        val hazeState = remember { HazeState() }
+        val blurOn = remember { !com.biaruuu.kiro.data.CrashLog.blurDisabled(appContext) }
         val favouriteIds = remember(history, watchedVersion) {
             val ids = HashSet<Int>()
             com.biaruuu.kiro.data.MyListStore.all(appContext).forEach { ids.add(it.id) }
@@ -118,7 +122,7 @@ fun HomeScreen(
         }
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().then(if (blurOn) Modifier.hazeSource(state = hazeState) else Modifier),
             contentPadding = PaddingValues(
                 top = if (current.content.hero.isEmpty()) WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + HomeTopBarHeight else 0.dp,
                 bottom = 40.dp,
@@ -149,6 +153,8 @@ fun HomeScreen(
             onNotifications = onNotifications,
             onSearch = onSearch,
             hasUnread = hasUnread,
+            hazeState = hazeState,
+            blur = blurOn,
             modifier = Modifier.align(Alignment.TopCenter),
         )
         }

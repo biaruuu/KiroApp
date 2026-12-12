@@ -1,3 +1,8 @@
+## [1.0.40]
+
+- The frosted-glass blur on the Home top bar is back, using the Haze library (version 1.2.2, matched to the app's Compose version). The blur follows the posters and text that scroll under the bar.
+- Safety: if the app ever crashes with the blur library involved, the blur switches itself off on the next launch and the top bar stays a plain dark bar instead of crashing again.
+
 ## [1.0.39]
 
 - Fixes the app closing when opened: the frosted-blur library added in 1.0.38 is removed, and the top bar now turns into a dark translucent bar when you scroll.

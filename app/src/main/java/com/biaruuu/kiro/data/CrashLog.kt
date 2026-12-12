@@ -13,6 +13,7 @@ import java.io.StringWriter
 object CrashLog {
     private const val FILE = "crash_log"
     private const val KEY = "trace"
+    private const val BLUR_OFF = "blur_off"
 
     @JvmStatic
     fun install(app: Application) {
@@ -26,7 +27,10 @@ object CrashLog {
                 } catch (_: Throwable) { "?" }
                 val text = "Kiro $version  |  ${Build.MANUFACTURER} ${Build.MODEL}  |  Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\n" +
                     "Thread: ${thread.name}\n\n" + writer.toString().take(8000)
-                app.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString(KEY, text).commit()
+                val prefs = app.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString(KEY, text)
+                // If the blur library is in the trace, switch the blur off for good so a crash can never loop.
+                if (writer.toString().contains("chrisbanes.haze")) prefs.putBoolean(BLUR_OFF, true)
+                prefs.commit()
             } catch (_: Throwable) {
             }
             previous?.uncaughtException(thread, error)
@@ -36,6 +40,10 @@ object CrashLog {
     /** The saved crash text, or null when the last run ended normally. */
     fun last(context: Context): String? =
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(KEY, null)
+
+    /** True after a crash that involved the blur library; the top bar then falls back to a plain dark bar. */
+    fun blurDisabled(context: Context): Boolean =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(BLUR_OFF, false)
 
     fun clear(context: Context) {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().remove(KEY).apply()

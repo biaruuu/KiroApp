@@ -26,6 +26,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.biaruuu.kiro.R
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeEffect
 
 /** Height of the bar below the status bar. */
 val HomeTopBarHeight = 56.dp
@@ -42,18 +44,26 @@ fun HomeTopBar(
     onNotifications: () -> Unit,
     onSearch: () -> Unit,
     hasUnread: Boolean,
+    hazeState: HazeState,
+    blur: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val frost by animateFloatAsState(if (solid) 1f else 0f, tween(180), label = "frost")
     // Without real blur (older Android) the tint is almost opaque so text underneath never fights the icons.
-    val tint = 0.86f
+    // With real blur the tint is light; without it (blur switched off) the bar is nearly opaque.
+    val tint = if (blur) 0.5f else 0.86f
     Column(modifier = modifier.fillMaxWidth()) {
         Box(modifier = Modifier.fillMaxWidth()) {
             Box(
                 Modifier
                     .matchParentSize()
-                    .graphicsLayer { alpha = frost }
-                    .background(Color.Black.copy(alpha = tint)),
+                    .then(
+                        if (blur) Modifier.hazeEffect(state = hazeState) {
+                            blurRadius = 20.dp
+                            alpha = frost
+                        } else Modifier,
+                    )
+                    .background(Color.Black.copy(alpha = tint * frost)),
             )
             Box(
                 Modifier
