@@ -1,3 +1,9 @@
+## [1.0.49]
+
+- The "EN" audio and "EN" subtitle chips are back on cards, the hero, the details page and episode rows. Kiro now asks Kitsu, once per title, which English dub and English subtitles exist, and shows a chip only when Kitsu says so. Streams you play or download still add proof for that episode. "FIL" still comes from the Filipino dub library.
+- Kitsu answers per show, so every episode of a show shows the show's chips. A title Kitsu doesn't know shows no EN chips.
+- Test build: not yet checked on a device or against the live Kitsu service.
+
 ## [1.0.48]
 
 - Language chips are now honest. "EN" audio and "EN" subtitle chips only show once Kiro has actually seen an English dub or English subtitles in a stream for that title or episode (after you play or download it); "FIL" still shows for shows in the Filipino dub library. With nothing verified, no chips are shown. More Details lists only verified audio and subtitle languages.

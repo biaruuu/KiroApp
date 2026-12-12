@@ -103,6 +103,7 @@ fun AudioSubLine(
 fun rememberEnglishFacts(animeId: Int, episode: Int = 0): Pair<Boolean, Boolean> {
     val context = androidx.compose.ui.platform.LocalContext.current
     val version by com.biaruuu.kiro.data.LangFacts.version.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(animeId) { com.biaruuu.kiro.data.LangFacts.ensure(context, animeId) }
     return remember(animeId, episode, version) {
         com.biaruuu.kiro.data.LangFacts.enAudio(context, animeId, episode) to com.biaruuu.kiro.data.LangFacts.enSubs(context, animeId, episode)
     }
