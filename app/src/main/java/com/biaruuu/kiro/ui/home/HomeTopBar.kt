@@ -51,7 +51,7 @@ fun HomeTopBar(
     val frost by animateFloatAsState(if (solid) 1f else 0f, tween(180), label = "frost")
     // Without real blur (older Android) the tint is almost opaque so text underneath never fights the icons.
     // With real blur the tint is light; without it (blur switched off) the bar is nearly opaque.
-    val tint = if (blur) 0.5f else 0.86f
+    val tint = if (blur) 0.25f else 0.86f
     Column(modifier = modifier.fillMaxWidth()) {
         Box(modifier = Modifier.fillMaxWidth()) {
             Box(
@@ -59,6 +59,8 @@ fun HomeTopBar(
                     .matchParentSize()
                     .then(
                         if (blur) Modifier.hazeEffect(state = hazeState) {
+                            // Haze throws without a background colour (that was the startup crash in 1.0.40).
+                            backgroundColor = Color.Black
                             blurRadius = 20.dp
                             alpha = frost
                         } else Modifier,

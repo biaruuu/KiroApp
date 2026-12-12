@@ -1,3 +1,8 @@
+## [1.0.41]
+
+- Fixes the crash on open: the blur library needs a background colour for the top bar, which was missing in 1.0.40.
+- If the blur ever crashes the app, it is switched off only for that version, so an update tries it again.
+
 ## [1.0.40]
 
 - The frosted-glass blur on the Home top bar is back, using the Haze library (version 1.2.2, matched to the app's Compose version). The blur follows the posters and text that scroll under the bar.
