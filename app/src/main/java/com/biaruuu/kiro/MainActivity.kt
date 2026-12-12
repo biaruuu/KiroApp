@@ -21,14 +21,14 @@ class MainActivity : ComponentActivity() {
         setContent {
             KiroTheme {
                 // After a crash the next launch shows the error first, so it can be copied and sent.
-                var crash by androidx.compose.runtime.remember {
+                val crash = androidx.compose.runtime.remember {
                     androidx.compose.runtime.mutableStateOf(com.biaruuu.kiro.data.CrashLog.last(this@MainActivity))
                 }
-                val report = crash
+                val report = crash.value
                 if (report != null) {
                     com.biaruuu.kiro.ui.CrashScreen(report) {
                         com.biaruuu.kiro.data.CrashLog.clear(this@MainActivity)
-                        crash = null
+                        crash.value = null
                     }
                 } else {
                     KiroApp()
