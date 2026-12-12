@@ -231,20 +231,31 @@ private fun PhoneHeroPage(
     val isDub = remember(dubbed, anime.id) { dubbed.any { it.id == anime.id } }
 
     Box(modifier = Modifier.fillMaxSize().background(KiroBackground)) {
+        // How bright the lower half of this slide's art is (0 dark .. 1 white); very bright art gets a deeper fade.
+        var brightness by remember(art) { androidx.compose.runtime.mutableFloatStateOf(0.4f) }
+        val context = androidx.compose.ui.platform.LocalContext.current
         AsyncImage(
-            model = art, contentDescription = anime.displayTitle, contentScale = ContentScale.Crop,
+            model = coil.request.ImageRequest.Builder(context).data(art).allowHardware(false).crossfade(true).build(),
+            contentDescription = anime.displayTitle, contentScale = ContentScale.Crop,
             alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize(),
+            onSuccess = { st ->
+                (st.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap?.let { brightness = lowerHalfBrightness(it) }
+            },
         )
-        // Light gradient: clear for the top 45%, 0.55 black at 75%, solid black only in the last 10% (under the pills).
+        // Fade that darkens where the text is: clear to 38%, 0.35 at 55%, 0.65 at the meta row (70%, up to 0.8 on very
+        // bright art), 0.85 behind the description and button (85%), solid black under the pills (last 8%).
+        val metaAlpha = 0.65f + 0.15f * ((brightness - 0.45f) / 0.35f).coerceIn(0f, 1f)
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         0f to Color.Transparent,
-                        0.45f to Color.Transparent,
-                        0.75f to Color.Black.copy(alpha = 0.55f),
-                        0.9f to Color.Black,
+                        0.38f to Color.Transparent,
+                        0.55f to Color.Black.copy(alpha = 0.35f + (metaAlpha - 0.65f)),
+                        0.70f to Color.Black.copy(alpha = metaAlpha),
+                        0.85f to Color.Black.copy(alpha = 0.85f),
+                        0.92f to Color.Black,
                         1f to Color.Black,
                     ),
                 ),
@@ -281,7 +292,7 @@ private fun PhoneHeroPage(
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 22.dp)) {
                 AgeTile(ageFor(tmdb, anime))
                 Spacer(Modifier.width(10.dp))
-                AudioSubLine(isDub, color = Color(0xFFA0A0A8), size = 12, iconSize = 14, gap = 10, shadow = SoftShadow)
+                AudioSubLine(isDub, color = Color(0xFFD0D0D0), size = 12, iconSize = 14, gap = 10, shadow = SoftShadow)
                 val genres = remember(anime.id) { heroGenres(anime) }
                 if (genres.isNotEmpty()) {
                     Spacer(Modifier.width(10.dp))
@@ -445,8 +456,23 @@ private fun GenreLine(genres: List<String>, modifier: Modifier = Modifier) {
             }
         }
         Text(
-            text, style = base, color = Color(0xFFA0A0A8), maxLines = if (oneLine) 1 else 2, softWrap = !oneLine,
+            text, style = base, color = Color(0xFFD0D0D0), maxLines = if (oneLine) 1 else 2, softWrap = !oneLine,
             textAlign = if (oneLine) TextAlign.Start else TextAlign.Center, modifier = Modifier.fillMaxWidth(),
         )
     }
+}
+
+/** Average brightness (0..1) of the lower half of the image, measured on a tiny downscaled copy. */
+private fun lowerHalfBrightness(bitmap: android.graphics.Bitmap): Float {
+    if (bitmap.width < 2 || bitmap.height < 2) return 0.4f
+    val small = android.graphics.Bitmap.createScaledBitmap(bitmap, 16, 32, true)
+    var sum = 0f
+    var n = 0
+    for (y in 16 until 32) for (x in 0 until 16) {
+        val c = small.getPixel(x, y)
+        sum += (0.299f * android.graphics.Color.red(c) + 0.587f * android.graphics.Color.green(c) + 0.114f * android.graphics.Color.blue(c)) / 255f
+        n++
+    }
+    if (small !== bitmap) small.recycle()
+    return sum / n
 }

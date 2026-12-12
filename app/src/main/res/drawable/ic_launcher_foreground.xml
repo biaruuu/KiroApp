@@ -1,26 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Kiro mark: a bold rounded white K. Source: design/icons/ic_launcher_foreground.svg -->
+<!-- Kiro logo option A: a K whose leg ends in a play triangle. Source: design/logo/kiro_logo_a.svg -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.8" android:scaleY="0.8">
+    <group android:translateX="-3" android:translateY="-1">
     <path
-        android:pathData="M42,32 L42,76"
+        android:pathData="M40,33 L40,75"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="9"
+        android:strokeWidth="10"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
-        android:pathData="M69,32 L44,55"
+        android:pathData="M68,33 L42,56"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="9"
+        android:strokeWidth="10"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
-        android:pathData="M50,52 L70,76"
+        android:pathData="M46,54 L63,70"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="9"
+        android:strokeWidth="10"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
+    <path
+        android:pathData="M62,61 L62,81 L80,71 Z"
+        android:fillColor="#FFFFFFFF"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="4"
+        android:strokeLineJoin="round" />
+    </group>
+    </group>
 </vector>

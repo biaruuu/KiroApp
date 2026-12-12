@@ -134,11 +134,6 @@ fun HomeScreen(
                     HeroCarousel(heroes = current.content.hero, onPlay = onPlay)
                 }
             }
-            if (history.isNotEmpty()) {
-                item(key = "continue", contentType = "continue") {
-                    ContinueWatchingRow(items = history, onContinue = onContinue)
-                }
-            }
             items(rows, key = { it.key }, contentType = { "row" }) { row ->
                 AnimeRow(title = row.title, items = row.items, onAnimeClick = onAnimeClick)
             }

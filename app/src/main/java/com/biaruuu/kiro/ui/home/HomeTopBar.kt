@@ -49,29 +49,30 @@ fun HomeTopBar(
     modifier: Modifier = Modifier,
 ) {
     val frost by animateFloatAsState(if (solid) 1f else 0f, tween(180), label = "frost")
-    // Over the hero the bar is invisible (just a faint scrim); once the hero is gone it is a plain black bar.
-    // Haze only shows during the cross-fade so no blurred block with a hard edge is ever left on screen.
-    val mid = (frost * (1f - frost) * 4f).coerceIn(0f, 1f)
+    // Over the hero: a dark, softly blurred fade over the top 96 dp (blur strongest at the very top, none at the
+    // bottom edge, no hard edge). After the hero has scrolled away the bar is solid black.
     Column(modifier = modifier.fillMaxWidth()) {
         Box(modifier = Modifier.fillMaxWidth()) {
+            Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = frost)))
             Box(
                 Modifier
-                    .matchParentSize()
+                    .fillMaxWidth()
+                    .height(96.dp)
+                    .align(Alignment.TopStart)
+                    .graphicsLayer { alpha = 1f - frost }
                     .then(
-                        if (blur && mid > 0.01f) Modifier.hazeEffect(state = hazeState) {
+                        if (blur) Modifier.hazeEffect(state = hazeState) {
                             // Haze throws without a background colour (that was the startup crash in 1.0.40).
                             backgroundColor = Color.Black
-                            blurRadius = 20.dp
-                            alpha = mid
+                            blurRadius = 12.dp
+                            progressive = dev.chrisbanes.haze.HazeProgressive.verticalGradient(startIntensity = 1f, endIntensity = 0f)
                         } else Modifier,
                     )
-                    .background(Color.Black.copy(alpha = frost)),
-            )
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .graphicsLayer { alpha = 1f - frost }
-                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.5f), Color.Transparent))),
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Black.copy(alpha = if (blur) 0.45f else 0.6f), Color.Transparent),
+                        ),
+                    ),
             )
             Row(
                 modifier = Modifier.fillMaxWidth().statusBarsPadding().height(HomeTopBarHeight).padding(start = 16.dp, end = 8.dp),

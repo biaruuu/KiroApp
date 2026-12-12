@@ -1,3 +1,12 @@
+## [1.0.46]
+
+- Hero: the fade now darkens right behind the language chips and genres, so they stay readable on bright art (extra dark on very bright slides). The chips and genres are lighter.
+- The Home page no longer has a "Continue Watching" row; it is still in My Lists under Recently Watched.
+- Home header: a dark, softly blurred fade over the top of the hero, strongest at the very top and gone by the bottom edge, like the reference. It turns solid black once you scroll past the hero.
+- Age tile is a little wider with slightly larger text.
+- New Kiro logo: a blue circle with a K whose leg ends in a play triangle, in the header, the app icon and the launch screen. Two other designs are saved in the design/logo folder.
+- Test build: not yet checked on a device.
+
 ## [1.0.45]
 
 - New Kiro logo: a blue circle with a bold white K. It is used in the Home header (32 dp, much smaller than before), on the app icon (including the themed icon) and on the launch screen.
