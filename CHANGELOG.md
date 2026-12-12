@@ -1,3 +1,14 @@
+## [1.0.47]
+
+- Details page redesigned: full-width art with the title logo, then the age tile, language chips, genres, a star rating row (tap to rate), My List and Share, and a short description with "More Details".
+- Header floats over the art with a close button and a menu (status, rate, favourites, share); it turns solid black with the title once you scroll.
+- "Episodes" and "More Like This" tabs. More Like This shows a two-column grid of titles AniList users recommend.
+- Episodes: larger thumbnails, language chips, a menu per episode, watched episodes dimmed with a replay icon and a "Watched" tag, a sort sheet (Oldest / Newest) and "Download All".
+- Shows with several seasons get a Seasons page with each season's episode count.
+- A pinned bar at the bottom: Start Watching, Resume Watching or Rewatch, plus a status button.
+- More Details page restyled: Content Advisory, Duration, Audio and Subtitles, with Cast and Credit kept. Audio and subtitles list only English, plus Filipino for dubbed shows.
+- Test build: not yet checked on a device.
+
 ## [1.0.46]
 
 - Hero: the fade now darkens right behind the language chips and genres, so they stay readable on bright art (extra dark on very bright slides). The chips and genres are lighter.

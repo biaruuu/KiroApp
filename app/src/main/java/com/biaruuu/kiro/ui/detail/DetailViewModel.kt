@@ -29,6 +29,7 @@ data class DetailUiState(
     val trailers: List<String> = emptyList(),
     val episodes: List<EpisodeInfo> = emptyList(),
     val seasons: List<SeasonEntry> = emptyList(),
+    val similar: List<Anime> = emptyList(),
     val loading: Boolean = true,
     val error: String? = null,
 )
@@ -131,6 +132,19 @@ class DetailViewModel(private val animeId: Int) : ViewModel() {
         }
     }
 
+    private fun loadSimilar() {
+        viewModelScope.launch {
+            try {
+                val list = AniListRepository.similar(animeId)
+                _state.update { it.copy(similar = list) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // The tab just shows an empty message.
+            }
+        }
+    }
+
     private fun loadSeasons() {
         viewModelScope.launch {
             try {
@@ -151,6 +165,7 @@ class DetailViewModel(private val animeId: Int) : ViewModel() {
         _state.value.base?.let { baseReady.complete(it) }
 
         loadSeasons()
+        loadSimilar()
         cachedDetail?.let {
             loadEpisodeNames(it)
             loadTmdbEpisodes(it)

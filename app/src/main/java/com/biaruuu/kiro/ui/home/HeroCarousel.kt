@@ -425,7 +425,7 @@ private fun WideHeroPage(
 }
 
 /** Up to six names: the AniList genres first, then the strongest non-spoiler tags (rank 60+), as Crunchyroll mixes genres and themes. */
-private fun heroGenres(anime: Anime): List<String> =
+internal fun heroGenres(anime: Anime): List<String> =
     (anime.genres + com.biaruuu.kiro.data.AniListApi.tagsFor(anime.id))
         .distinctBy { it.lowercase() }
         .take(6)

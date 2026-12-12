@@ -8,8 +8,10 @@ public final class SeasonEntry {
     private final int id;
     private final String title;
     private final int sortKey;
+    private final int episodes;
 
-    public SeasonEntry(int id, @NonNull String title, int sortKey) {
+    public SeasonEntry(int id, @NonNull String title, int sortKey, int episodes) {
+        this.episodes = episodes;
         this.id = id;
         this.title = title;
         this.sortKey = sortKey;
@@ -27,5 +29,10 @@ public final class SeasonEntry {
     /** yyyymmdd of the first air date; 0 when unknown. */
     public int getSortKey() {
         return sortKey;
+    }
+
+    /** Number of episodes AniList lists, or 0 when unknown. */
+    public int getEpisodes() {
+        return episodes;
     }
 }

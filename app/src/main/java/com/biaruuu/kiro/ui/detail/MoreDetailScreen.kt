@@ -24,6 +24,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import com.biaruuu.kiro.ui.components.DetailSkeleton
 import androidx.compose.material3.Icon
+import androidx.compose.ui.text.style.TextAlign
+import com.biaruuu.kiro.ui.theme.CrBody
+import com.biaruuu.kiro.ui.theme.CrBrand
+import com.biaruuu.kiro.ui.theme.CrunchyrollType
+import com.biaruuu.kiro.ui.components.ageFor
+import com.biaruuu.kiro.ui.components.rememberTmdbMeta
+import androidx.compose.runtime.State
 import com.biaruuu.kiro.ui.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -48,17 +55,18 @@ private val DividerColor = Color(0xFF333335)
 private val MutedText = Color(0xFF8E8E93)
 
 /** The full "Detail" page opened from the "More" link. */
+private val Muted = Color(0xFFA0A0A8)
+
 @Composable
-fun MoreDetailScreen(animeId: Int, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun MoreDetailScreen(animeId: Int, onBack: () -> Unit, modifier: Modifier = Modifier) = CrunchyrollType {
     val vm: DetailViewModel = viewModel(key = "detail-$animeId", factory = DetailViewModel.Factory(animeId))
     val state by vm.state.collectAsState()
     val anime = state.base
     val detail = state.detail
 
     Column(modifier = modifier.fillMaxSize().background(Bg)) {
-        // Top bar
         Row(
-            modifier = Modifier.statusBarsPadding().fillMaxWidth().height(52.dp).padding(horizontal = 4.dp),
+            modifier = Modifier.statusBarsPadding().fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -66,21 +74,13 @@ fun MoreDetailScreen(animeId: Int, onBack: () -> Unit, modifier: Modifier = Modi
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.fluent_chevron_left_regular),
-                    contentDescription = "Back",
+                    painter = painterResource(R.drawable.fluent_dismiss_regular),
+                    contentDescription = "Close",
                     tint = Color.White,
-                    modifier = Modifier.size(26.dp),
+                    modifier = Modifier.size(28.dp),
                 )
             }
-            Text(
-                "Detail",
-                color = KiroText,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 4.dp),
-            )
         }
-        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(DividerColor))
 
         when {
             anime == null && state.error != null -> ErrorState(state.error!!, onRetry = vm::load)
@@ -88,98 +88,65 @@ fun MoreDetailScreen(animeId: Int, onBack: () -> Unit, modifier: Modifier = Modi
             else -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 Column(
                     modifier = Modifier
-                        .widthIn(max = 720.dp)
+                        .widthIn(max = 640.dp)
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp)
-                        .padding(top = 20.dp),
+                        .padding(top = 8.dp),
                 ) {
-                    Row(verticalAlignment = Alignment.Top) {
-                        Box(
-                            modifier = Modifier
-                                .width(104.dp)
-                                .aspectRatio(0.705f)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color(0xFF2A2A2C)),
-                        ) {
-                            AsyncImage(
-                                model = anime.posterUrl,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
-                        Spacer(Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                anime.displayTitle,
-                                color = KiroText,
-                                fontSize = 18.sp,
-                                lineHeight = 24.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                metaLine(anime, detail),
-                                color = MutedText,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(24.dp))
-                    SectionTitle("Synopsis")
+                    Text(
+                        anime.displayTitle,
+                        color = Color.White,
+                        fontFamily = CrBrand,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 28.sp,
+                        lineHeight = 34.sp,
+                    )
+                    Spacer(Modifier.height(16.dp))
                     Text(
                         synopsis(anime).ifEmpty { "No synopsis available." },
-                        color = Color(0xFFD0D0D4),
-                        fontSize = 14.sp,
-                        lineHeight = 21.sp,
+                        color = Color.White,
+                        fontFamily = CrBody,
+                        fontSize = 16.sp,
+                        lineHeight = 23.sp,
                     )
 
-                    val cast = detail?.cast.orEmpty()
-                    if (cast.isNotEmpty()) {
-                        Spacer(Modifier.height(24.dp))
-                        SectionTitle("Cast")
-                        Text(
-                            cast.joinToString(", "),
-                            color = Color(0xFFD0D0D4),
-                            fontSize = 14.sp,
-                            lineHeight = 21.sp,
-                        )
+                    val meta by rememberTmdbMeta(anime)
+                    // Descriptors only from AniList genres that clearly say it; otherwise just the age.
+                    val descriptors = buildList {
+                        if (anime.genres.any { it.equals("Hentai", true) }) add("Explicit Content")
+                        if (anime.genres.any { it.equals("Ecchi", true) }) add("Suggestive Themes")
+                        if (anime.genres.any { it.equals("Horror", true) }) add("Horror")
                     }
+                    Facet("Content Advisory", (listOf(ageFor(meta, anime)) + descriptors).joinToString(", "))
+
+                    val seasons = state.seasons
+                    val totalEps = if (seasons.size > 1) seasons.sumOf { it.episodes } else anime.episodes
+                    val duration = buildList {
+                        if (seasons.size > 1) add("${seasons.size} Seasons")
+                        if (totalEps > 0) add(if (totalEps == 1) "1 Episode" else "$totalEps Episodes")
+                    }.joinToString(", ")
+                    if (duration.isNotEmpty()) Facet("Duration", duration)
+
+                    val dubShows by com.biaruuu.kiro.data.TagalogDub.shows.collectAsState()
+                    val dubbed = dubShows.any { it.id == anime.id }
+                    Facet("Audio", if (dubbed) "English, Filipino" else "English")
+                    Facet("Subtitles", "English")
+
+                    val cast = detail?.cast.orEmpty()
+                    if (cast.isNotEmpty()) Facet("Cast", cast.joinToString(", "))
 
                     val credits = detail?.let(::creditRows).orEmpty()
-                    if (credits.isNotEmpty()) {
-                        Spacer(Modifier.height(24.dp))
-                        SectionTitle("Credit")
-                        credits.forEach { (label, names) ->
-                            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                                Text(
-                                    label,
-                                    color = MutedText,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier.width(130.dp),
-                                )
-                                Text(
-                                    names,
-                                    color = KiroText,
-                                    fontSize = 14.sp,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
-                    }
+                    credits.forEach { (label, names) -> Facet(label, names) }
 
                     if (detail == null && state.loading) {
                         Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = KiroAccent, modifier = Modifier.size(28.dp))
+                            CircularProgressIndicator(color = com.biaruuu.kiro.ui.theme.KiroBlue, modifier = Modifier.size(28.dp))
                         }
                     }
 
                     Spacer(Modifier.height(32.dp))
-                    Text("Source: AniList", color = MutedText, fontSize = 12.sp)
+                    Text("Source: AniList", color = Muted, fontFamily = CrBody, fontSize = 12.sp)
                     Spacer(Modifier.navigationBarsPadding().height(32.dp))
                 }
             }
@@ -187,8 +154,11 @@ fun MoreDetailScreen(animeId: Int, onBack: () -> Unit, modifier: Modifier = Modi
     }
 }
 
+/** Heading (16 sp white) over its value (16 sp gray), 32 dp below the section before it. */
 @Composable
-private fun SectionTitle(text: String) {
-    Text(text, color = KiroText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-    Spacer(Modifier.height(10.dp))
+private fun Facet(heading: String, value: String) {
+    Spacer(Modifier.height(32.dp))
+    Text(heading, color = Color.White, fontFamily = CrBrand, fontWeight = FontWeight.Bold, fontSize = 16.sp, textAlign = TextAlign.Start)
+    Spacer(Modifier.height(6.dp))
+    Text(value, color = Muted, fontFamily = CrBody, fontSize = 16.sp, lineHeight = 23.sp, textAlign = TextAlign.Start)
 }

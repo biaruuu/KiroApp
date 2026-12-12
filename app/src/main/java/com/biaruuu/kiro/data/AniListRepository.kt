@@ -50,6 +50,9 @@ object AniListRepository {
     fun cachedSeasons(id: Int): List<SeasonEntry>? = seasonCache[id]
     fun cachedEpisodes(malId: Int): List<EpisodeInfo>? = episodeCache[malId]
 
+    suspend fun similar(id: Int): List<Anime> =
+        await<List<Anime>> { callback -> AniListApi.loadSimilar(id, callback) }
+
     suspend fun seasons(id: Int): List<SeasonEntry> =
         await<List<SeasonEntry>> { callback -> FranchiseApi.load(id, callback) }
             .also { seasonCache[id] = it }

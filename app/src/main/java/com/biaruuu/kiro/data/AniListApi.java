@@ -307,6 +307,35 @@ public final class AniListApi {
         return post(DETAIL_QUERY, variables, AniListApi::parseDetail, callback);
     }
 
+    /** Titles AniList users recommend for this one ("More Like This"). */
+    @NonNull
+    public static Cancelable loadSimilar(int id, @NonNull Callback<List<Anime>> callback) {
+        JSONObject variables = new JSONObject();
+        try {
+            variables.put("id", id);
+        } catch (JSONException e) {
+            callback.onError(e);
+            return () -> { };
+        }
+        String query = "query($id:Int){ Media(id:$id,type:ANIME){ recommendations(perPage:18,sort:RATING_DESC)"
+                + "{ nodes{ mediaRecommendation{ ...M } } } } } "
+                + MEDIA_FIELDS;
+        return post(query, variables, data -> {
+            JSONObject media = data.optJSONObject("Media");
+            JSONObject recs = media != null ? media.optJSONObject("recommendations") : null;
+            JSONArray nodes = recs != null ? recs.optJSONArray("nodes") : null;
+            JSONArray out = new JSONArray();
+            for (int i = 0; nodes != null && i < nodes.length(); i++) {
+                JSONObject node = nodes.optJSONObject(i);
+                JSONObject m = node != null ? node.optJSONObject("mediaRecommendation") : null;
+                if (m != null) {
+                    out.put(m);
+                }
+            }
+            return parseMedia(out);
+        }, callback);
+    }
+
     // ---------------------------------------------------------------------------------------
     // HTTP
     // ---------------------------------------------------------------------------------------

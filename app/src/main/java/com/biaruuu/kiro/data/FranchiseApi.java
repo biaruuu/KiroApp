@@ -69,7 +69,7 @@ public final class FranchiseApi {
             for (int i = 0; i < frontier.size(); i++) {
                 q.append(" a").append(i).append(": Media(id: ").append(frontier.get(i))
                         .append(", type: ANIME) { id format title { romaji english }")
-                        .append(" startDate { year month day }")
+                        .append(" episodes startDate { year month day }")
                         .append(" relations { edges { relationType(version: 2) node { id type } } } }");
             }
             q.append(" }");
@@ -85,7 +85,7 @@ public final class FranchiseApi {
                 boolean wanted = id == startId || format.equals("TV") || format.equals("TV_SHORT")
                         || format.equals("ONA") || format.equals("MOVIE");
                 if (wanted) {
-                    shown.put(id, new SeasonEntry(id, titleOf(media), sortKeyOf(media)));
+                    shown.put(id, new SeasonEntry(id, titleOf(media), sortKeyOf(media), media.optInt("episodes", 0)));
                 }
                 JSONObject relations = media.optJSONObject("relations");
                 JSONArray edges = relations != null ? relations.optJSONArray("edges") : null;
