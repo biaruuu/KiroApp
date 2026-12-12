@@ -6,7 +6,7 @@ import android.os.Build
 import java.io.PrintWriter
 import java.io.StringWriter
 
-/
+/**
  * Remembers the last crash on the device so the next launch can show what went wrong (and let it be copied),
  * then hands the crash on to the system as usual.
  */
@@ -37,11 +37,11 @@ object CrashLog {
         }
     }
 
-    / The saved crash text, or null when the last run ended normally. */
+    /** The saved crash text, or null when the last run ended normally. */
     fun last(context: Context): String? =
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(KEY, null)
 
-    / True after a crash that involved the blur library; the top bar then falls back to a plain dark bar. */
+    /** True after a crash that involved the blur library; the top bar then falls back to a plain dark bar. */
     fun blurDisabled(context: Context): Boolean {
         val offIn = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(BLUR_OFF, null) ?: return false
         // The switch only lasts for the version that crashed; an update gets a fresh try.
