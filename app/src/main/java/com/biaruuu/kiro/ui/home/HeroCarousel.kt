@@ -291,7 +291,7 @@ private fun PhoneHeroPage(
             // Slanted age tile, English audio and subtitle chips, then the genres.
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 22.dp)) {
                 AgeTile(ageFor(tmdb, anime))
-                Spacer(Modifier.width(10.dp))
+                com.biaruuu.kiro.ui.components.DiamondDot()
                 AudioSubLine(isDub, color = Color(0xFFD0D0D0), size = 12, iconSize = 14, gap = 10, shadow = SoftShadow)
                 val genres = remember(anime.id) { heroGenres(anime) }
                 if (genres.isNotEmpty()) {

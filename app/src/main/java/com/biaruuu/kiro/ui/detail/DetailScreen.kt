@@ -117,6 +117,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val Bg = Color(0xFF000000)
 private val MutedText = Color(0xFFA0A0A8)
@@ -286,7 +287,7 @@ private fun DetailContent(
     val nextEp = detail?.nextEpisode ?: 0
     val nextAt = detail?.nextAiringAt ?: 0L
     val released = remember(episodes, nextEp, anime.status) {
-        releasedEpisodes(episodes, nextEp, anime.status)
+        releasedEpisodes(episodes, nextEp, anime.status).distinctBy { it.number }
     }
     val releasedAsc = remember(released) { released.sortedBy { it.number } }
     val downloads by com.biaruuu.kiro.data.Downloads.items.collectAsState()
@@ -373,6 +374,14 @@ private fun DetailContent(
     fun playEpisode(number: Int) {
         if (number in watchedEps) rewatch = number else onPlay(anime.id, number)
     }
+    // TagalogDub.lookup can wait on its first snapshot, so it never runs while the list is drawing.
+    val dubbedEpisodes by produceState(emptySet<Int>(), dubbed, released) {
+        value = if (!dubbed) emptySet() else withContext(kotlinx.coroutines.Dispatchers.IO) {
+            released.filter {
+                com.biaruuu.kiro.data.TagalogDub.lookup(anime.id, it.number, listOf(anime.displayTitle)) != null
+            }.map { it.number }.toSet()
+        }
+    }
     val nowSeconds by produceState(System.currentTimeMillis() / 1000) {
         while (true) {
             delay(1_000)
@@ -417,30 +426,28 @@ private fun DetailContent(
     }
     val hazeState = remember { HazeState() }
     val blurOn = remember { !com.biaruuu.kiro.data.CrashLog.blurDisabled(context.applicationContext) }
-    // Checks which audio / subtitle sources the visible episodes (plus the next 3) really have, 2 at a time.
-    // Scrolling away cancels the work that is no longer needed.
+    // Checks which audio / subtitle sources the visible episodes (plus the next 2) really have. It waits until
+    // scrolling has stopped for half a second, works one episode at a time in the background, and is cancelled as
+    // soon as scrolling starts again or the page closes.
+    LaunchedEffect(anime.id) { com.biaruuu.kiro.data.LangFacts.preload(context) }
     LaunchedEffect(anime.id, released, episodeCols) {
-        androidx.compose.runtime.snapshotFlow {
+        androidx.compose.runtime.snapshotFlow { listState.isScrollInProgress }.collectLatest { scrolling ->
+            if (scrolling) return@collectLatest
+            delay(500)
             val keys = listState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? Int }
-            if (keys.isEmpty()) emptyList() else {
-                val first = released.indexOfFirst { it.number == keys.min() }
-                val last = released.indexOfFirst { it.number == keys.max() }
-                if (first < 0 || last < 0) emptyList()
-                else released.subList(first, minOf(released.size, last + episodeCols + 3)).map { it.number }
-            }
-        }.distinctUntilChanged().collectLatest { numbers ->
-            kotlinx.coroutines.coroutineScope {
-                numbers.forEach { n ->
-                    launch {
-                        com.biaruuu.kiro.data.LangFacts.ensureEpisode(
-                            context,
-                            com.biaruuu.kiro.data.stream.StreamRequest(
-                                anime.id, n, anime.displayTitle, anime.titleEnglish, anime.titleRomaji,
-                                anime.seasonYear, detail?.malId ?: 0, anime.episodes,
-                            ),
-                        )
-                    }
-                }
+            if (keys.isEmpty()) return@collectLatest
+            val first = released.indexOfFirst { it.number == keys.min() }
+            val last = released.indexOfFirst { it.number == keys.max() }
+            if (first < 0 || last < 0) return@collectLatest
+            val numbers = released.subList(first, minOf(released.size, last + episodeCols + 2)).map { it.number }
+            for (n in numbers) {
+                com.biaruuu.kiro.data.LangFacts.ensureEpisode(
+                    context,
+                    com.biaruuu.kiro.data.stream.StreamRequest(
+                        anime.id, n, anime.displayTitle, anime.titleEnglish, anime.titleRomaji,
+                        anime.seasonYear, detail?.malId ?: 0, anime.episodes,
+                    ),
+                )
             }
         }
     }
@@ -450,7 +457,7 @@ private fun DetailContent(
     BackHandler(enabled = showSeasons) { showSeasons = false }
 
     Box(modifier = Modifier.fillMaxSize()) {
-      Box(modifier = Modifier.fillMaxSize().then(if (blurOn) Modifier.hazeSource(state = hazeState) else Modifier)) {
+      Box(modifier = Modifier.fillMaxSize()) {
         // ---- Fixed hero: textless art (and trailer). It stays put and darkens while the page scrolls over it ----
         Box(modifier = Modifier.fillMaxWidth().height(heroHeight).align(Alignment.TopCenter).clipToBounds().background(Color.Black)) {
             com.biaruuu.kiro.ui.components.HdArtwork(anime, Modifier.fillMaxSize(), alignment = Alignment.TopCenter)
@@ -495,7 +502,7 @@ private fun DetailContent(
         }
 
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().then(if (blurOn) Modifier.hazeSource(state = hazeState) else Modifier),
             state = listState,
             contentPadding = sidePad,
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -553,10 +560,10 @@ private fun DetailContent(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                         AgeTile(ageFor(meta, anime))
-                        Spacer(Modifier.width(12.dp))
+                        com.biaruuu.kiro.ui.components.DiamondDot()
                         AudioSubLine(dubbed = dubbed, color = MutedText, size = 13, iconSize = 16)
                     }
-                    val genres = heroGenres(anime)
+                    val genres = remember(anime.id) { heroGenres(anime) }
                     if (genres.isNotEmpty()) {
                         Spacer(Modifier.height(8.dp))
                         Text(
@@ -723,9 +730,7 @@ private fun DetailContent(
                     Row(Modifier.widthIn(max = gridMax).fillMaxWidth().padding(horizontal = if (episodeCols > 1) 8.dp else 0.dp)) {
                         group.forEach { episode ->
                             Box(Modifier.weight(1f)) {
-                                val episodeDubbed = remember(dubbed, episode.number) {
-                                    dubbed && com.biaruuu.kiro.data.TagalogDub.lookup(anime.id, episode.number, listOf(anime.displayTitle)) != null
-                                }
+                                val episodeDubbed = episode.number in dubbedEpisodes
                                 val fact = com.biaruuu.kiro.ui.components.rememberEpisodeLangs(anime.id, episode.number)
                                 EpisodeRow(
                                     episode,
@@ -831,7 +836,7 @@ private fun DetailContent(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp).alpha(frost),
+                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp).graphicsLayer { alpha = frost },
                     )
                     Box {
                         Box(
@@ -1097,8 +1102,14 @@ private fun EpisodeRow(
         ) {
             val thumb = episode.thumbnailUrl ?: fallbackImage
             if (thumb != null) {
+                val ctx = LocalContext.current
+                val density = LocalDensity.current
+                val model = remember(thumb, thumbWidth) {
+                    val w = with(density) { thumbWidth.roundToPx() }
+                    coil.request.ImageRequest.Builder(ctx).data(thumb).size(w, w * 9 / 16).crossfade(false).build()
+                }
                 AsyncImage(
-                    model = thumb,
+                    model = model,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize().alpha(if (watched) 0.55f else 1f),

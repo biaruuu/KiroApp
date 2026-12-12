@@ -1,3 +1,12 @@
+## [1.0.51]
+
+- Details page scrolling: removed the blur that was sitting over the trailer video, and made the background language checks wait until you stop scrolling, run one at a time, and never crash the page if a source fails.
+- Language checks no longer redraw every episode when one finishes, and their results are saved in the background.
+- Episode lists no longer look up Filipino dubs while drawing, thumbnails are loaded at their on-screen size, and duplicate episode numbers are ignored.
+- Small diamond between the age tile and the language chips on the hero and the details page.
+- Cards keep the EN audio and EN subtitle chips. On the details page, each episode's chips still come from the audio sources found for it, dimmed until checked.
+- Test build: not yet checked on a device.
+
 ## [1.0.50]
 
 - The "EN" audio and "EN" subtitle chips are back on every card, the hero and the details page, exactly as before, with "FIL" added for shows in the Filipino dub library. The Kitsu lookup is gone.

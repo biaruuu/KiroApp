@@ -26,6 +26,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -100,12 +101,24 @@ fun AudioSubLine(
     }
 }
 
-/** What the streams of one episode really offer (null until checked); keeps the row up to date as facts arrive. */
+/** What the streams of one episode really offer (null until checked). Only this episode's row recomposes when it changes. */
 @Composable
 fun rememberEpisodeLangs(animeId: Int, episode: Int): com.biaruuu.kiro.data.EpFact? {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val version by com.biaruuu.kiro.data.LangFacts.version.collectAsState()
-    return remember(animeId, episode, version) { com.biaruuu.kiro.data.LangFacts.episode(context, animeId, episode) }
+    val flow = remember(animeId, episode) { com.biaruuu.kiro.data.LangFacts.flow(animeId, episode) }
+    val fact by flow.collectAsState()
+    return fact
+}
+
+/** Small diamond (a square turned 45 degrees) between the age tile and the language chips. */
+@Composable
+fun DiamondDot(modifier: Modifier = Modifier, color: Color = Color(0xFF8E8E93)) {
+    Box(
+        modifier = modifier
+            .padding(horizontal = 10.dp)
+            .size(6.dp)
+            .graphicsLayer { rotationZ = 45f }
+            .background(color),
+    )
 }
 
 @Composable
