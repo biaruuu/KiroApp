@@ -152,9 +152,9 @@ private fun SplashScreen() {
         contentAlignment = Alignment.Center,
     ) {
         androidx.compose.foundation.Image(
-            painter = androidx.compose.ui.res.painterResource(R.drawable.kiro_logo),
+            painter = androidx.compose.ui.res.painterResource(R.drawable.ic_kiro_logo),
             contentDescription = "Kiro",
-            modifier = Modifier.width(192.dp).graphicsLayer { this.alpha = alpha.value },
+            modifier = Modifier.width(112.dp).graphicsLayer { this.alpha = alpha.value },
         )
     }
 }

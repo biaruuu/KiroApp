@@ -81,20 +81,20 @@ private fun NavItem(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Box(modifier = Modifier.height(30.dp), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.height(24.dp), contentAlignment = Alignment.Center) {
             if (destination.avatar) {
                 val profile by com.biaruuu.kiro.data.ProfileRepository.profile.collectAsState()
                 Box(
-                    Modifier.size(28.dp).clip(CircleShape).then(if (selected) Modifier.border(2.dp, KiroBlue, CircleShape) else Modifier),
+                    Modifier.size(24.dp).clip(CircleShape).then(if (selected) Modifier.border(2.dp, KiroBlue, CircleShape) else Modifier),
                 ) {
-                    com.biaruuu.kiro.ui.auth.Avatar(profile.avatar, profile.username.ifBlank { "K" }, 28.dp)
+                    com.biaruuu.kiro.ui.auth.Avatar(profile.avatar, profile.username.ifBlank { "K" }, 24.dp)
                 }
             } else {
                 Icon(
                     painter = painterResource(if (selected) destination.iconSelected else destination.icon),
                     contentDescription = null,
                     tint = tint,
-                    modifier = Modifier.size(28.dp),
+                    modifier = Modifier.size(24.dp),
                 )
             }
             if (destination.count > 0) {
@@ -134,7 +134,7 @@ private fun NavItem(
             lineHeight = 14.sp,
             fontWeight = FontWeight.Normal,
             maxLines = 1,
-            modifier = Modifier.padding(top = 2.dp),
+            modifier = Modifier.padding(top = 4.dp),
         )
     }
 }
@@ -152,7 +152,7 @@ fun KiroBottomBar(
             modifier = Modifier
                 .navigationBarsPadding()
                 .fillMaxWidth()
-                .height(64.dp),
+                .height(56.dp),
         ) {
             destinations.forEachIndexed { index, destination ->
                 NavItem(

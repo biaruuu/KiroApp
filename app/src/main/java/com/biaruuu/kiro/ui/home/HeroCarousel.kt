@@ -88,8 +88,8 @@ private const val ART_RATIO = 1.02f
  */
 private val PhoneTextBlock = 229.dp
 
-/** Soft shadow under hero text so it stays readable on bright art: 1 dp down, 6 dp blur, black at 70%. */
-private val SoftShadow = Shadow(color = Color.Black.copy(alpha = 0.7f), offset = Offset(0f, 2f), blurRadius = 12f)
+/** Soft shadow under hero text so it stays readable on bright art: 1 dp down, 2 dp blur, black at 50%. */
+private val SoftShadow = Shadow(color = Color.Black.copy(alpha = 0.5f), offset = Offset(0f, 2f), blurRadius = 5f)
 
 private val TextShadow = Shadow(
     color = Color.Black.copy(alpha = 0.75f),
@@ -281,7 +281,7 @@ private fun PhoneHeroPage(
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 22.dp)) {
                 AgeTile(ageFor(tmdb, anime))
                 Spacer(Modifier.width(10.dp))
-                AudioSubLine(isDub, color = Color(0xFFBBBBBB), size = 14, iconSize = 16, gap = 10, shadow = SoftShadow)
+                AudioSubLine(isDub, color = Color(0xFFA0A0A8), size = 12, iconSize = 14, gap = 10, shadow = SoftShadow)
                 val genres = remember(anime.id) { heroGenres(anime) }
                 if (genres.isNotEmpty()) {
                     Spacer(Modifier.width(10.dp))
@@ -413,17 +413,9 @@ private fun WideHeroPage(
     }
 }
 
-/** Genre and demographic names that read well in the hero line; AniList tags are only used when they are one of these. */
-private val GenreTags = setOf(
-    "Shounen", "Shonen", "Seinen", "Shoujo", "Josei", "Villain", "Villainess", "Anti-Hero", "Time Travel", "Reincarnation",
-    "Sci-Fi", "Slice of Life", "Fantasy", "Romance", "Drama", "Comedy", "Action", "Adventure", "Supernatural",
-    "Mystery", "Thriller", "Horror", "Sports", "Music", "Mecha", "Isekai", "School", "Magic", "Military",
-    "Historical", "Parody", "Psychological", "Super Power", "Martial Arts", "Samurai", "Vampire", "Demons", "Space",
-)
-
-/** Up to six names: the AniList genres first, then the strongest tags that read like genres. */
+/** Up to six names: the AniList genres first, then the strongest non-spoiler tags (rank 60+), as Crunchyroll mixes genres and themes. */
 private fun heroGenres(anime: Anime): List<String> =
-    (anime.genres + com.biaruuu.kiro.data.AniListApi.tagsFor(anime.id).filter { it in GenreTags })
+    (anime.genres + com.biaruuu.kiro.data.AniListApi.tagsFor(anime.id))
         .distinctBy { it.lowercase() }
         .take(6)
 
@@ -435,7 +427,7 @@ private fun heroGenres(anime: Anime): List<String> =
 private fun GenreLine(genres: List<String>, modifier: Modifier = Modifier) {
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val base = androidx.compose.material3.LocalTextStyle.current.copy(
-        fontSize = 14.sp, lineHeight = 18.sp, fontFamily = com.biaruuu.kiro.ui.theme.CrBody, shadow = SoftShadow,
+        fontSize = 13.sp, lineHeight = 16.sp, fontFamily = com.biaruuu.kiro.ui.theme.CrBody, shadow = SoftShadow,
     )
     BoxWithConstraints(modifier) {
         val maxPx = constraints.maxWidth
@@ -453,7 +445,7 @@ private fun GenreLine(genres: List<String>, modifier: Modifier = Modifier) {
             }
         }
         Text(
-            text, style = base, color = Color(0xFFBBBBBB), maxLines = if (oneLine) 1 else 2, softWrap = !oneLine,
+            text, style = base, color = Color(0xFFA0A0A8), maxLines = if (oneLine) 1 else 2, softWrap = !oneLine,
             textAlign = if (oneLine) TextAlign.Start else TextAlign.Center, modifier = Modifier.fillMaxWidth(),
         )
     }

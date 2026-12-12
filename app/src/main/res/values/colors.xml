@@ -2,4 +2,5 @@
 <resources>
     <color name="kiro_background">#000000</color>
     <color name="kiro_primary">#7B6CF6</color>
+    <color name="kiro_icon_blue">#3D8BFF</color>
 </resources>

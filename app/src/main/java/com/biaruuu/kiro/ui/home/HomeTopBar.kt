@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -78,17 +77,11 @@ fun HomeTopBar(
                 modifier = Modifier.fillMaxWidth().statusBarsPadding().height(HomeTopBarHeight).padding(start = 16.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // The app's own mark, bare (no disc behind it), 36 dp.
-                Box(
-                    modifier = Modifier.size(32.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    // The mark fills about 32 dp (the reference logo circle is 32 dp); the drawable has padding, so it is scaled up.
-                    Icon(
-                        painterResource(R.drawable.ic_launcher_foreground), contentDescription = "Kiro",
-                        tint = Color.Unspecified, modifier = Modifier.requiredSize(100.dp),
-                    )
-                }
+                // The Kiro logo: a blue circle with a white K, exactly 32 dp.
+                Icon(
+                    painterResource(R.drawable.ic_kiro_logo), contentDescription = "Kiro",
+                    tint = Color.Unspecified, modifier = Modifier.size(32.dp),
+                )
                 Box(Modifier.weight(1f))
                 IconButton(onClick = onNotifications, modifier = Modifier.size(44.dp)) {
                     Box(contentAlignment = Alignment.Center) {

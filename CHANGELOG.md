@@ -1,3 +1,10 @@
+## [1.0.45]
+
+- New Kiro logo: a blue circle with a bold white K. It is used in the Home header (32 dp, much smaller than before), on the app icon (including the themed icon) and on the launch screen.
+- Bottom bar is shorter (56 dp) with smaller icons (24 dp), closer to the reference.
+- Hero details: smaller "EN" labels and language icons, genres in a muted gray at a smaller size, and no more foggy shadow behind them. Genres now also show the strongest themes, up to six names.
+- Test build: not yet checked on a device.
+
 ## [1.0.44]
 
 - Hero: the artwork now stays visible behind the logo, the details, the description and the button, with only a light fade at the bottom, so it is no longer a dark block. Hero art prefers an image with no title drawn into it, so the title is not shown twice.
