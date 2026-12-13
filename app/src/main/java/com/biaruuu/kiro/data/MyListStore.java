@@ -92,6 +92,30 @@ public final class MyListStore {
         return nowInList;
     }
 
+    /** Saves (or removes) a title from raw fields, for screens that have no Anime object. */
+    public static void setSaved(@NonNull Context context, int id, String title, String poster, int score, boolean saved) {
+        if (!CloudSync.allowed(context)) return;
+        if (!saved) {
+            remove(context, id);
+            return;
+        }
+        if (isInList(context, id)) return;
+        SharedPreferences p = prefs(context);
+        JSONObject list = read(p, KEY_LIST);
+        try {
+            JSONObject entry = new JSONObject();
+            entry.put("title", title != null ? title : "");
+            entry.put("poster", poster != null ? poster : "");
+            entry.put("at", System.currentTimeMillis());
+            entry.put("score", score);
+            list.put(String.valueOf(id), entry);
+        } catch (JSONException ignored) {
+            return;
+        }
+        p.edit().putString(KEY_LIST, list.toString()).apply();
+        CloudSync.libraryChanged(context);
+    }
+
     /** Everything in My List, in no particular order (the Library tab sorts it). */
     @NonNull
     public static List<Entry> all(@NonNull Context context) {

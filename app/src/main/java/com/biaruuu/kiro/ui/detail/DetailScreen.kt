@@ -123,6 +123,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import com.biaruuu.kiro.ui.components.fitSp
 import kotlinx.coroutines.withContext
 
 private val Bg = Color(0xFF000000)
@@ -132,24 +133,6 @@ private val TabDivider = Color(0xFF242529)
 private val GenreText = Color(0xFFDBDBDB)
 private val ChipText = Color(0xFFBCBCBC)
 
-/**
- * The sp size at which [text] (measured at font scale 1) is exactly [targetDp] wide. Used to match measured label
- * widths whatever the font's own proportions are; the system font scale still applies on top when drawing.
- */
-@Composable
-private fun fitSp(text: String, targetDp: Float, family: androidx.compose.ui.text.font.FontFamily, weight: FontWeight): androidx.compose.ui.unit.TextUnit {
-    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-    val density = LocalDensity.current
-    return remember(text, targetDp, family, weight, density.density) {
-        val d = androidx.compose.ui.unit.Density(density.density, 1f)
-        val w = measurer.measure(
-            androidx.compose.ui.text.AnnotatedString(text),
-            androidx.compose.ui.text.TextStyle(fontFamily = family, fontWeight = weight, fontSize = 100.sp),
-            softWrap = false, maxLines = 1, density = d,
-        ).size.width
-        (if (w > 0) 100f * targetDp * density.density / w else 14f).coerceIn(9f, 24f).sp
-    }
-}
 private val SheetBackground = com.biaruuu.kiro.ui.theme.KiroSurface
 private val CrSheet = Color(0xFF26262B)
 private val ThumbBackground = com.biaruuu.kiro.ui.theme.KiroSurfaceHigh
@@ -163,6 +146,7 @@ fun DetailScreen(
     onOpenAnime: (Int) -> Unit,
     onMore: (Int) -> Unit,
     onPlay: (animeId: Int, episode: Int) -> Unit,
+    onCreateKirolist: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val vm: DetailViewModel = viewModel(key = "detail-$animeId", factory = DetailViewModel.Factory(animeId))
@@ -193,6 +177,7 @@ fun DetailScreen(
                     onOpenAnime = onOpenAnime,
                     onMore = onMore,
                     onPlay = onPlay,
+                    onCreateKirolist = onCreateKirolist,
                     episodesFromState = state.episodes,
                     seasonsFromState = state.seasons,
                     similar = state.similar,
@@ -237,6 +222,7 @@ private fun DetailContent(
     onOpenAnime: (Int) -> Unit,
     onMore: (Int) -> Unit,
     onPlay: (Int, Int) -> Unit,
+    onCreateKirolist: () -> Unit,
     episodesFromState: List<EpisodeInfo>,
     seasonsFromState: List<SeasonEntry>,
     similar: List<Anime>,
@@ -301,6 +287,7 @@ private fun DetailContent(
     var showStatus by rememberSaveable { mutableStateOf(false) }
     var showSort by rememberSaveable { mutableStateOf(false) }
     var showMenu by rememberSaveable { mutableStateOf(false) }
+    var showKirolists by rememberSaveable { mutableStateOf(false) }
     var confirmAll by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val cloudVersion by com.biaruuu.kiro.data.CloudSync.version.collectAsState()
@@ -403,7 +390,7 @@ private fun DetailContent(
         inList = MyListStore.toggle(context, anime)
         com.biaruuu.kiro.ui.i18n.I18nToast.make(
             context,
-            if (inList) "Added to Favourites" else "Removed from Favourites",
+            if (inList) "Added to Watchlist" else "Removed from Watchlist",
             Toast.LENGTH_SHORT,
         ).show()
     }
@@ -948,8 +935,12 @@ private fun DetailContent(
                                 onClick = { showMenu = false; showRating = true },
                             )
                             DropdownMenuItem(
-                                text = { Text(if (inList) "Remove from Favourites" else "Add to Favourites", color = Color.White, fontFamily = CrBody) },
+                                text = { Text(if (inList) "Remove from Watchlist" else "Add to Watchlist", color = Color.White, fontFamily = CrBody) },
                                 onClick = { showMenu = false; toggleList() },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Add to Kirolist", color = Color.White, fontFamily = CrBody) },
+                                onClick = { showMenu = false; showKirolists = true },
                             )
                             DropdownMenuItem(
                                 text = { Text("Share", color = Color.White, fontFamily = CrBody) },
@@ -1021,6 +1012,12 @@ private fun DetailContent(
         }
     }
 
+    if (showKirolists) {
+        com.biaruuu.kiro.ui.library.AddToKirolistSheet(
+            animeId = anime.id, title = anime.displayTitle, poster = anime.posterUrl ?: "",
+            onDismiss = { showKirolists = false }, onCreate = onCreateKirolist,
+        )
+    }
     if (showRating) {
         RatingSheet(
             current = rating,

@@ -400,9 +400,11 @@ private fun KiroScaffold() {
                     onOpenAnime = { backStack.add("d:$it") },
                     onContinue = { id, ep -> openRoute("p:$id:$ep") },
                     refreshKey = backStack.size,
-                    onCustomize = { backStack.add("s:customize") },
                     onOpenDownloads = { backStack.add("dl:$it") },
                     openDownloadsKey = openDownloadsKey,
+                    onOpenRoute = { backStack.add(it) },
+                    onSearch = { backStack.clear(); selectTab(TAB_SEARCH) },
+                    onBrowse = { backStack.clear(); selectTab(TAB_SEARCH) },
                     modifier = contentModifier,
                 )
                 TAB_SIMULCAST -> com.biaruuu.kiro.ui.theme.CrunchyrollType {
@@ -445,7 +447,25 @@ private fun KiroScaffold() {
     } else if (top != null) {
         val parts = top.split(":")
         val id = parts.getOrNull(1)?.toIntOrNull()
-        if (parts[0] == "s") {
+        if (parts[0] == "ls") {
+            val pop = { backStack.removeAt(backStack.lastIndex) }
+            if (parts.getOrNull(1) == "filter") com.biaruuu.kiro.ui.library.FilterPage(onBack = { pop() })
+            else com.biaruuu.kiro.ui.library.SortPage(onBack = { pop() })
+        } else if (parts[0] == "kl") {
+            val pop = { backStack.removeAt(backStack.lastIndex) }
+            when (parts.getOrNull(1)) {
+                "create" -> com.biaruuu.kiro.ui.library.KirolistFormPage(renameId = null, onBack = { pop() })
+                "rename" -> com.biaruuu.kiro.ui.library.KirolistFormPage(renameId = parts.getOrNull(2), onBack = { pop() })
+                else -> com.biaruuu.kiro.ui.library.KirolistPage(
+                    listId = parts.getOrNull(2) ?: "",
+                    onBack = { pop() },
+                    onOpenAnime = { backStack.add("d:$it") },
+                    onSearch = { backStack.clear(); selectTab(TAB_SEARCH) },
+                    onBrowse = { backStack.clear(); selectTab(TAB_SEARCH) },
+                    onRename = { backStack.add("kl:rename:$it") },
+                )
+            }
+        } else if (parts[0] == "s") {
             SettingsPage(
                 page = parts.getOrNull(1) ?: "",
                 onBack = { backStack.removeAt(backStack.lastIndex) },
@@ -476,6 +496,7 @@ private fun KiroScaffold() {
                     onBack = { pop() },
                     onOpenAnime = { backStack.add("d:$it") },
                     onMore = { backStack.add("m:$it") },
+                    onCreateKirolist = { backStack.add("kl:create") },
                     onPlay = { anime, episode -> openRoute("p:$anime:$episode") },
                     modifier = overlay,
                 )
@@ -528,5 +549,9 @@ private fun KiroScaffold() {
             }
         }
     }
+    com.biaruuu.kiro.ui.components.KiroToastHost(
+        bottomExtra = if (!useRail && tab != TAB_COMMUNITY && backStack.isEmpty()) 56.dp else 0.dp,
+        modifier = Modifier.align(Alignment.BottomCenter),
+    )
     }
 }

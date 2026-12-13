@@ -1,3 +1,14 @@
+## [1.0.55]
+
+- My Lists is redone in the new style. The tabs are now Watchlist, Kirolists, History and Downloads, with a search button in the header.
+- Watchlist shows each title as a row with its poster, "Start Watching / Resume Watching / Rewatch" line, a heart and a three-dot menu. A sort button and a filter button sit above the list.
+- New Sort page (Recent Activity, Date Watched, Date Added, Alphabetical, Average Rating, with an order choice) and a Filter page (All, Favourites, Watching, Plan to watch, On hold, Dropped). Your choice is remembered.
+- New Kirolists: make up to 10 lists of your own, rename or delete them, and add titles from an anime's page ("Add to Kirolist" in its menu).
+- Confirmations now appear as a white bar at the bottom ("Added to ...", "... successfully created") for everything in My Lists.
+- The details menu now says Watchlist instead of Favourites.
+- The old Completed, Rated and per-status tabs and the profile header are gone from My Lists (your data is kept).
+- Test build: not yet checked on a device.
+
 ## [1.0.54]
 
 - Fixed the details page tabs: "More Like This" was hidden and the blue underline stretched across the whole screen. Both tabs now sit left-aligned with an underline only under the selected one.
