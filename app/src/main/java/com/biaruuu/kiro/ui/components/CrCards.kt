@@ -133,7 +133,7 @@ fun ageFor(meta: TmdbMeta?, anime: Anime): String {
 
 /** Slanted age tile ("/" lean): 18 dp tall, at least 34 dp wide, dark gray, bold italic white text. */
 @Composable
-fun AgeTile(text: String, modifier: Modifier = Modifier) {
+fun AgeTile(text: String, modifier: Modifier = Modifier, minWidth: androidx.compose.ui.unit.Dp = 34.dp) {
     val slant = with(androidx.compose.ui.platform.LocalDensity.current) { 5.dp.toPx() }
     val shape = remember(slant) {
         androidx.compose.foundation.shape.GenericShape { size, _ ->
@@ -143,10 +143,10 @@ fun AgeTile(text: String, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .height(18.dp)
-            .widthIn(min = 34.dp)
+            .widthIn(min = minWidth)
             .clip(shape)
             .background(Color(0xFF3A3A3F))
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = if (minWidth < 34.dp) 4.dp else 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(text, color = Color.White, fontSize = 13.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, maxLines = 1, softWrap = false)

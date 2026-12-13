@@ -1,3 +1,14 @@
+## [1.0.53]
+
+- Details page header now follows the reference layout: the title art sits lower (about half way down the screen), is smaller, and the picture fades into black just below it.
+- Age tile is slightly narrower, language chips are closer together, and genres and chips are brighter.
+- Rating row has white stars, a bold score and a small filled arrow. My List and Share are blue with a proper share icon, closer together. More Details is smaller. Spacing between these rows is tighter.
+- Episodes / More Like This tabs are now left-aligned and sized to their text, with smaller text and a thin divider.
+- The season row now shows for every title (the arrow and Seasons page only appear when there is more than one season). Sort uses the three-bar icon and Download All is smaller.
+- Watched episodes dim their thumbnail and show the replay icon and a "Watched" label; episode titles stay white.
+- Bottom bar: the button ends where the reference does, with an outlined play icon, and the round button uses a bookmark-with-check icon.
+- Test build: not yet checked on a device.
+
 ## [1.0.52]
 
 - The small diamonds are gone.

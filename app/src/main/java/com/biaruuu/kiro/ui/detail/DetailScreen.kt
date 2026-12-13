@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -123,8 +124,29 @@ import kotlinx.coroutines.withContext
 
 private val Bg = Color(0xFF000000)
 private val MutedText = Color(0xFFA0A0A8)
-private val TabMuted = Color(0xFF8E8E93)
-private val TabDivider = Color(0xFF2A2A2A)
+private val TabMuted = Color(0xFFA1A1A1)
+private val TabDivider = Color(0xFF242529)
+private val GenreText = Color(0xFFDBDBDB)
+private val ChipText = Color(0xFFBCBCBC)
+
+/**
+ * The sp size at which [text] (measured at font scale 1) is exactly [targetDp] wide. Used to match measured label
+ * widths whatever the font's own proportions are; the system font scale still applies on top when drawing.
+ */
+@Composable
+private fun fitSp(text: String, targetDp: Float, family: androidx.compose.ui.text.font.FontFamily, weight: FontWeight): androidx.compose.ui.unit.TextUnit {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = LocalDensity.current
+    return remember(text, targetDp, family, weight, density.density) {
+        val d = androidx.compose.ui.unit.Density(density.density, 1f)
+        val w = measurer.measure(
+            androidx.compose.ui.text.AnnotatedString(text),
+            androidx.compose.ui.text.TextStyle(fontFamily = family, fontWeight = weight, fontSize = 100.sp),
+            softWrap = false, maxLines = 1, density = d,
+        ).size.width
+        (if (w > 0) 100f * targetDp * density.density / w else 14f).coerceIn(9f, 24f).sp
+    }
+}
 private val SheetBackground = com.biaruuu.kiro.ui.theme.KiroSurface
 private val CrSheet = Color(0xFF26262B)
 private val ThumbBackground = com.biaruuu.kiro.ui.theme.KiroSurfaceHigh
@@ -224,13 +246,24 @@ private fun DetailContent(
     val density = LocalDensity.current
     val wide = config.screenWidthDp >= 600
     val landscape = config.screenWidthDp > config.screenHeightDp
-    // 1.07 x width, but never taller than 62% of the screen (55% in landscape) and 560 dp on tablets, so the
-    // logo and meta row always start on the first screen.
-    val heroHeight = minOf(
-        (config.screenWidthDp * 1.07f).dp,
-        (config.screenHeightDp * (if (landscape) 0.55f else 0.62f)).dp,
+    // The logo's bottom edge sits at 52.6% of the window height (55% in landscape), at most 1.17 x width and 560 dp
+    // (measured on the reference: 421 dp on a 360 x 800 dp screen). The art then melts into black 40 dp lower.
+    val windowInfo = androidx.compose.ui.platform.LocalWindowInfo.current
+    val windowHeightDp = with(density) { windowInfo.containerSize.height.toDp() }.let {
+        if (it.value > 100f) it else config.screenHeightDp.dp
+    }
+    val logoBottom = minOf(
+        windowHeightDp * (if (landscape) 0.55f else 0.526f),
+        (config.screenWidthDp * 1.17f).dp,
         560.dp,
     )
+    val heroHeight = logoBottom + 40.dp
+    val logoWidth = (config.screenWidthDp * 0.59f).dp.coerceAtMost(380.dp)
+    val actionSp = fitSp("My List", 35f, CrBody, FontWeight.SemiBold)
+    val moreSp = fitSp("More Details", 72.5f, CrBrand, FontWeight.Bold)
+    val downloadAllSp = fitSp("Download All", 76.5f, CrBrand, FontWeight.Bold)
+    val ctaSp = fitSp("Rewatch E1", 86f, CrBrand, FontWeight.Bold)
+    val seasonSp = fitSp("Season 1 Part 1", 113f, CrBrand, FontWeight.Bold)
     // The video is 16:9. Make it just big enough to cover the hero (like CSS "cover"), centered
     // and clipped, so it fills the hero from top to bottom instead of sitting in a strip.
     val coverWidth = maxOf(config.screenWidthDp.dp, heroHeight * (16f / 9f)) * 1.08f
@@ -414,8 +447,8 @@ private fun DetailContent(
     }
     // The art is a fixed layer; the first list item is a see-through spacer, so scrolling it away is the scroll
     // distance that dims the art. Everything after the spacer (logo, meta, tabs, episodes) slides over the art.
-    val logoZone = 120.dp
-    val spacerHeight = (heroHeight - logoZone).coerceAtLeast(120.dp)
+    // The logo box is a fixed 64 dp (bottom-aligned, then 8 dp padding), so the logo's bottom edge is spacer + 64 dp.
+    val spacerHeight = (logoBottom - 64.dp).coerceAtLeast(120.dp)
     val spacerPx = with(density) { spacerHeight.toPx() }
     val dim by remember(spacerPx) {
         derivedStateOf {
@@ -529,13 +562,18 @@ private fun DetailContent(
             // Clear over the top, then melts into black behind the logo.
             Box(
                 modifier = Modifier.matchParentSize().background(
-                    Brush.verticalGradient(
-                        0f to Color.Transparent,
-                        0.5f to Color.Transparent,
-                        0.75f to Bg.copy(alpha = 0.7f),
-                        0.92f to Bg,
-                        1f to Bg,
-                    ),
+                    run {
+                        val total = heroHeight.value
+                        val l = logoBottom.value
+                        fun at(y: Float) = (y / total).coerceIn(0f, 1f)
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            at(l - 80f) to Color.Transparent,
+                            at(l - 20f) to Bg.copy(alpha = 0.55f),
+                            at(l + 10f) to Bg.copy(alpha = 0.92f),
+                            1f to Bg,
+                        )
+                    },
                 ),
             )
             // Darkens as the page scrolls over it.
@@ -554,15 +592,15 @@ private fun DetailContent(
             item(key = "logo") {
                 Box(
                     modifier = Modifier.widthIn(max = ContentMax).fillMaxWidth()
-                        .padding(horizontal = 16.dp).padding(bottom = 8.dp),
+                        .padding(horizontal = 16.dp).padding(bottom = 8.dp).height(64.dp),
                     contentAlignment = Alignment.BottomCenter,
                 ) {
                     TitleLogo(
                         logoUrl = meta?.logoUrl,
                         contentDescription = anime.displayTitle,
                         alignment = Alignment.BottomCenter,
-                        maxHeight = 96.dp,
-                        modifier = Modifier.fillMaxWidth(0.8f),
+                        maxHeight = 64.dp,
+                        modifier = Modifier.width(logoWidth),
                     ) {
                         Text(
                             anime.displayTitle,
@@ -572,7 +610,7 @@ private fun DetailContent(
                             fontSize = 28.sp,
                             lineHeight = 32.sp,
                             textAlign = TextAlign.Center,
-                            maxLines = 3,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -606,35 +644,43 @@ private fun DetailContent(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = if (genres.isEmpty()) Arrangement.Center else Arrangement.Start,
                     ) {
-                        AgeTile(ageFor(meta, anime))
-                        Spacer(Modifier.width(12.dp))
-                        AudioSubLine(dubbed = dubbed, color = MutedText, size = 13, iconSize = 16)
+                        AgeTile(ageFor(meta, anime), minWidth = 30.dp)
+                        Spacer(Modifier.width(8.dp))
+                        AudioSubLine(dubbed = dubbed, color = ChipText, size = 13, iconSize = 16, gap = 8)
                         if (genres.isNotEmpty()) {
-                            Spacer(Modifier.width(12.dp))
+                            Spacer(Modifier.width(16.dp))
                             GenreBlock(genres, Modifier.weight(1f))
                         }
                     }
                     val rate = ratingLabel(anime.averageScore, detail?.ratingCount ?: 0)
                     if (rate != null) {
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(6.dp))
                         Row(
                             modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable { showRating = true }.padding(horizontal = 8.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             StarsRow(anime.averageScore / 20f)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Average: $rate", color = Color.White, fontFamily = CrBody, fontSize = 14.sp, maxLines = 1)
-                            Spacer(Modifier.width(2.dp))
-                            Icon(painterResource(R.drawable.fluent_chevron_down_regular), null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text("Average: ", color = Color.White, fontFamily = CrBody, fontSize = 14.sp, maxLines = 1)
+                            Text(rate.substringBefore(' '), color = Color.White, fontFamily = CrBody, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1)
+                            val count = rate.substringAfter(' ', "")
+                            if (count.isNotEmpty()) {
+                                Spacer(Modifier.width(3.dp))
+                                Text(count, color = Color.White, fontFamily = CrBody, fontSize = 14.sp, maxLines = 1)
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            Icon(painterResource(R.drawable.ic_caret_down_filled), null, tint = Color.White, modifier = Modifier.size(20.dp))
                         }
                     }
                     Spacer(Modifier.height(14.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(40.dp), verticalAlignment = Alignment.Top) {
+                    // Two cells whose centres are 68.5 dp apart, as a pair centred on the screen.
+                    Row(verticalAlignment = Alignment.Top) {
                         CrAction(
                             label = "My List",
                             icon = if (inList) R.drawable.fluent_checkmark_regular else R.drawable.fluent_add_regular,
+                            labelSize = actionSp,
                         ) { toggleList() }
-                        CrAction(label = "Share", icon = R.drawable.fluent_open_regular) { shareAnime() }
+                        CrAction(label = "Share", icon = R.drawable.ic_share_nodes, labelSize = actionSp) { shareAnime() }
                     }
                     // Not a button: finishing an anime earns this shimmering medal automatically.
                     if (completedByMe) {
@@ -651,7 +697,7 @@ private fun DetailContent(
                     }
                     val text = synopsis(anime)
                     if (text.isNotEmpty()) {
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(9.dp))
                         Text(
                             text,
                             color = Color.White,
@@ -668,7 +714,7 @@ private fun DetailContent(
                             color = KiroBlue,
                             fontFamily = CrBrand,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
+                            fontSize = moreSp,
                             modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable { onMore(anime.id) }.padding(horizontal = 8.dp, vertical = 8.dp),
                         )
                     }
@@ -684,25 +730,29 @@ private fun DetailContent(
             }
 
             if (tab == 0) {
-                if (hasSeasons) {
-                    item(key = "season") {
-                        Column(fadeMod.widthIn(max = gridMax).fillMaxWidth()) {
+                // Shown for every title (49 dp + 1 dp divider). The caret and the Seasons page exist only when the
+                // franchise has more than one entry.
+                item(key = "season") {
+                    Column(fadeMod.widthIn(max = gridMax).fillMaxWidth()) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp).height(52.dp),
+                            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 17.dp).height(49.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Row(
-                                modifier = Modifier.weight(1f).clip(RoundedCornerShape(4.dp)).clickable { showSeasons = true },
+                                modifier = Modifier.weight(1f).clip(RoundedCornerShape(4.dp))
+                                    .then(if (hasSeasons) Modifier.clickable { showSeasons = true } else Modifier),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(painterResource(R.drawable.fluent_chevron_down_regular), null, tint = Color.White, modifier = Modifier.size(24.dp))
-                                Spacer(Modifier.width(6.dp))
+                                if (hasSeasons) {
+                                    Icon(painterResource(R.drawable.ic_caret_down_filled), null, tint = Color.White, modifier = Modifier.size(20.dp))
+                                    Spacer(Modifier.width(9.dp))
+                                }
                                 Text(
-                                    seasonName,
+                                    if (hasSeasons) seasonName else if (anime.format == "MOVIE") "Movie" else "Season 1",
                                     color = Color.White,
                                     fontFamily = CrBrand,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 18.sp,
+                                    fontSize = seasonSp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false),
@@ -716,19 +766,18 @@ private fun DetailContent(
                             }
                         }
                         Box(Modifier.fillMaxWidth().height(1.dp).background(TabDivider))
-                        }
                     }
                 }
                 item(key = "controls") {
                     Row(
-                        modifier = fadeMod.widthIn(max = gridMax).fillMaxWidth().padding(start = 4.dp, end = 16.dp).height(48.dp),
+                        modifier = fadeMod.widthIn(max = gridMax).fillMaxWidth().padding(start = 12.dp, end = 10.dp).height(48.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
                             modifier = Modifier.size(44.dp).clip(CircleShape).clickable { showSort = true },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(painterResource(R.drawable.fluent_arrow_sort_regular), "Sort episodes", tint = Color.White, modifier = Modifier.size(24.dp))
+                            Icon(painterResource(R.drawable.ic_sort_bars), "Sort episodes", tint = Color.White, modifier = Modifier.size(24.dp))
                         }
                         Spacer(Modifier.weight(1f))
                         if (released.isNotEmpty()) {
@@ -736,8 +785,8 @@ private fun DetailContent(
                                 modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable { confirmAll = true }.padding(horizontal = 8.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text("Download All", color = Color.White, fontFamily = CrBrand, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                Spacer(Modifier.width(6.dp))
+                                Text("Download All", color = Color.White, fontFamily = CrBrand, fontWeight = FontWeight.Bold, fontSize = downloadAllSp)
+                                Spacer(Modifier.width(8.dp))
                                 Icon(painterResource(R.drawable.fluent_arrow_download_regular), null, tint = Color.White, modifier = Modifier.size(24.dp))
                             }
                         }
@@ -920,7 +969,7 @@ private fun DetailContent(
                     .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
                     .padding(horizontal = 16.dp).padding(top = 24.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Box(
                     modifier = Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp)).background(KiroBlue)
@@ -932,10 +981,10 @@ private fun DetailContent(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (ctaEpisode != null) {
-                            Icon(painterResource(R.drawable.fluent_play_filled), null, tint = Color.Black, modifier = Modifier.size(20.dp))
+                            Icon(painterResource(R.drawable.fluent_play_regular), null, tint = Color.Black, modifier = Modifier.size(22.dp))
                             Spacer(Modifier.width(8.dp))
                         }
-                        Text(ctaLabel, color = Color.Black, fontFamily = CrBrand, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 2, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 8.dp))
+                        Text(ctaLabel, color = Color.Black, fontFamily = CrBrand, fontWeight = FontWeight.Bold, fontSize = ctaSp, maxLines = 2, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 8.dp))
                     }
                 }
                 val saved = inList || status != null
@@ -945,7 +994,7 @@ private fun DetailContent(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        painter = painterResource(if (saved) R.drawable.fluent_checkmark_regular else R.drawable.ic_bookmark_outline),
+                        painter = painterResource(if (saved) R.drawable.ic_bookmark_check else R.drawable.ic_bookmark_outline),
                         contentDescription = "Status",
                         tint = KiroBlue,
                         modifier = Modifier.size(22.dp),
@@ -1012,15 +1061,22 @@ private fun DetailContent(
     }
 }
 
-/** "Episodes | More Like This": Atyp Bold 16 sp, 2 dp blue underline, #8E8E93 when not selected. */
+/**
+ * "Episodes | More Like This", left-aligned: each tab is its text plus 8 dp each side (the text starts at 16 dp),
+ * tabs 9 dp apart, a 2 dp blue underline the width of the selected tab, #A1A1A1 when not selected.
+ */
 @Composable
 private fun DetailTabs(selected: Int, onSelect: (Int) -> Unit) {
+    // Sized so "Episodes" is 54 dp and "More Like This" 83 dp wide (the reference), averaged to one size.
+    val a = fitSp("Episodes", 54f, CrBrand, FontWeight.Bold)
+    val b = fitSp("More Like This", 83f, CrBrand, FontWeight.Bold)
+    val size = ((a.value + b.value) / 2f).sp
     Column(Modifier.fillMaxWidth().background(Bg)) {
-        Row(Modifier.fillMaxWidth().height(48.dp)) {
+        Row(Modifier.fillMaxWidth().height(48.dp).padding(start = 8.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             listOf("Episodes", "More Like This").forEachIndexed { index, label ->
                 val on = index == selected
                 Box(
-                    modifier = Modifier.weight(1f).fillMaxSize().clickable { onSelect(index) },
+                    modifier = Modifier.fillMaxHeight().clickable { onSelect(index) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -1028,8 +1084,9 @@ private fun DetailTabs(selected: Int, onSelect: (Int) -> Unit) {
                         color = if (on) Color.White else TabMuted,
                         fontFamily = CrBrand,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
+                        fontSize = size,
                         maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 8.dp),
                     )
                     if (on) {
                         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp).background(KiroBlue))
@@ -1069,7 +1126,7 @@ private fun GenreBlock(genres: List<String>, modifier: Modifier = Modifier) {
             out
         }
         Text(
-            text, color = MutedText, fontFamily = CrBody, fontSize = 13.sp, lineHeight = 16.sp,
+            text, color = GenreText, fontFamily = CrBody, fontSize = 13.sp, lineHeight = 16.sp,
             textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(),
         )
     }
@@ -1078,16 +1135,16 @@ private fun GenreBlock(genres: List<String>, modifier: Modifier = Modifier) {
 /** Five stars filled to [score] (0..5), halves included. */
 @Composable
 private fun StarsRow(score: Float) {
-    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(2.5.dp)) {
         for (star in 0 until 5) {
             val fill = (score - star).coerceIn(0f, 1f).let { Math.round(it * 2f) / 2f }
-            Box(Modifier.size(18.dp)) {
-                Icon(painterResource(R.drawable.fluent_star_filled), null, tint = Color(0xFF4D4D50), modifier = Modifier.fillMaxSize())
+            Box(Modifier.size(17.dp)) {
+                Icon(painterResource(R.drawable.fluent_star_filled), null, tint = Color(0xFF4A4A4A), modifier = Modifier.fillMaxSize())
                 if (fill > 0f) {
                     Icon(
                         painter = painterResource(R.drawable.fluent_star_filled),
                         contentDescription = null,
-                        tint = KiroBlue,
+                        tint = Color.White,
                         modifier = Modifier.fillMaxSize().drawWithContent {
                             clipRect(right = size.width * fill) { this@drawWithContent.drawContent() }
                         },
@@ -1098,16 +1155,16 @@ private fun StarsRow(score: Float) {
     }
 }
 
-/** Blue 24 dp icon over a 14 sp bold label ("My List", "Share"). */
+/** Blue 24 dp icon over a blue semibold label ("My List", "Share"), in a 68.5 dp wide cell. */
 @Composable
-private fun CrAction(label: String, icon: Int, onClick: () -> Unit) {
+private fun CrAction(label: String, icon: Int, labelSize: androidx.compose.ui.unit.TextUnit, onClick: () -> Unit) {
     Column(
-        modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 4.dp),
+        modifier = Modifier.width(68.5.dp).clip(RoundedCornerShape(4.dp)).clickable(onClick = onClick).padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(painterResource(icon), contentDescription = null, tint = KiroBlue, modifier = Modifier.size(24.dp))
-        Spacer(Modifier.height(4.dp))
-        Text(label, color = Color.White, fontFamily = CrBrand, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
+        Spacer(Modifier.height(8.dp))
+        Text(label, color = KiroBlue, fontFamily = CrBody, fontWeight = FontWeight.SemiBold, fontSize = labelSize, maxLines = 1)
     }
 }
 
@@ -1189,13 +1246,14 @@ private fun EpisodeRow(
                     model = model,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().alpha(if (watched) 0.55f else 1f),
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
             if (watched) {
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
                 Icon(
                     painterResource(R.drawable.ic_replay), contentDescription = "Watch again", tint = Color.White,
-                    modifier = Modifier.align(Alignment.Center).size(24.dp),
+                    modifier = Modifier.align(Alignment.Center).size(22.dp),
                 )
             }
             // Bottom-right corner: "Watched" once seen, otherwise the episode length (AniList's per-episode runtime).
@@ -1204,7 +1262,7 @@ private fun EpisodeRow(
                 Text(
                     corner, color = Color.White, fontFamily = CrBody, fontSize = if (watched) 12.sp else 14.sp, maxLines = 1,
                     modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).clip(RoundedCornerShape(2.dp))
-                        .background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 4.dp, vertical = 2.dp),
+                        .background(Color.Black.copy(alpha = 0.75f)).padding(horizontal = 6.dp, vertical = 3.dp),
                 )
             }
         }
@@ -1216,7 +1274,7 @@ private fun EpisodeRow(
         ) {
             Text(
                 episode.heading,
-                color = if (watched) MutedText else Color.White,
+                color = Color.White,
                 fontFamily = CrBody,
                 fontSize = 16.sp,
                 lineHeight = 22.sp,
@@ -1225,7 +1283,7 @@ private fun EpisodeRow(
             )
             Spacer(Modifier.height(9.dp))
             Row(modifier = Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
-                AudioSubLine(dubbed = dubbed, color = MutedText, size = 12, iconSize = 16, enAudio = enAudio, enSubs = enSubs, dim = !checked)
+                AudioSubLine(dubbed = dubbed, color = ChipText, size = 12, iconSize = 16, enAudio = enAudio, enSubs = enSubs, dim = !checked)
                 Spacer(Modifier.width(6.dp))
                 DownloadButton(download, onDownload, onRemoveDownload, size = 36.dp)
                 Spacer(Modifier.weight(1f))
