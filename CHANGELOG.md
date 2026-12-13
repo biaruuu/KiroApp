@@ -1,3 +1,12 @@
+## [1.0.52]
+
+- The small diamonds are gone.
+- Details page episodes are more compact: rows are 98 dp tall, the language chips, download button and menu share one line, and each unwatched episode shows its length on the thumbnail. The season row is 52 dp.
+- Genres on the details page now show the AniList genres plus the strongest tags (up to 8) across two lines next to the age tile and language chips, instead of about three.
+- Text on the details page no longer grows past 115% of the normal size, so rows, tabs and cards stay compact on phones with large font settings.
+- Switching between Episodes and More Like This fades smoothly, keeps each tab's place, and you can swipe sideways to switch.
+- Test build: not yet checked on a device.
+
 ## [1.0.51]
 
 - Details page scrolling: removed the blur that was sitting over the trailer video, and made the background language checks wait until you stop scrolling, run one at a time, and never crash the page if a source fails.

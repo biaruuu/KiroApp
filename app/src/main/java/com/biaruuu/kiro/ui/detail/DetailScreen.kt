@@ -4,6 +4,7 @@ import com.biaruuu.kiro.ui.theme.KiroText
 import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -14,6 +15,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -142,6 +144,10 @@ fun DetailScreen(
     val state by vm.state.collectAsState()
     val base = state.base
 
+    val baseDensity = LocalDensity.current
+    // Details page only: keep rows, tabs, chips and cards compact even when the phone's font size is large.
+    val compactDensity = remember(baseDensity) { androidx.compose.ui.unit.Density(baseDensity.density, minOf(baseDensity.fontScale, 1.15f)) }
+    androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides compactDensity) {
     CrunchyrollType {
         Box(modifier = modifier.fillMaxSize().background(Bg)) {
             when {
@@ -171,6 +177,7 @@ fun DetailScreen(
                 )
             }
         }
+    }
     }
 }
 
@@ -451,12 +458,46 @@ private fun DetailContent(
             }
         }
     }
+    // Tab switching: fade the content out, swap it, and (when the page was scrolled past the tab bar) put the list back
+    // where that tab was last left, or just under the header the first time. Then fade in.
+    val tabSaved = remember { HashMap<Int, Pair<Int, Int>>() }
+    val fade = remember { Animatable(1f) }
+    val fadeMod = Modifier.graphicsLayer { alpha = fade.value }
+    fun switchTab(new: Int) {
+        if (new == tab) return
+        downloadScope.launch {
+            val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "tabs" }
+            val past = if (info != null) info.offset < headerPx else listState.firstVisibleItemIndex > 3
+            if (past) tabSaved[tab] = listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+            fade.animateTo(0f, tween(75))
+            tab = new
+            if (past) {
+                val saved = tabSaved[new]
+                if (saved != null && saved.first > 3) listState.scrollToItem(saved.first, saved.second)
+                else listState.scrollToItem(3, -headerPx.toInt())
+            }
+            fade.animateTo(1f, tween(75))
+        }
+    }
     val seasons = seasonsFromState
     val hasSeasons = seasons.size > 1
     val seasonName = seasons.firstOrNull { it.id == anime.id }?.title ?: anime.displayTitle
     BackHandler(enabled = showSeasons) { showSeasons = false }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier.fillMaxSize().pointerInput(Unit) {
+            // Swipe sideways to switch tabs; vertical scrolling is untouched because the list consumes it first.
+            var total = 0f
+            detectHorizontalDragGestures(
+                onDragStart = { total = 0f },
+                onDragEnd = {
+                    val threshold = 80.dp.toPx()
+                    if (total < -threshold && tab == 0) switchTab(1) else if (total > threshold && tab == 1) switchTab(0)
+                },
+                onHorizontalDrag = { _, dx -> total += dx },
+            )
+        },
+    ) {
       Box(modifier = Modifier.fillMaxSize()) {
         // ---- Fixed hero: textless art (and trailer). It stays put and darkens while the page scrolls over it ----
         Box(modifier = Modifier.fillMaxWidth().height(heroHeight).align(Alignment.TopCenter).clipToBounds().background(Color.Black)) {
@@ -558,24 +599,20 @@ private fun DetailContent(
                     modifier = Modifier.widthIn(max = ContentMax).fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                    val genres = remember(anime.id, detail) { detailGenres(anime) }
+                    // Age tile and chips on the left, every genre and tag on the right over two centred lines.
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = if (genres.isEmpty()) Arrangement.Center else Arrangement.Start,
+                    ) {
                         AgeTile(ageFor(meta, anime))
-                        com.biaruuu.kiro.ui.components.DiamondDot()
+                        Spacer(Modifier.width(12.dp))
                         AudioSubLine(dubbed = dubbed, color = MutedText, size = 13, iconSize = 16)
-                    }
-                    val genres = remember(anime.id) { heroGenres(anime) }
-                    if (genres.isNotEmpty()) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            genres.joinToString(", "),
-                            color = MutedText,
-                            fontFamily = CrBody,
-                            fontSize = 13.sp,
-                            lineHeight = 18.sp,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        if (genres.isNotEmpty()) {
+                            Spacer(Modifier.width(12.dp))
+                            GenreBlock(genres, Modifier.weight(1f))
+                        }
                     }
                     val rate = ratingLabel(anime.averageScore, detail?.ratingCount ?: 0)
                     if (rate != null) {
@@ -642,15 +679,16 @@ private fun DetailContent(
             // ---- Tabs ----
             item(key = "tabs") {
                 Box(Modifier.widthIn(max = gridMax).fillMaxWidth()) {
-                    DetailTabs(tab) { tab = it }
+                    DetailTabs(tab, onSelect = ::switchTab)
                 }
             }
 
             if (tab == 0) {
                 if (hasSeasons) {
                     item(key = "season") {
+                        Column(fadeMod.widthIn(max = gridMax).fillMaxWidth()) {
                         Row(
-                            modifier = Modifier.widthIn(max = gridMax).fillMaxWidth().padding(start = 16.dp, end = 4.dp).height(56.dp),
+                            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp).height(52.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Row(
@@ -677,11 +715,13 @@ private fun DetailContent(
                                 Icon(painterResource(R.drawable.fluent_more_vertical_regular), "Sort episodes", tint = Color.White, modifier = Modifier.size(24.dp))
                             }
                         }
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(TabDivider))
+                        }
                     }
                 }
                 item(key = "controls") {
                     Row(
-                        modifier = Modifier.widthIn(max = gridMax).fillMaxWidth().padding(start = 4.dp, end = 16.dp).height(48.dp),
+                        modifier = fadeMod.widthIn(max = gridMax).fillMaxWidth().padding(start = 4.dp, end = 16.dp).height(48.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
@@ -705,7 +745,7 @@ private fun DetailContent(
                 }
                 if (detail == null && loadingMore) {
                     item(key = "loading") {
-                        Column(modifier = Modifier.widthIn(max = gridMax).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        Column(modifier = fadeMod.widthIn(max = gridMax).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                             repeat(3) {
                                 EpisodeSkeletonRow()
                                 Spacer(Modifier.height(14.dp))
@@ -716,7 +756,7 @@ private fun DetailContent(
                 if (nextEp > 0) {
                     item(key = "countdown") {
                         val still = episodes.firstOrNull { it.number == nextEp }?.thumbnailUrl
-                        Box(Modifier.widthIn(max = gridMax).fillMaxWidth()) {
+                        Box(fadeMod.widthIn(max = gridMax).fillMaxWidth()) {
                             CountdownRow(
                                 thumbWidth = thumbWidth,
                                 number = nextEp,
@@ -727,7 +767,7 @@ private fun DetailContent(
                     }
                 }
                 items(released.chunked(episodeCols), key = { it.first().number }, contentType = { "episode" }) { group ->
-                    Row(Modifier.widthIn(max = gridMax).fillMaxWidth().padding(horizontal = if (episodeCols > 1) 8.dp else 0.dp)) {
+                    Row(fadeMod.widthIn(max = gridMax).fillMaxWidth().padding(horizontal = if (episodeCols > 1) 8.dp else 0.dp)) {
                         group.forEach { episode ->
                             Box(Modifier.weight(1f)) {
                                 val episodeDubbed = episode.number in dubbedEpisodes
@@ -736,6 +776,7 @@ private fun DetailContent(
                                     episode,
                                     fallbackImage = anime.heroUrl,
                                     thumbWidth = thumbWidth,
+                                    runtimeMinutes = detail?.durationMinutes ?: 0,
                                     dubbed = episodeDubbed,
                                     checked = fact != null,
                                     enAudio = fact?.enAudio ?: true,
@@ -767,7 +808,7 @@ private fun DetailContent(
                     item(key = "similar-top") { Spacer(Modifier.height(16.dp)) }
                     items(similar.chunked(similarCols), key = { it.first().id }, contentType = { "similar-row" }) { pair ->
                         Row(
-                            modifier = Modifier.widthIn(max = gridMax).fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp),
+                            modifier = fadeMod.widthIn(max = gridMax).fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             pair.forEach { other ->
@@ -1000,6 +1041,40 @@ private fun DetailTabs(selected: Int, onSelect: (Int) -> Unit) {
     }
 }
 
+/** AniList genres first, then the strong non-spoiler tags (rank 60+), without repeats, up to 8. */
+private fun detailGenres(anime: Anime): List<String> =
+    (anime.genres + com.biaruuu.kiro.data.AniListApi.tagsFor(anime.id)).distinctBy { it.lowercase() }.take(8)
+
+/** Genres as 13 sp centred text on at most 2 lines; whole items are dropped from the end instead of cutting a word. */
+@Composable
+private fun GenreBlock(genres: List<String>, modifier: Modifier = Modifier) {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val style = androidx.compose.ui.text.TextStyle(
+        fontFamily = CrBody, fontSize = 13.sp, lineHeight = 16.sp, textAlign = TextAlign.Center,
+    )
+    BoxWithConstraints(modifier) {
+        val maxPx = constraints.maxWidth
+        val text = remember(genres, maxPx, style) {
+            var n = genres.size
+            var out = genres.joinToString(", ")
+            while (n > 1) {
+                val r = measurer.measure(
+                    androidx.compose.ui.text.AnnotatedString(out), style,
+                    constraints = androidx.compose.ui.unit.Constraints(maxWidth = maxPx), maxLines = 2,
+                )
+                if (!r.hasVisualOverflow) break
+                n--
+                out = genres.take(n).joinToString(", ")
+            }
+            out
+        }
+        Text(
+            text, color = MutedText, fontFamily = CrBody, fontSize = 13.sp, lineHeight = 16.sp,
+            textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
 /** Five stars filled to [score] (0..5), halves included. */
 @Composable
 private fun StarsRow(score: Float) {
@@ -1075,6 +1150,7 @@ private fun EpisodeRow(
     episode: EpisodeInfo,
     fallbackImage: String?,
     thumbWidth: androidx.compose.ui.unit.Dp,
+    runtimeMinutes: Int,
     dubbed: Boolean,
     checked: Boolean,
     enAudio: Boolean,
@@ -1086,11 +1162,12 @@ private fun EpisodeRow(
     onClick: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
+    // 98 dp per row at 360 dp wide: a 90 dp thumbnail plus 4 dp above and below.
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 16.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Box(
@@ -1120,15 +1197,23 @@ private fun EpisodeRow(
                     painterResource(R.drawable.ic_replay), contentDescription = "Watch again", tint = Color.White,
                     modifier = Modifier.align(Alignment.Center).size(24.dp),
                 )
+            }
+            // Bottom-right corner: "Watched" once seen, otherwise the episode length (AniList's per-episode runtime).
+            val corner = if (watched) "Watched" else if (runtimeMinutes > 0) "${runtimeMinutes}m" else null
+            if (corner != null) {
                 Text(
-                    "Watched", color = Color.White, fontFamily = CrBody, fontSize = 12.sp, maxLines = 1,
+                    corner, color = Color.White, fontFamily = CrBody, fontSize = if (watched) 12.sp else 14.sp, maxLines = 1,
                     modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).clip(RoundedCornerShape(2.dp))
-                        .background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 6.dp, vertical = 2.dp),
+                        .background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 4.dp, vertical = 2.dp),
                 )
             }
         }
         Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
+        // Title on top, then ONE line holding the language chips, the download icon and the menu.
+        Column(
+            modifier = Modifier.weight(1f).heightIn(min = thumbWidth * 9f / 16f),
+            verticalArrangement = Arrangement.Center,
+        ) {
             Text(
                 episode.heading,
                 color = if (watched) MutedText else Color.White,
@@ -1138,33 +1223,35 @@ private fun EpisodeRow(
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(6.dp))
-            AudioSubLine(dubbed = dubbed, color = MutedText, size = 12, iconSize = 16, enAudio = enAudio, enSubs = enSubs, dim = !checked)
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            DownloadButton(download, onDownload, onRemoveDownload)
-            Box {
-                Box(
-                    modifier = Modifier.size(44.dp).clip(CircleShape).clickable { menu = true },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(painterResource(R.drawable.fluent_more_vertical_regular), "More", tint = Color.White, modifier = Modifier.size(24.dp))
-                }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = CrSheet) {
-                    DropdownMenuItem(
-                        text = { Text(if (watched) "Watch again" else "Play", color = Color.White, fontFamily = CrBody) },
-                        onClick = { menu = false; onClick() },
-                    )
-                    if (download?.completed == true) {
+            Spacer(Modifier.height(9.dp))
+            Row(modifier = Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
+                AudioSubLine(dubbed = dubbed, color = MutedText, size = 12, iconSize = 16, enAudio = enAudio, enSubs = enSubs, dim = !checked)
+                Spacer(Modifier.width(6.dp))
+                DownloadButton(download, onDownload, onRemoveDownload, size = 36.dp)
+                Spacer(Modifier.weight(1f))
+                Box {
+                    Box(
+                        modifier = Modifier.size(36.dp).clip(CircleShape).clickable { menu = true },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(painterResource(R.drawable.fluent_more_vertical_regular), "More", tint = Color.White, modifier = Modifier.size(24.dp))
+                    }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = CrSheet) {
                         DropdownMenuItem(
-                            text = { Text("Remove download", color = Color.White, fontFamily = CrBody) },
-                            onClick = { menu = false; onRemoveDownload() },
+                            text = { Text(if (watched) "Watch again" else "Play", color = Color.White, fontFamily = CrBody) },
+                            onClick = { menu = false; onClick() },
                         )
-                    } else if (download == null || download.failed) {
-                        DropdownMenuItem(
-                            text = { Text("Download", color = Color.White, fontFamily = CrBody) },
-                            onClick = { menu = false; onDownload() },
-                        )
+                        if (download?.completed == true) {
+                            DropdownMenuItem(
+                                text = { Text("Remove download", color = Color.White, fontFamily = CrBody) },
+                                onClick = { menu = false; onRemoveDownload() },
+                            )
+                        } else if (download == null || download.failed) {
+                            DropdownMenuItem(
+                                text = { Text("Download", color = Color.White, fontFamily = CrBody) },
+                                onClick = { menu = false; onDownload() },
+                            )
+                        }
                     }
                 }
             }
@@ -1274,13 +1361,18 @@ private fun SortSheet(newestFirst: Boolean, onPick: (Boolean) -> Unit, onDismiss
 
 /** Download icon for an episode: tap to save, shows progress while saving, a tick once saved. */
 @Composable
-private fun DownloadButton(item: com.biaruuu.kiro.data.Downloads.Item?, onStart: () -> Unit, onRemove: () -> Unit) {
+private fun DownloadButton(
+    item: com.biaruuu.kiro.data.Downloads.Item?,
+    onStart: () -> Unit,
+    onRemove: () -> Unit,
+    size: androidx.compose.ui.unit.Dp = 44.dp,
+) {
     var confirm by remember { mutableStateOf(false) }
     val done = item?.completed == true
     val running = item != null && item.active
     Box(
         modifier = Modifier
-            .size(44.dp)
+            .size(size)
             .clip(androidx.compose.foundation.shape.CircleShape)
             .clickable {
                 when {

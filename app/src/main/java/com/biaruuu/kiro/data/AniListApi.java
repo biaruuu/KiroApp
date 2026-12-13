@@ -136,7 +136,7 @@ public final class AniListApi {
                     + " title { romaji english native }"
                     + " coverImage { extraLarge large color }"
                     + " bannerImage description averageScore episodes duration format status"
-                    + " seasonYear genres"
+                    + " seasonYear genres tags { name rank isMediaSpoiler }"
                     + " startDate { year month day }"
                     + " trailer { id site }"
                     + " studios(isMain: true) { nodes { name } }"

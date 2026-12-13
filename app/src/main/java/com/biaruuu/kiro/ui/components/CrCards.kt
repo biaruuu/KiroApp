@@ -109,18 +109,6 @@ fun rememberEpisodeLangs(animeId: Int, episode: Int): com.biaruuu.kiro.data.EpFa
     return fact
 }
 
-/** Small diamond (a square turned 45 degrees) between the age tile and the language chips. */
-@Composable
-fun DiamondDot(modifier: Modifier = Modifier, color: Color = Color(0xFF8E8E93)) {
-    Box(
-        modifier = modifier
-            .padding(horizontal = 10.dp)
-            .size(6.dp)
-            .graphicsLayer { rotationZ = 45f }
-            .background(color),
-    )
-}
-
 @Composable
 private fun LangChip(label: String, icon: Int, color: Color, size: Int, iconSize: Int, shadow: androidx.compose.ui.graphics.Shadow?) {
     Row(verticalAlignment = Alignment.CenterVertically) {
