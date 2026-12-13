@@ -1,3 +1,11 @@
+## [1.0.54]
+
+- Fixed the details page tabs: "More Like This" was hidden and the blue underline stretched across the whole screen. Both tabs now sit left-aligned with an underline only under the selected one.
+- Episode titles on the details page are smaller (14 sp), and the first episode now starts closer to the Download All row.
+- The Start / Resume bar is solid black behind the buttons and the navigation area, so episode rows no longer show through it.
+- Smaller rating score and language chips, the header sits a little lower, and titles with few genres show a few more tags.
+- Test build: not yet checked on a device.
+
 ## [1.0.53]
 
 - Details page header now follows the reference layout: the title art sits lower (about half way down the screen), is smaller, and the picture fades into black just below it.

@@ -673,10 +673,21 @@ public final class AniListApi {
     /** Strong, non-spoiler AniList tags by anime id (filled for the trending row). */
     private static final java.util.Map<Integer, List<String>> TOP_TAGS = new java.util.concurrent.ConcurrentHashMap<>();
 
+    /** The same, with the rank cut-off lowered to 40 (used to fill the details page when a title has few genres). */
+    private static final java.util.Map<Integer, List<String>> LOOSE_TAGS = new java.util.concurrent.ConcurrentHashMap<>();
+
     /** The anime's top tags, best first; empty when none were loaded. */
     @NonNull
     public static List<String> tagsFor(int animeId) {
         List<String> t = TOP_TAGS.get(animeId);
+        return t == null ? java.util.Collections.<String>emptyList() : t;
+    }
+
+    /** Tags with rank at least [minRank] (60 or 40 are kept; anything below 60 uses the 40 list). */
+    @NonNull
+    public static List<String> tagsFor(int animeId, int minRank) {
+        if (minRank >= 60) return tagsFor(animeId);
+        List<String> t = LOOSE_TAGS.get(animeId);
         return t == null ? java.util.Collections.<String>emptyList() : t;
     }
 
@@ -699,14 +710,20 @@ public final class AniListApi {
         JSONArray tagArray = o.optJSONArray("tags");
         if (tagArray != null) {
             List<String> tags = new ArrayList<>();
+            List<String> loose = new ArrayList<>();
             for (int i = 0; i < tagArray.length(); i++) {
                 JSONObject t = tagArray.optJSONObject(i);
-                if (t != null && !t.optBoolean("isMediaSpoiler", false) && t.optInt("rank", 0) >= 60) {
+                if (t != null && !t.optBoolean("isMediaSpoiler", false)) {
+                    int rank = t.optInt("rank", 0);
                     String n = t.optString("name", "");
-                    if (!n.isEmpty()) tags.add(n);
+                    if (!n.isEmpty()) {
+                        if (rank >= 60) tags.add(n);
+                        if (rank >= 40) loose.add(n);
+                    }
                 }
             }
             TOP_TAGS.put(o.optInt("id"), tags);
+            LOOSE_TAGS.put(o.optInt("id"), loose);
         }
 
         Anime anime = new Anime(

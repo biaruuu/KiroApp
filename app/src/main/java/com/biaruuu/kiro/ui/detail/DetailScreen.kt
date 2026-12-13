@@ -56,6 +56,9 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -256,7 +259,7 @@ private fun DetailContent(
         windowHeightDp * (if (landscape) 0.55f else 0.526f),
         (config.screenWidthDp * 1.17f).dp,
         560.dp,
-    )
+    ) + 3.5.dp
     val heroHeight = logoBottom + 40.dp
     val logoWidth = (config.screenWidthDp * 0.59f).dp.coerceAtMost(380.dp)
     val actionSp = fitSp("My List", 35f, CrBody, FontWeight.SemiBold)
@@ -646,7 +649,7 @@ private fun DetailContent(
                     ) {
                         AgeTile(ageFor(meta, anime), minWidth = 30.dp)
                         Spacer(Modifier.width(8.dp))
-                        AudioSubLine(dubbed = dubbed, color = ChipText, size = 13, iconSize = 16, gap = 8)
+                        AudioSubLine(dubbed = dubbed, color = ChipText, size = 12, iconSize = 15, gap = 4)
                         if (genres.isNotEmpty()) {
                             Spacer(Modifier.width(16.dp))
                             GenreBlock(genres, Modifier.weight(1f))
@@ -662,7 +665,7 @@ private fun DetailContent(
                             StarsRow(anime.averageScore / 20f)
                             Spacer(Modifier.width(10.dp))
                             Text("Average: ", color = Color.White, fontFamily = CrBody, fontSize = 14.sp, maxLines = 1)
-                            Text(rate.substringBefore(' '), color = Color.White, fontFamily = CrBody, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1)
+                            Text(rate.substringBefore(' '), color = Color.White, fontFamily = CrBody, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1)
                             val count = rate.substringAfter(' ', "")
                             if (count.isNotEmpty()) {
                                 Spacer(Modifier.width(3.dp))
@@ -770,11 +773,11 @@ private fun DetailContent(
                 }
                 item(key = "controls") {
                     Row(
-                        modifier = fadeMod.widthIn(max = gridMax).fillMaxWidth().padding(start = 12.dp, end = 10.dp).height(48.dp),
+                        modifier = fadeMod.widthIn(max = gridMax).fillMaxWidth().padding(start = 12.dp, end = 10.dp, top = 4.dp).height(44.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
-                            modifier = Modifier.size(44.dp).clip(CircleShape).clickable { showSort = true },
+                            modifier = Modifier.size(40.dp).clip(CircleShape).clickable { showSort = true },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(painterResource(R.drawable.ic_sort_bars), "Sort episodes", tint = Color.White, modifier = Modifier.size(24.dp))
@@ -961,13 +964,15 @@ private fun DetailContent(
         // ---- Pinned Start / Resume / Rewatch bar ----
         Box(
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .background(Brush.verticalGradient(0f to Color.Transparent, 0.4f to Bg.copy(alpha = 0.9f), 1f to Bg)),
+                .background(Brush.verticalGradient(0f to Color.Transparent, 0.25f to Bg, 1f to Bg))
+                // Swallow touches so nothing in the list can be tapped through the bar.
+                .pointerInput(Unit) { detectTapGestures { } },
             contentAlignment = Alignment.BottomCenter,
         ) {
             Row(
                 modifier = Modifier.widthIn(max = ContentMax).fillMaxWidth().navigationBarsPadding()
                     .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
-                    .padding(horizontal = 16.dp).padding(top = 24.dp, bottom = 12.dp),
+                    .padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
@@ -1076,7 +1081,10 @@ private fun DetailTabs(selected: Int, onSelect: (Int) -> Unit) {
             listOf("Episodes", "More Like This").forEachIndexed { index, label ->
                 val on = index == selected
                 Box(
-                    modifier = Modifier.fillMaxHeight().clickable { onSelect(index) },
+                    modifier = Modifier.fillMaxHeight().clickable { onSelect(index) }.drawBehind {
+                        // Drawn, not a fillMaxWidth child: that made the first tab swallow the whole row.
+                        if (on) drawRect(KiroBlue, topLeft = Offset(0f, size.height - 2.dp.toPx()), size = Size(size.width, 2.dp.toPx()))
+                    },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -1088,9 +1096,6 @@ private fun DetailTabs(selected: Int, onSelect: (Int) -> Unit) {
                         maxLines = 1,
                         modifier = Modifier.padding(horizontal = 8.dp),
                     )
-                    if (on) {
-                        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp).background(KiroBlue))
-                    }
                 }
             }
         }
@@ -1099,8 +1104,13 @@ private fun DetailTabs(selected: Int, onSelect: (Int) -> Unit) {
 }
 
 /** AniList genres first, then the strong non-spoiler tags (rank 60+), without repeats, up to 8. */
-private fun detailGenres(anime: Anime): List<String> =
-    (anime.genres + com.biaruuu.kiro.data.AniListApi.tagsFor(anime.id)).distinctBy { it.lowercase() }.take(8)
+private fun detailGenres(anime: Anime): List<String> {
+    val strong = (anime.genres + com.biaruuu.kiro.data.AniListApi.tagsFor(anime.id)).distinctBy { it.lowercase() }
+    // Few genres and tags: also take tags of rank 40+ (no spoilers) until there are up to 6.
+    val all = if (strong.size >= 6) strong
+    else (strong + com.biaruuu.kiro.data.AniListApi.tagsFor(anime.id, 40)).distinctBy { it.lowercase() }.take(maxOf(6, strong.size))
+    return all.take(8)
+}
 
 /** Genres as 13 sp centred text on at most 2 lines; whole items are dropped from the end instead of cutting a word. */
 @Composable
@@ -1173,7 +1183,7 @@ private val awardDesign = com.biaruuu.kiro.data.Design("award_medal", "badge", "
 @Composable
 private fun CountdownRow(thumbWidth: androidx.compose.ui.unit.Dp, number: Int, label: String, image: String?) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -1195,9 +1205,9 @@ private fun CountdownRow(thumbWidth: androidx.compose.ui.unit.Dp, number: Int, l
         }
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text("Episode $number", color = Color.White, fontFamily = CrBody, fontSize = 16.sp)
+            Text("Episode $number", color = Color.White, fontFamily = CrBody, fontSize = 14.sp, lineHeight = 21.sp)
             Spacer(Modifier.height(4.dp))
-            Text(label, color = MutedText, fontFamily = CrBody, fontSize = 14.sp)
+            Text(label, color = MutedText, fontFamily = CrBody, fontSize = 12.sp)
         }
     }
 }
@@ -1276,8 +1286,8 @@ private fun EpisodeRow(
                 episode.heading,
                 color = Color.White,
                 fontFamily = CrBody,
-                fontSize = 16.sp,
-                lineHeight = 22.sp,
+                fontSize = 14.sp,
+                lineHeight = 21.sp,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
