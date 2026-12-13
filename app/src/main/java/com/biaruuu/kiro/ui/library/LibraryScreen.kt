@@ -44,7 +44,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.biaruuu.kiro.R
 import com.biaruuu.kiro.data.MyListStore
-import com.biaruuu.kiro.data.ShowStatus
 import com.biaruuu.kiro.data.WatchHistory
 import com.biaruuu.kiro.ui.components.KiroToast
 import com.biaruuu.kiro.ui.components.fitSp
@@ -67,7 +66,6 @@ private class WatchRow(
     val addedAt: Long,
     val score: Int,
     val saved: Boolean,
-    val status: String?,
     val watchedAt: Long,
     val subtitle: String,
 )
@@ -118,14 +116,7 @@ fun LibraryScreen(
             }
         }
         MyListStore.all(context).forEach { e ->
-            map[e.id] = WatchRow(e.id, e.title, e.posterUrl, e.addedAt, e.score, true, ShowStatus.get(context, e.id), byId[e.id]?.updatedAt ?: 0L, subtitleFor(e.id))
-        }
-        ShowStatus.ALL.forEach { s ->
-            ShowStatus.entries(context, s).forEach { e ->
-                if (!map.containsKey(e.id)) {
-                    map[e.id] = WatchRow(e.id, e.title, e.posterUrl, e.addedAt, e.score, false, s, byId[e.id]?.updatedAt ?: 0L, subtitleFor(e.id))
-                }
-            }
+            map[e.id] = WatchRow(e.id, e.title, e.posterUrl, e.addedAt, e.score, true, byId[e.id]?.updatedAt ?: 0L, subtitleFor(e.id))
         }
         map.values.toList()
     }
@@ -134,11 +125,7 @@ fun LibraryScreen(
     val filter = remember(viewVersion) { LibraryPrefs.filter(context) }
     val shown = remember(rows, sortKey, order, filter) {
         val filtered = rows.filter {
-            when (filter) {
-                0 -> true
-                1 -> it.saved
-                else -> it.status == ShowStatus.ALL[filter - 2]
-            }
+            filter == 0 || it.saved
         }
         when (sortKey) {
             LibraryPrefs.SORT_WATCHED -> filtered.sortedByDescending { it.watchedAt }.let { if (order == 1) it.reversed() else it }
@@ -208,21 +195,24 @@ fun LibraryScreen(
                                 items(shown, key = { it.id }) { r ->
                                     val removeFromWatchlist = {
                                         MyListStore.remove(context, r.id)
-                                        ShowStatus.clear(context, r.id)
                                         version++
                                         KiroToast.show("Removed from Watchlist")
                                     }
+                                    // The heart flips in place; the row stays until you leave and come back.
+                                    var heart by remember(r.id) { mutableStateOf(r.saved) }
                                     PosterRow(
+                                        modifier = Modifier.animateItem(),
                                         title = r.title, poster = r.poster, subtitle = r.subtitle,
-                                        chips = if (r.id in dubIds) "Subtitled | FIL Dub" else "Subtitled",
-                                        saved = r.saved,
+                                        dubbed = r.id in dubIds,
+                                        saved = heart,
                                         onHeart = {
                                             if (!com.biaruuu.kiro.data.CloudSync.allowed(context)) {
                                                 com.biaruuu.kiro.data.CloudSync.requireLogin(context)
                                             } else {
-                                                MyListStore.setSaved(context, r.id, r.title, r.poster, r.score, !r.saved)
-                                                version++
-                                                KiroToast.show(if (r.saved) "Removed from Watchlist" else "Added to Watchlist")
+                                                val now = !heart
+                                                MyListStore.setSaved(context, r.id, r.title, r.poster, r.score, now)
+                                                heart = now
+                                                KiroToast.show(if (now) "Added to Watchlist" else "Removed from Watchlist")
                                             }
                                         },
                                         menu = listOf(
@@ -255,7 +245,7 @@ fun LibraryScreen(
                                 PosterRow(
                                     title = e.title, poster = e.image ?: e.thumb ?: "",
                                     subtitle = "Resume Watching: E${e.episode}",
-                                    chips = if (e.animeId in dubIds) "Subtitled | FIL Dub" else "Subtitled",
+                                    dubbed = e.animeId in dubIds,
                                     menu = listOf(
                                         MenuAction("Open") { onOpenAnime(e.animeId) },
                                         MenuAction("Remove from history") {
@@ -285,7 +275,7 @@ fun LibraryScreen(
                                     PosterRow(
                                         title = first.title, poster = first.poster,
                                         subtitle = "${eps.size} ${if (eps.size == 1) "Episode" else "Episodes"} • ${sizeLabel(eps.sumOf { it.bytes })}",
-                                        chips = null,
+                                        dubbed = null,
                                         menu = listOf(
                                             MenuAction("Open") { onOpenDownloads(first.animeId) },
                                             MenuAction("Delete downloads") {

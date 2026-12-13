@@ -199,6 +199,8 @@ private fun KiroScaffold() {
         ),
     ) { mutableStateListOf<String>() }
 
+    // Popping an empty stack (a second tap while a page is sliding out) must never crash.
+    val popTop: () -> Unit = { if (backStack.isNotEmpty()) backStack.removeAt(backStack.lastIndex) }
     val onAnimeClick: (Anime) -> Unit = { backStack.add("d:${it.id}") }
     // In a watch party the host's choice plays in the room page, so a normal "play" is redirected there.
     val partyToastContext = LocalContext.current
@@ -209,17 +211,17 @@ private fun KiroScaffold() {
             if (party.host) {
                 com.biaruuu.kiro.data.WatchParty.select(parts[1].toIntOrNull() ?: 0, parts.getOrNull(2)?.toIntOrNull() ?: 1)
                 val at = backStack.indexOf("room")
-                if (at >= 0) { while (backStack.size > at + 1) backStack.removeAt(backStack.lastIndex) } else backStack.add("room")
+                if (at >= 0) { while (backStack.size > at + 1) popTop() } else backStack.add("room")
             } else {
                 com.biaruuu.kiro.ui.i18n.I18nToast.make(partyToastContext, "In a watch party the host picks what to watch. Leave the room to watch on your own.", android.widget.Toast.LENGTH_LONG).show()
             }
         } else if (route == "room" && backStack.contains("room")) {
-            while (backStack.lastOrNull() != "room") backStack.removeAt(backStack.lastIndex)
+            while (backStack.lastOrNull() != "room") popTop()
         } else {
             backStack.add(route)
         }
     }
-    BackHandler(enabled = backStack.isNotEmpty()) { backStack.removeAt(backStack.lastIndex) }
+    BackHandler(enabled = backStack.isNotEmpty()) { popTop() }
 
     // After an update: show what changed once. From the update notification: show the new version.
     LaunchedEffect(Unit) {
@@ -435,12 +437,12 @@ private fun KiroScaffold() {
     ) { top ->
     if (top == "sched") {
         Column(Modifier.fillMaxSize().background(KiroBackground).statusBarsPadding()) {
-            com.biaruuu.kiro.ui.components.PageTopBar("", onBack = { backStack.removeAt(backStack.lastIndex) })
+            com.biaruuu.kiro.ui.components.PageTopBar("", onBack = { popTop() })
             com.biaruuu.kiro.ui.schedule.ScheduleScreen(onAnimeClick = onAnimeClick, modifier = Modifier.weight(1f))
         }
     } else if (top == "room") {
         com.biaruuu.kiro.ui.party.PartyRoomScreen(
-            onBack = { backStack.removeAt(backStack.lastIndex) },
+            onBack = { popTop() },
             onBrowse = { backStack.clear(); tab = TAB_SEARCH },
             modifier = Modifier.fillMaxSize(),
         )
@@ -448,11 +450,11 @@ private fun KiroScaffold() {
         val parts = top.split(":")
         val id = parts.getOrNull(1)?.toIntOrNull()
         if (parts[0] == "ls") {
-            val pop = { backStack.removeAt(backStack.lastIndex) }
+            val pop = { popTop() }
             if (parts.getOrNull(1) == "filter") com.biaruuu.kiro.ui.library.FilterPage(onBack = { pop() })
             else com.biaruuu.kiro.ui.library.SortPage(onBack = { pop() })
         } else if (parts[0] == "kl") {
-            val pop = { backStack.removeAt(backStack.lastIndex) }
+            val pop = { popTop() }
             when (parts.getOrNull(1)) {
                 "create" -> com.biaruuu.kiro.ui.library.KirolistFormPage(renameId = null, onBack = { pop() })
                 "rename" -> com.biaruuu.kiro.ui.library.KirolistFormPage(renameId = parts.getOrNull(2), onBack = { pop() })
@@ -468,13 +470,13 @@ private fun KiroScaffold() {
         } else if (parts[0] == "s") {
             SettingsPage(
                 page = parts.getOrNull(1) ?: "",
-                onBack = { backStack.removeAt(backStack.lastIndex) },
+                onBack = { popTop() },
                 onOpen = { backStack.add("s:$it") },
                 modifier = Modifier.fillMaxSize(),
             )
         } else if (id != null) {
             val overlay = Modifier.fillMaxSize().background(KiroBackground)
-            val pop = { backStack.removeAt(backStack.lastIndex) }
+            val pop = { popTop() }
             when (parts[0]) {
                 "m" -> MoreDetailScreen(animeId = id, onBack = { pop() }, modifier = overlay)
                 "dl" -> com.biaruuu.kiro.ui.library.DownloadedEpisodesScreen(

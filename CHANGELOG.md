@@ -1,3 +1,11 @@
+## [1.0.56]
+
+- Fixed a crash when closing the Sort page (and the other My Lists pages) with a quick double tap.
+- Watchlist rows now follow the reference layout: poster, title, "Start / Resume Watching" line and language icons are placed as measured, and the heart and three-dot menu sit on the right.
+- The heart is a white outline when a title is not saved and a solid white heart when it is saved. It pops when tapped and the title stays in the list until you leave the page.
+- The Watchlist now only shows titles you added. The Filter page only has All and Favourites; Watching, Plan to watch, On hold and Dropped are no longer shown in My Lists (your data is kept).
+- Test build: not yet checked on a device.
+
 ## [1.0.55]
 
 - My Lists is redone in the new style. The tabs are now Watchlist, Kirolists, History and Downloads, with a search button in the header.

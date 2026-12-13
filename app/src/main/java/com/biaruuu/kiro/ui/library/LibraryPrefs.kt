@@ -28,7 +28,7 @@ object LibraryPrefs {
         listOf("A-Z", "Z-A"),
         listOf("Highest", "Lowest"),
     )
-    val filterTitles = listOf("All", "Favourites", "Watching", "Plan to watch", "On hold", "Dropped")
+    val filterTitles = listOf("All", "Favourites")
 
     private val _version = MutableStateFlow(0)
     val version: StateFlow<Int> = _version
@@ -37,7 +37,7 @@ object LibraryPrefs {
 
     fun sort(c: Context): Int = prefs(c).getInt("sort", SORT_RECENT).coerceIn(0, 4)
     fun order(c: Context): Int = prefs(c).getInt("order", 0).coerceIn(0, 1)
-    fun filter(c: Context): Int = prefs(c).getInt("filter", 0).coerceIn(0, 5)
+    fun filter(c: Context): Int = prefs(c).getInt("filter", 0).let { if (it in 0..1) it else 0 }
 
     fun saveSort(c: Context, sort: Int, order: Int) {
         prefs(c).edit().putInt("sort", sort).putInt("order", order).apply()

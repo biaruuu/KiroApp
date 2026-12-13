@@ -110,8 +110,10 @@ fun SortPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     var sort by remember { mutableIntStateOf(savedSort) }
     var order by remember { mutableIntStateOf(savedOrder) }
     val changed = sort != savedSort || (sort != LibraryPrefs.SORT_RECENT && order != savedOrder)
+    var done by remember { mutableStateOf(false) }
+    val back = { if (!done) { done = true; onBack() } }
     Column(modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding()) {
-        ListsPageHeader("Sort", onClose = onBack)
+        ListsPageHeader("Sort", onClose = { back() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Text("SORT BY", color = ListSoft, fontFamily = CrBody, fontSize = 14.sp, modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp))
             Box(Modifier.fillMaxWidth().height(1.dp).background(ListDivider))
@@ -126,8 +128,8 @@ fun SortPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
             }
         }
         PillButton("Update sorting", enabled = changed, modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-            LibraryPrefs.saveSort(context, sort, if (sort == LibraryPrefs.SORT_RECENT) 0 else order)
-            onBack()
+            if (!done) LibraryPrefs.saveSort(context, sort, if (sort == LibraryPrefs.SORT_RECENT) 0 else order)
+            back()
         }
     }
 }
@@ -137,16 +139,18 @@ fun FilterPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val saved = remember { LibraryPrefs.filter(context) }
     var pick by remember { mutableIntStateOf(saved) }
+    var done by remember { mutableStateOf(false) }
+    val back = { if (!done) { done = true; onBack() } }
     Column(modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding()) {
-        ListsPageHeader("Filter", onClose = onBack)
+        ListsPageHeader("Filter", onClose = { back() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Text("SHOW", color = ListSoft, fontFamily = CrBody, fontSize = 14.sp, modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp))
             Box(Modifier.fillMaxWidth().height(1.dp).background(ListDivider))
             LibraryPrefs.filterTitles.forEachIndexed { i, t -> RadioRow(t, null, pick == i, 56) { pick = i } }
         }
         PillButton("Apply filter", enabled = pick != saved, modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-            LibraryPrefs.saveFilter(context, pick)
-            onBack()
+            if (!done) LibraryPrefs.saveFilter(context, pick)
+            back()
         }
     }
 }
@@ -163,9 +167,12 @@ fun KirolistFormPage(renameId: String?, onBack: () -> Unit, modifier: Modifier =
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     val rename = renameId != null
+    var done by remember { mutableStateOf(false) }
+    val close = { if (!done) { done = true; onBack() } }
     val submit = {
         val n = name.trim()
-        if (n.isNotEmpty()) {
+        if (n.isNotEmpty() && !done) {
+            done = true
             if (rename) {
                 if (KiroListStore.rename(context, renameId!!, n)) KiroToast.show("$n successfully renamed")
                 onBack()
@@ -180,7 +187,7 @@ fun KirolistFormPage(renameId: String?, onBack: () -> Unit, modifier: Modifier =
         }
     }
     Column(modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding().imePadding()) {
-        ListsPageHeader(if (rename) "Rename Kirolist" else "Create Kirolist", onClose = onBack)
+        ListsPageHeader(if (rename) "Rename Kirolist" else "Create Kirolist", onClose = { close() })
         Column(Modifier.weight(1f).fillMaxWidth().background(FormSurface).padding(top = 24.dp)) {
             Box(Modifier.padding(horizontal = 20.dp).fillMaxWidth().padding(bottom = 8.dp)) {
                 if (name.isEmpty()) Text("List Name", color = ListMuted, fontFamily = CrBody, fontSize = 16.sp)
@@ -299,13 +306,15 @@ fun KirolistPage(
     val version by KiroListStore.version.collectAsState()
     val list = remember(version, listId) { KiroListStore.get(context, listId) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var done by remember { mutableStateOf(false) }
+    val back = { if (!done) { done = true; onBack() } }
     if (list == null) {
-        LaunchedEffect(Unit) { onBack() }
+        LaunchedEffect(Unit) { back() }
         Box(modifier.fillMaxSize().background(Color.Black))
         return
     }
     Column(modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding()) {
-        ListsPageHeader(list.name, back = true, onClose = onBack, trailing = {
+        ListsPageHeader(list.name, back = true, onClose = { back() }, trailing = {
             DotsMenu(
                 listOf(
                     MenuAction("Rename Kirolist") { onRename(list.id) },
@@ -334,7 +343,7 @@ fun KirolistPage(
             LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 items(list.items, key = { it.id }) { it ->
                     PosterRow(
-                        title = it.title, poster = it.poster, subtitle = null, chips = null,
+                        title = it.title, poster = it.poster, subtitle = null, dubbed = null,
                         menu = listOf(MenuAction("Remove from Kirolist") {
                             KiroListStore.remove(context, list.id, it.id)
                             KiroToast.show("Removed from ${list.name}")
@@ -345,7 +354,7 @@ fun KirolistPage(
             }
         }
     }
-    if (confirmDelete) DeleteListDialog(list, onDismiss = { confirmDelete = false }, onDeleted = onBack)
+    if (confirmDelete) DeleteListDialog(list, onDismiss = { confirmDelete = false }, onDeleted = { back() })
 }
 
 // ---------------------------------------------------------------------------------------------

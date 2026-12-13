@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -158,14 +159,18 @@ internal fun DotsMenu(actions: List<MenuAction>, modifier: Modifier = Modifier) 
     }
 }
 
-/** One title in the Watchlist / History / Downloads / Kirolist: poster 78x117, text, optional heart, menu. */
+/**
+ * One title in the Watchlist / History / Downloads / Kirolist. Measured from the reference (dp): poster 78x117 at x=16,
+ * text at x=114 (title centre 28.5, subtitle 50.5, language line 84 from the row top), heart centre 88 and
+ * three-dot centre 40 from the right edge, both centred 73 from the row top.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun PosterRow(
     title: String,
     poster: String,
     subtitle: String?,
-    chips: String?,
+    dubbed: Boolean?,
     menu: List<MenuAction>,
     modifier: Modifier = Modifier,
     saved: Boolean? = null,
@@ -173,34 +178,46 @@ internal fun PosterRow(
     onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
-    Row(
+    Box(
         modifier = modifier.fillMaxWidth().height(117.dp)
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() }, indication = null,
                 onClick = onClick, onLongClick = onLongClick,
             ),
     ) {
-        Spacer(Modifier.width(16.dp))
         AsyncImage(
             model = poster.ifEmpty { null }, contentDescription = title, contentScale = ContentScale.Crop,
-            modifier = Modifier.size(width = 78.dp, height = 117.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF1C1C1E)),
+            modifier = Modifier.padding(start = 16.dp).size(width = 78.dp, height = 117.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF1C1C1E)),
         )
-        Spacer(Modifier.width(20.dp))
-        Column(Modifier.weight(1f).padding(top = 2.dp)) {
-            Text(title, color = Color.White, fontFamily = CrBody, fontSize = 14.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (subtitle != null) Text(subtitle, color = ListMuted, fontFamily = CrBody, fontSize = 12.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (chips != null) Text(chips, color = ListChip, fontFamily = CrBody, fontSize = 12.sp, lineHeight = 18.sp, maxLines = 1)
+        Column(Modifier.padding(start = 114.dp, top = 17.5.dp, end = if (saved != null) 112.dp else 64.dp)) {
+            Text(title, color = Color.White, fontFamily = CrBody, fontSize = 14.sp, lineHeight = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, color = ListMuted, fontFamily = CrBody, fontSize = 12.sp, lineHeight = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (dubbed != null) {
+                Spacer(Modifier.height(0.5.dp))
+                Box(Modifier.height(22.dp), contentAlignment = Alignment.CenterStart) {
+                    com.biaruuu.kiro.ui.components.AudioSubLine(dubbed = dubbed, color = ListChip, size = 12, iconSize = 15, gap = 4)
+                }
+            }
         }
         if (saved != null) {
-            Box(Modifier.size(40.dp).clickable(onClick = onHeart), contentAlignment = Alignment.Center) {
+            var pulse by remember { mutableStateOf(false) }
+            val scale by androidx.compose.animation.core.animateFloatAsState(
+                if (pulse) 1.2f else 1f, androidx.compose.animation.core.tween(75), label = "heart",
+                finishedListener = { pulse = false },
+            )
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(top = 53.dp, end = 68.dp).size(40.dp)
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { pulse = true; onHeart() },
+                contentAlignment = Alignment.Center,
+            ) {
                 Icon(
                     painterResource(if (saved) R.drawable.ic_heart_filled else R.drawable.ic_heart_outline),
                     if (saved) "Remove from Watchlist" else "Add to Watchlist",
-                    tint = if (saved) KiroBlue else Color.White, modifier = Modifier.size(24.dp),
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp).graphicsLayer { scaleX = scale; scaleY = scale },
                 )
             }
         }
-        DotsMenu(menu)
-        Spacer(Modifier.width(4.dp))
+        DotsMenu(menu, Modifier.align(Alignment.TopEnd).padding(top = 53.dp, end = 20.dp))
     }
 }
