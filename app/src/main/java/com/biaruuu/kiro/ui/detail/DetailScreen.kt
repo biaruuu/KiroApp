@@ -1083,7 +1083,10 @@ private fun DetailTabs(selected: Int, onSelect: (Int) -> Unit) {
                 Box(
                     modifier = Modifier.fillMaxHeight().clickable { onSelect(index) }.drawBehind {
                         // Drawn, not a fillMaxWidth child: that made the first tab swallow the whole row.
-                        if (on) drawRect(KiroBlue, topLeft = Offset(0f, size.height - 2.dp.toPx()), size = Size(size.width, 2.dp.toPx()))
+                        if (on) {
+                            val barH = 2.dp.toPx()
+                            drawRect(KiroBlue, topLeft = Offset(0f, this.size.height - barH), size = Size(this.size.width, barH))
+                        }
                     },
                     contentAlignment = Alignment.Center,
                 ) {
