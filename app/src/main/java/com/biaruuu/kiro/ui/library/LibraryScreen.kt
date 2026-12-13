@@ -10,6 +10,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -65,10 +69,15 @@ private class WatchRow(
     val poster: String,
     val addedAt: Long,
     val score: Int,
-    val saved: Boolean,
+    val fav: Boolean,
+    val format: String,
+    val updated: Long,
     val watchedAt: Long,
     val subtitle: String,
 )
+
+private fun Modifier.androidx_onPlaced(f: (Float, Float) -> Unit): Modifier =
+    this.onGloballyPositioned { f(it.positionInParent().x, it.size.width.toFloat()) }
 
 private class Confirm(val title: String, val body: String, val action: String, val onConfirm: () -> Unit)
 
@@ -116,24 +125,49 @@ fun LibraryScreen(
             }
         }
         MyListStore.all(context).forEach { e ->
-            map[e.id] = WatchRow(e.id, e.title, e.posterUrl, e.addedAt, e.score, true, byId[e.id]?.updatedAt ?: 0L, subtitleFor(e.id))
+            map[e.id] = WatchRow(e.id, e.title, e.posterUrl, e.addedAt, e.score, e.fav, e.format, e.updated, byId[e.id]?.updatedAt ?: 0L, subtitleFor(e.id))
         }
         map.values.toList()
     }
     val sortKey = remember(viewVersion) { LibraryPrefs.sort(context) }
     val order = remember(viewVersion) { LibraryPrefs.order(context) }
-    val filter = remember(viewVersion) { LibraryPrefs.filter(context) }
-    val shown = remember(rows, sortKey, order, filter) {
+    val filters = remember(viewVersion) { LibraryPrefs.filters(context) }
+    val shown = remember(rows, sortKey, order, filters, dubIds) {
         val filtered = rows.filter {
-            filter == 0 || it.saved
+            (!filters.favoritesOnly || it.fav) &&
+                when (filters.type) {
+                    1 -> it.format != "MOVIE"
+                    2 -> it.format == "MOVIE"
+                    else -> true
+                } &&
+                when (filters.language) {
+                    1 -> it.id !in dubIds
+                    2 -> it.id in dubIds
+                    else -> true
+                }
         }
+        fun <T : Comparable<T>> List<WatchRow>.newest(key: (WatchRow) -> T) =
+            sortedByDescending(key).let { if (order == 1) it.reversed() else it }
         when (sortKey) {
-            LibraryPrefs.SORT_WATCHED -> filtered.sortedByDescending { it.watchedAt }.let { if (order == 1) it.reversed() else it }
-            LibraryPrefs.SORT_ADDED -> filtered.sortedByDescending { it.addedAt }.let { if (order == 1) it.reversed() else it }
-            LibraryPrefs.SORT_ALPHA -> filtered.sortedBy { it.title.lowercase() }.let { if (order == 1) it.reversed() else it }
-            LibraryPrefs.SORT_RATING -> filtered.sortedByDescending { it.score }.let { if (order == 1) it.reversed() else it }
-            else -> filtered.sortedByDescending { maxOf(it.addedAt, it.watchedAt) }
+            LibraryPrefs.UPDATED -> filtered.newest { if (it.updated > 0L) it.updated else it.addedAt }
+            LibraryPrefs.WATCHED -> filtered.newest { it.watchedAt }
+            LibraryPrefs.ADDED -> filtered.newest { it.addedAt }
+            LibraryPrefs.ALPHA -> filtered.sortedBy { it.title.lowercase() }.let { if (order == 1) it.reversed() else it }
+            else -> filtered.sortedByDescending { maxOf(it.addedAt, it.watchedAt, it.updated) }
         }
+    }
+
+    // Titles saved before 1.0.57 do not know if they are a movie or when AniList last updated them: fetch it once.
+    LaunchedEffect(rows.size, cloud) {
+        val missing = rows.filter { it.format.isEmpty() || it.updated == 0L }.map { it.id }
+        if (missing.isEmpty()) return@LaunchedEffect
+        val got = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.biaruuu.kiro.data.AniListExtra.meta(missing)
+        } ?: return@LaunchedEffect
+        if (got.isEmpty()) return@LaunchedEffect
+        val ids = got.keys.toIntArray()
+        MyListStore.applyMeta(context, ids, Array(ids.size) { got.getValue(ids[it]).first }, LongArray(ids.size) { got.getValue(ids[it]).second })
+        version++
     }
 
     val titleSp = fitSp("My Lists", 79.5f, CrBrand, FontWeight.Bold)
@@ -148,72 +182,88 @@ fun LibraryScreen(
             }
             Spacer(Modifier.width(4.dp))
         }
-        // ---- Tabs ----
-        Row(
-            Modifier.fillMaxWidth().height(48.dp).horizontalScroll(rememberScrollState()).padding(start = 7.5.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            TabNames.forEachIndexed { i, label ->
-                val selected = pager.currentPage == i
-                Box(
-                    Modifier.fillMaxHeight().clickable { scope.launch { pager.animateScrollToPage(i) } }.padding(horizontal = 8.5.dp),
-                    contentAlignment = Alignment.Center,
+        // ---- Tabs: each box is exactly its text + 17 dp; the blue line slides under the selected one and sits on the divider ----
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val lefts = remember { androidx.compose.runtime.mutableStateListOf(0f, 0f, 0f, 0f) }
+        val widths = remember { androidx.compose.runtime.mutableStateListOf(0f, 0f, 0f, 0f) }
+        val cur = pager.currentPage
+        val frac = pager.currentPageOffsetFraction
+        val target = (if (frac > 0f) cur + 1 else if (frac < 0f) cur - 1 else cur).coerceIn(0, TabNames.lastIndex)
+        val p = kotlin.math.abs(frac).coerceIn(0f, 1f)
+        val lineX = androidx.compose.ui.util.lerp(lefts[cur], lefts[target], p)
+        val lineW = androidx.compose.ui.util.lerp(widths[cur], widths[target], p)
+        Box(Modifier.fillMaxWidth()) {
+            Column {
+                Row(
+                    Modifier.fillMaxWidth().height(48.dp).horizontalScroll(rememberScrollState()).padding(start = 7.5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(label, color = if (selected) Color.White else ListMuted, fontFamily = CrBrand, fontWeight = FontWeight.Bold, fontSize = tabSp, maxLines = 1)
-                    if (selected) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp).background(KiroBlue))
+                    TabNames.forEachIndexed { i, label ->
+                        val selected = cur == i
+                        Box(
+                            Modifier.fillMaxHeight()
+                                .androidx_onPlaced { l, w -> lefts[i] = l; widths[i] = w }
+                                .clickable { scope.launch { pager.animateScrollToPage(i) } }.padding(horizontal = 8.5.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(label, color = if (selected) Color.White else ListMuted, fontFamily = CrBrand, fontWeight = FontWeight.Bold, fontSize = tabSp, maxLines = 1)
+                        }
+                    }
                 }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(ListDivider))
             }
+            Box(
+                Modifier.align(Alignment.BottomStart)
+                    .offset { androidx.compose.ui.unit.IntOffset(lineX.roundToInt(), 0) }
+                    .width(with(density) { lineW.toDp() })
+                    .height(2.dp).background(KiroBlue),
+            )
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(ListDivider))
 
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
             when (page) {
                 TAB_WATCHLIST -> {
-                    if (shown.isEmpty()) {
-                        if (rows.isEmpty()) {
-                            ListsEmptyState(R.drawable.ic_empty_screen, "Your Watchlist needs some love.", "Let's fill it up with awesome anime.", "Browse All", onButton = onBrowse)
-                        } else {
-                            ListsEmptyState(R.drawable.ic_empty_screen, "Nothing matches this filter.", "Try a different filter.", "Change filter", onButton = { onOpenRoute("ls:filter") })
-                        }
+                    if (rows.isEmpty()) {
+                        ListsEmptyState(R.drawable.ic_empty_screen, "Your Watchlist needs some love.", "Let's fill it up with awesome anime.", "Browse All", onButton = onBrowse)
                     } else {
                         Column(Modifier.fillMaxSize()) {
                             Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(LibraryPrefs.sortTitles[sortKey], color = Color.White, fontFamily = CrBody, fontSize = 16.sp, modifier = Modifier.padding(start = 16.dp).weight(1f))
+                                Text(LibraryPrefs.option(sortKey).title, color = Color.White, fontFamily = CrBody, fontSize = 16.sp, modifier = Modifier.padding(start = 16.dp).weight(1f))
                                 Box(Modifier.size(38.dp).clickable { onOpenRoute("ls:sort") }, contentAlignment = Alignment.Center) {
                                     Icon(painterResource(R.drawable.ic_sort_bars), "Sort", tint = Color.White, modifier = Modifier.size(24.dp))
                                 }
                                 Box(Modifier.size(32.dp).clickable { onOpenRoute("ls:filter") }, contentAlignment = Alignment.Center) {
                                     Icon(
                                         painterResource(R.drawable.ic_sliders), "Filter",
-                                        tint = if (filter != 0) KiroBlue else Color.White, modifier = Modifier.size(24.dp),
+                                        tint = if (filters.active) KiroBlue else Color.White, modifier = Modifier.size(24.dp),
                                     )
                                 }
                                 Spacer(Modifier.width(5.dp))
                             }
                             Spacer(Modifier.height(4.dp))
-                            LazyColumn(contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            if (shown.isEmpty()) {
+                                ListsEmptyState(
+                                    R.drawable.ic_empty_screen, "No results", "Try changing your filters.", "Reset filters",
+                                    onButton = { LibraryPrefs.saveFilters(context, LibraryPrefs.Filters()) },
+                                )
+                            } else LazyColumn(contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                 items(shown, key = { it.id }) { r ->
                                     val removeFromWatchlist = {
                                         MyListStore.remove(context, r.id)
                                         version++
                                         KiroToast.show("Removed from Watchlist")
                                     }
-                                    // The heart flips in place; the row stays until you leave and come back.
-                                    var heart by remember(r.id) { mutableStateOf(r.saved) }
+                                    var heart by remember(r.id, r.fav) { mutableStateOf(r.fav) }
                                     PosterRow(
                                         modifier = Modifier.animateItem(),
                                         title = r.title, poster = r.poster, subtitle = r.subtitle,
                                         dubbed = r.id in dubIds,
                                         saved = heart,
                                         onHeart = {
-                                            if (!com.biaruuu.kiro.data.CloudSync.allowed(context)) {
-                                                com.biaruuu.kiro.data.CloudSync.requireLogin(context)
-                                            } else {
-                                                val now = !heart
-                                                MyListStore.setSaved(context, r.id, r.title, r.poster, r.score, now)
-                                                heart = now
-                                                KiroToast.show(if (now) "Added to Watchlist" else "Removed from Watchlist")
-                                            }
+                                            val now = !heart
+                                            MyListStore.setFavorite(context, r.id, now)
+                                            heart = now
+                                            KiroToast.show(if (now) "Added to Favorites" else "Removed from Favorites")
                                         },
                                         menu = listOf(
                                             MenuAction("Open") { onOpenAnime(r.id) },

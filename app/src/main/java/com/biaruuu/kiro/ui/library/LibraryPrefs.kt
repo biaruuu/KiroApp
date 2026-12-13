@@ -6,46 +6,61 @@ import kotlinx.coroutines.flow.StateFlow
 
 /** How the Watchlist is sorted and filtered. Saved on this phone. */
 object LibraryPrefs {
-    const val SORT_RECENT = 0
-    const val SORT_WATCHED = 1
-    const val SORT_ADDED = 2
-    const val SORT_ALPHA = 3
-    const val SORT_RATING = 4
+    const val RECENT = "recent"
+    const val UPDATED = "updated"
+    const val WATCHED = "watched"
+    const val ADDED = "added"
+    const val ALPHA = "alpha"
 
-    val sortTitles = listOf("Recent Activity", "Date Watched", "Date Added", "Alphabetical", "Average Rating")
-    val sortSubtitles = listOf(
-        "Watched or added most recently",
-        "When you last watched an episode",
-        "When you added it to your Watchlist",
-        "By title",
-        "By community rating",
+    class SortOption(val key: String, val title: String, val subtitle: String, val orders: List<String>)
+
+    val sortOptions = listOf(
+        SortOption(RECENT, "Recent Activity", "Sort by recently added, updated, or watched", emptyList()),
+        SortOption(UPDATED, "Date Updated", "The latest stuff added to Kiro", listOf("Newest", "Oldest")),
+        SortOption(WATCHED, "Date Watched", "Sort by when stuff was watched", listOf("Newest", "Oldest")),
+        SortOption(ADDED, "Date Added", "Sort by when stuff was added to your watchlist", listOf("Newest", "Oldest")),
+        SortOption(ALPHA, "Alphabetical", "Sort alphabetically", listOf("A-Z", "Z-A")),
     )
-    /** The two order choices for each sort; the first one is the default. */
-    val orderLabels = listOf(
-        emptyList(),
-        listOf("Newest", "Oldest"),
-        listOf("Newest", "Oldest"),
-        listOf("A-Z", "Z-A"),
-        listOf("Highest", "Lowest"),
-    )
-    val filterTitles = listOf("All", "Favourites")
+    fun option(key: String) = sortOptions.firstOrNull { it.key == key } ?: sortOptions[0]
+
+    /** The Filter page's three choices. */
+    data class Filters(val favoritesOnly: Boolean = false, val type: Int = 0, val language: Int = 0) {
+        val active get() = favoritesOnly || type != 0 || language != 0
+    }
+    val typeTitles = listOf("All", "Series Only", "Movies Only")
+    val languageTitles = listOf("All", "Subtitled Only", "Dubbed Only")
 
     private val _version = MutableStateFlow(0)
     val version: StateFlow<Int> = _version
 
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("kiro_library_view", Context.MODE_PRIVATE)
 
-    fun sort(c: Context): Int = prefs(c).getInt("sort", SORT_RECENT).coerceIn(0, 4)
+    /** The saved sort. Older builds saved a number; it is mapped once, so an unknown value means Recent Activity. */
+    fun sort(c: Context): String {
+        val p = prefs(c)
+        p.getString("sort_key", null)?.let { return option(it).key }
+        return when (p.getInt("sort", 0)) {
+            1 -> WATCHED
+            2 -> ADDED
+            3 -> ALPHA
+            else -> RECENT
+        }
+    }
     fun order(c: Context): Int = prefs(c).getInt("order", 0).coerceIn(0, 1)
-    fun filter(c: Context): Int = prefs(c).getInt("filter", 0).let { if (it in 0..1) it else 0 }
 
-    fun saveSort(c: Context, sort: Int, order: Int) {
-        prefs(c).edit().putInt("sort", sort).putInt("order", order).apply()
+    fun filters(c: Context): Filters {
+        val p = prefs(c)
+        if (!p.contains("fav_only") && p.getInt("filter", 0) == 1) return Filters(favoritesOnly = true)
+        return Filters(p.getBoolean("fav_only", false), p.getInt("type", 0).coerceIn(0, 2), p.getInt("language", 0).coerceIn(0, 2))
+    }
+
+    fun saveSort(c: Context, key: String, order: Int) {
+        prefs(c).edit().putString("sort_key", option(key).key).putInt("order", order).apply()
         _version.value = _version.value + 1
     }
 
-    fun saveFilter(c: Context, filter: Int) {
-        prefs(c).edit().putInt("filter", filter).apply()
+    fun saveFilters(c: Context, f: Filters) {
+        prefs(c).edit().putBoolean("fav_only", f.favoritesOnly).putInt("type", f.type).putInt("language", f.language).putInt("filter", 0).apply()
         _version.value = _version.value + 1
     }
 }

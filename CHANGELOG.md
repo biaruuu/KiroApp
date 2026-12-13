@@ -1,3 +1,11 @@
+## [1.0.57]
+
+- Sort and Filter pages now match the reference: Sort has Recent Activity, Date Updated, Date Watched, Date Added and Alphabetical; Filter has Favorites Only, Series / Movies and Language (All, Subtitled Only, Dubbed Only), with an "Update" button that only turns on when something changed.
+- The heart now marks a Favorite inside your Watchlist and never removes the title. "Favorites Only" in Filter shows just those. Use "Remove from Watchlist" in the row menu to remove a title.
+- Removed the Status feature (Watching, Plan to watch, On hold, Dropped) and its saved data, plus the Completed / Rated counts in Backup and Stats. The bookmark button on the details page now adds or removes the title from your Watchlist.
+- The blue line under the My Lists tabs now fits each tab exactly, slides when you swipe, and sits on the divider.
+- Test build: not yet checked on a device.
+
 ## [1.0.56]
 
 - Fixed a crash when closing the Sort page (and the other My Lists pages) with a quick double tap.

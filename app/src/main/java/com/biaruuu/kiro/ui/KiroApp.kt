@@ -177,6 +177,7 @@ private fun KiroScaffold() {
     var offlineJumped by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         com.biaruuu.kiro.data.Connectivity.start(context)
+        com.biaruuu.kiro.data.MyListStore.dropLegacyStatus(context)
         com.biaruuu.kiro.ui.i18n.I18n.init(context)
         if (!offlineJumped) {
             offlineJumped = true

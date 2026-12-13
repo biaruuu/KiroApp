@@ -317,9 +317,6 @@ private fun RecentActivityCard(events: List<Event>) {
 
 private class LibData(
     val list: List<com.biaruuu.kiro.data.MyListStore.Entry>,
-    val done: List<WatchedStore.Done>,
-    val rated: Int,
-    val statuses: List<Int>,
 )
 
 @Composable
@@ -330,9 +327,6 @@ private fun LibraryCard() {
     val data = remember(wv, cv) {
         LibData(
             com.biaruuu.kiro.data.MyListStore.all(context),
-            WatchedStore.completed(context),
-            com.biaruuu.kiro.data.MyListStore.allRated(context).size,
-            com.biaruuu.kiro.data.ShowStatus.ALL.map { com.biaruuu.kiro.data.ShowStatus.entries(context, it).size },
         )
     }
     val downloads by com.biaruuu.kiro.data.Downloads.items.collectAsState()
@@ -340,32 +334,18 @@ private fun LibraryCard() {
         SectionTitle("Your library", action = "View all") { com.biaruuu.kiro.data.DeepLink.request.value = "t:library" }
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Count("Favourites", data.list.size, Modifier.weight(1f))
-            Count("Completed", data.done.size, Modifier.weight(1f))
-            Count("Rated", data.rated, Modifier.weight(1f))
+            Count("Watchlist", data.list.size, Modifier.weight(1f))
             Count("Downloads", downloads.count { it.completed }, Modifier.weight(1f))
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Watching", "Plan", "On hold", "Dropped").forEachIndexed { i, label ->
-                Count(label, data.statuses[i], Modifier.weight(1f))
-            }
-        }
-        if (data.done.isNotEmpty()) {
-            Spacer(Modifier.height(16.dp))
-            Text("Completed", color = Dim, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-            Spacer(Modifier.height(8.dp))
-            PosterStrip(data.done.take(14).map { it.id to it.poster })
         }
         if (data.list.isNotEmpty()) {
             Spacer(Modifier.height(16.dp))
-            Text("Favourites", color = Dim, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Text("Watchlist", color = Dim, fontSize = 12.sp, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(8.dp))
             PosterStrip(data.list.take(14).map { it.id to it.posterUrl })
         }
-        if (data.done.isEmpty() && data.list.isEmpty()) {
+        if (data.list.isEmpty()) {
             Spacer(Modifier.height(12.dp))
-            Text("Add shows to Favourites or finish a series and they show up here.", color = Dim, fontSize = 13.sp)
+            Text("Add shows to your Watchlist and they show up here.", color = Dim, fontSize = 13.sp)
         }
     }
 }

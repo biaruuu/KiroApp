@@ -94,16 +94,13 @@ fun BackupPage() {
         Text("On this phone", color = Dim, fontSize = 14.sp)
         Spacer(Modifier.height(8.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Card).padding(14.dp)) {
-            Stat("Favourites", now.listCount)
-            Stat("Rated", now.ratedCount)
-            Stat("Completed", now.watchedCount)
-            Stat("With a status", now.statusCount)
+            Stat("Watchlist", now.listCount)
         }
 
         Spacer(Modifier.height(22.dp))
         Text("Backup", color = Dim, fontSize = 14.sp)
         Spacer(Modifier.height(8.dp))
-        BigAction("Export backup", "Save your list, ratings, progress and statuses to a file.") {
+        BigAction("Export backup", "Save your Watchlist, ratings and progress to a file.") {
             val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
             exportLauncher.launch("kiro-backup-$stamp.json")
         }
@@ -124,7 +121,7 @@ fun BackupPage() {
             title = { Text("Restore backup?", color = KiroText) },
             text = {
                 Text(
-                    "This backup has ${d.listCount} in Favourites, ${d.ratedCount} rated, ${d.watchedCount} completed and ${d.statusCount} with a status. " +
+                    "This backup has ${d.listCount} in your Watchlist. " +
                         "They are merged with your library; nothing you have is deleted.",
                     color = Color(0xFFD0D0D4),
                 )

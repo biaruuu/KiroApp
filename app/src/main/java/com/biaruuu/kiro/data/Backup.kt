@@ -14,14 +14,12 @@ object Backup {
         val ratedMeta: String,
         val history: String,
         val watched: String,
-        val status: String,
         val stats: String = "{}",
     ) {
         val listCount get() = count(myList)
         val ratedCount get() = count(ratings)
         val watchedCount get() = count(watched)
-        val statusCount get() = count(status)
-        val isEmpty get() = listCount + ratedCount + watchedCount + statusCount + count(history) == 0
+        val isEmpty get() = listCount + ratedCount + watchedCount + count(history) == 0
 
         private fun count(json: String): Int = try {
             if (json.trimStart().startsWith("[")) JSONArray(json).length() else JSONObject(json).length()
@@ -38,7 +36,7 @@ object Backup {
         return Data(
             p.getString("my_list", "{}") ?: "{}", p.getString("ratings", "{}") ?: "{}",
             p.getString("rated_meta", "{}") ?: "{}", p.getString("watch_history", "[]") ?: "[]",
-            p.getString("watched", "{}") ?: "{}", p.getString("status", "{}") ?: "{}",
+            p.getString("watched", "{}") ?: "{}",
             p.getString("stats", "{}") ?: "{}",
         )
     }
@@ -54,7 +52,6 @@ object Backup {
             .put("ratedMeta", JSONObject(d.ratedMeta))
             .put("history", JSONArray(d.history))
             .put("watched", JSONObject(d.watched))
-            .put("status", JSONObject(d.status))
             .put("stats", JSONObject(d.stats))
             .toString(2)
     }
@@ -71,7 +68,6 @@ object Backup {
                 (o.optJSONObject("ratedMeta") ?: JSONObject()).toString(),
                 (o.optJSONArray("history") ?: JSONArray()).toString(),
                 (o.optJSONObject("watched") ?: JSONObject()).toString(),
-                (o.optJSONObject("status") ?: JSONObject()).toString(),
                 (o.optJSONObject("stats") ?: JSONObject()).toString(),
             )
         }

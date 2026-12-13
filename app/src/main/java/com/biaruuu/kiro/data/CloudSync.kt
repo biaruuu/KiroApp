@@ -127,7 +127,6 @@ object CloudSync {
             "ratedMeta" to p.getString("rated_meta", "{}")!!,
             "history" to p.getString("watch_history", "[]")!!,
             "watched" to p.getString("watched", "{}")!!,
-            "status" to p.getString("status", "{}")!!,
             "stats" to p.getString("stats", "{}")!!,
             "updatedAt" to System.currentTimeMillis(),
         )
@@ -145,7 +144,6 @@ object CloudSync {
         var m = meta ?: "{}"
         var h = history ?: "[]"
         var w = watched ?: "{}"
-        var st = status ?: "{}"
         var sx = stats ?: "{}"
         if (firstOnDevice) {
             // Signed in on this phone for the first time: keep what was saved here as a guest too.
@@ -154,16 +152,15 @@ object CloudSync {
             m = mergeObjects(p.getString("rated_meta", "{}"), m, null)
             h = mergeHistory(p.getString("watch_history", "[]"), h)
             w = mergeObjects(p.getString("watched", "{}"), w, "at")
-            st = mergeObjects(p.getString("status", "{}"), st, "at")
             sx = WatchStats.merge(p.getString("stats", "{}"), sx)
         }
         val changed = l != p.getString("my_list", "{}") || r != p.getString("ratings", "{}") ||
             m != p.getString("rated_meta", "{}") || h != p.getString("watch_history", "[]") ||
-            w != p.getString("watched", "{}") || st != p.getString("status", "{}") ||
+            w != p.getString("watched", "{}") ||
             sx != p.getString("stats", "{}")
         if (changed) {
             p.edit().putString("my_list", l).putString("ratings", r)
-                .putString("rated_meta", m).putString("watch_history", h).putString("watched", w).putString("status", st).putString("stats", sx).apply()
+                .putString("rated_meta", m).putString("watch_history", h).putString("watched", w).putString("stats", sx).apply()
             _version.value++
             WatchStats.notifyChanged()
             WatchedStore.notifyChanged()
@@ -185,15 +182,14 @@ object CloudSync {
         val m = mergeObjects(p.getString("rated_meta", "{}"), b.ratedMeta, null)
         val h = mergeHistory(p.getString("watch_history", "[]"), b.history)
         val w = mergeObjects(p.getString("watched", "{}"), b.watched, "at")
-        val st = mergeObjects(p.getString("status", "{}"), b.status, "at")
         val sx = WatchStats.merge(p.getString("stats", "{}"), b.stats)
         val changed = l != p.getString("my_list", "{}") || r != p.getString("ratings", "{}") ||
             m != p.getString("rated_meta", "{}") || h != p.getString("watch_history", "[]") ||
-            w != p.getString("watched", "{}") || st != p.getString("status", "{}") ||
+            w != p.getString("watched", "{}") ||
             sx != p.getString("stats", "{}")
         if (!changed) return false
         p.edit().putString("my_list", l).putString("ratings", r).putString("rated_meta", m)
-            .putString("watch_history", h).putString("watched", w).putString("status", st).putString("stats", sx).apply()
+            .putString("watch_history", h).putString("watched", w).putString("stats", sx).apply()
         _version.value++
         WatchStats.notifyChanged()
         WatchedStore.notifyChanged()

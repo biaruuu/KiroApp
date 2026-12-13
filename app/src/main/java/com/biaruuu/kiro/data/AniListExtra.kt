@@ -81,6 +81,22 @@ object AniListExtra {
     }
 
     /** Episodes of the given anime that aired in the window, or null if AniList can't be reached. */
+    /** AniList format ("MOVIE" or "SERIES") and last-updated time (ms) for each id; null when offline. */
+    fun meta(ids: List<Int>): Map<Int, Pair<String, Long>>? {
+        val out = HashMap<Int, Pair<String, Long>>()
+        val q = "query(\$ids:[Int]){Page(perPage:50){media(id_in:\$ids,type:ANIME){id format updatedAt}}}"
+        for (chunk in ids.chunked(50)) {
+            val page = post(q, JSONObject().put("ids", JSONArray(chunk)))?.optJSONObject("Page") ?: return null
+            val arr = page.optJSONArray("media") ?: continue
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val f = str(o, "format").orEmpty()
+                out[o.optInt("id")] = (if (f.equals("MOVIE", true)) "MOVIE" else if (f.isEmpty()) "SERIES" else "SERIES") to o.optLong("updatedAt") * 1000L
+            }
+        }
+        return out
+    }
+
     fun aired(ids: List<Int>, fromSec: Long, toSec: Long): List<Airing>? {
         val out = ArrayList<Airing>()
         val q = "query(\$ids:[Int],\$s:Int,\$e:Int){Page(perPage:50){airingSchedules(mediaId_in:\$ids,airingAt_greater:\$s," +

@@ -284,14 +284,12 @@ private fun DetailContent(
     var trailerPlaying by remember(trailerIds, trailerIndex) { mutableStateOf(false) }
     var showRating by rememberSaveable { mutableStateOf(false) }
     var showSeasons by rememberSaveable { mutableStateOf(false) }
-    var showStatus by rememberSaveable { mutableStateOf(false) }
     var showSort by rememberSaveable { mutableStateOf(false) }
     var showMenu by rememberSaveable { mutableStateOf(false) }
     var showKirolists by rememberSaveable { mutableStateOf(false) }
     var confirmAll by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val cloudVersion by com.biaruuu.kiro.data.CloudSync.version.collectAsState()
-    var status by remember(anime.id, cloudVersion) { mutableStateOf(com.biaruuu.kiro.data.ShowStatus.get(context, anime.id)) }
     var newestFirst by rememberSaveable { mutableStateOf(false) }
     val watchedVersion by com.biaruuu.kiro.data.WatchedStore.version.collectAsState()
     val watchedEps = remember(watchedVersion, anime.id) { com.biaruuu.kiro.data.WatchedStore.watchedEpisodes(context, anime.id) }
@@ -393,13 +391,6 @@ private fun DetailContent(
             if (inList) "Added to Watchlist" else "Removed from Watchlist",
             Toast.LENGTH_SHORT,
         ).show()
-    }
-    fun openStatus() {
-        if (!com.biaruuu.kiro.data.CloudSync.allowed(context)) {
-            com.biaruuu.kiro.data.CloudSync.requireLogin(context)
-            return
-        }
-        showStatus = true
     }
     fun playEpisode(number: Int) {
         if (number in watchedEps) rewatch = number else onPlay(anime.id, number)
@@ -927,10 +918,6 @@ private fun DetailContent(
                         }
                         DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }, containerColor = CrSheet) {
                             DropdownMenuItem(
-                                text = { Text(status?.let { com.biaruuu.kiro.data.ShowStatus.label(it) } ?: "Status", color = Color.White, fontFamily = CrBody) },
-                                onClick = { showMenu = false; openStatus() },
-                            )
-                            DropdownMenuItem(
                                 text = { Text(if (rating > 0) "Rated ${if (rating % 2 == 0) "${rating / 2}" else "${rating / 2}.5"}" else "Rate", color = Color.White, fontFamily = CrBody) },
                                 onClick = { showMenu = false; showRating = true },
                             )
@@ -983,15 +970,15 @@ private fun DetailContent(
                         Text(ctaLabel, color = Color.Black, fontFamily = CrBrand, fontWeight = FontWeight.Bold, fontSize = ctaSp, maxLines = 2, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 8.dp))
                     }
                 }
-                val saved = inList || status != null
+                val saved = inList
                 Box(
                     modifier = Modifier.size(40.dp).clip(CircleShape).border(BorderStroke(2.dp, KiroBlue), CircleShape)
-                        .clickable { openStatus() },
+                        .clickable { toggleList() },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         painter = painterResource(if (saved) R.drawable.ic_bookmark_check else R.drawable.ic_bookmark_outline),
-                        contentDescription = "Status",
+                        contentDescription = "Watchlist",
                         tint = KiroBlue,
                         modifier = Modifier.size(22.dp),
                     )
@@ -1031,17 +1018,6 @@ private fun DetailContent(
                 MyListStore.setRating(context, anime, it)
             },
             onDismiss = { showRating = false },
-        )
-    }
-    if (showStatus) {
-        StatusSheet(
-            current = status,
-            onPick = { picked ->
-                com.biaruuu.kiro.data.ShowStatus.set(context, anime, picked)
-                status = picked
-                inList = MyListStore.isInList(context, anime.id)
-            },
-            onDismiss = { showStatus = false },
         )
     }
     if (showSort) {
@@ -1610,56 +1586,3 @@ private fun RatingSheet(current: Int, onSelect: (Int) -> Unit, onDismiss: () -> 
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun StatusSheet(current: String?, onPick: (String?) -> Unit, onDismiss: () -> Unit) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = SheetBackground,
-        scrimColor = Color.Black.copy(alpha = 0.72f),
-        shape = RectangleShape,
-        tonalElevation = 0.dp,
-        dragHandle = null,
-    ) {
-        Column(modifier = Modifier.navigationBarsPadding().padding(vertical = 8.dp)) {
-            val options: List<String?> = com.biaruuu.kiro.data.ShowStatus.ALL + listOf(null)
-            options.forEach { opt ->
-                if (opt == null && current == null) return@forEach
-                val selected = opt == current
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp)
-                        .clickable {
-                            scope.launch { sheetState.hide() }.invokeOnCompletion {
-                                onDismiss()
-                                onPick(opt)
-                            }
-                        }
-                        .padding(horizontal = 22.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(modifier = Modifier.width(40.dp)) {
-                        if (selected) {
-                            Icon(
-                                painter = painterResource(R.drawable.fluent_checkmark_regular),
-                                contentDescription = null,
-                                tint = KiroAccent,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
-                    }
-                    Text(
-                        if (opt == null) "Clear status" else com.biaruuu.kiro.data.ShowStatus.label(opt),
-                        color = if (selected) Color.White else Color(0xFFD0D0D4),
-                        fontSize = 15.sp,
-                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Medium,
-                    )
-                }
-            }
-        }
-    }
-}

@@ -34,8 +34,22 @@ public final class MyListStore {
         public final int score;
         /** The user's own stars (1-5), 0 when not rated. */
         public final int rating;
+        /** Marked with the heart. */
+        public final boolean fav;
+        /** "MOVIE", "SERIES", or empty when not known yet. */
+        public final String format;
+        /** When AniList last updated the title (ms), 0 when not known yet. */
+        public final long updated;
 
         public Entry(int id, String title, String posterUrl, long addedAt, int score, int rating) {
+            this(id, title, posterUrl, addedAt, score, rating, false, "", 0L);
+        }
+
+        public Entry(int id, String title, String posterUrl, long addedAt, int score, int rating,
+                     boolean fav, String format, long updated) {
+            this.fav = fav;
+            this.format = format != null ? format : "";
+            this.updated = updated;
             this.id = id;
             this.title = title;
             this.posterUrl = posterUrl;
@@ -81,6 +95,8 @@ public final class MyListStore {
                 entry.put("poster", anime.getPosterUrl() != null ? anime.getPosterUrl() : "");
                 entry.put("at", System.currentTimeMillis());
                 entry.put("score", anime.getAverageScore());
+                String f = anime.getFormat();
+                if (f != null && !f.isEmpty()) entry.put("format", "MOVIE".equalsIgnoreCase(f) ? "MOVIE" : "SERIES");
                 list.put(key, entry);
             } catch (JSONException ignored) {
                 return false;
@@ -116,6 +132,55 @@ public final class MyListStore {
         CloudSync.libraryChanged(context);
     }
 
+    /** Marks or unmarks a Watchlist title with the heart. */
+    public static void setFavorite(@NonNull Context context, int id, boolean fav) {
+        SharedPreferences p = prefs(context);
+        JSONObject list = read(p, KEY_LIST);
+        JSONObject e = list.optJSONObject(String.valueOf(id));
+        if (e == null) return;
+        try {
+            e.put("fav", fav);
+        } catch (JSONException ignored) {
+            return;
+        }
+        p.edit().putString(KEY_LIST, list.toString()).apply();
+        CloudSync.libraryChanged(context);
+    }
+
+    public static boolean isFavorite(@NonNull Context context, int id) {
+        JSONObject e = read(prefs(context), KEY_LIST).optJSONObject(String.valueOf(id));
+        return e != null && e.optBoolean("fav", false);
+    }
+
+    /** Fills in the format and last-updated time of Watchlist titles (ids, formats and times line up). */
+    public static void applyMeta(@NonNull Context context, @NonNull int[] ids, @NonNull String[] formats, @NonNull long[] updated) {
+        SharedPreferences p = prefs(context);
+        JSONObject list = read(p, KEY_LIST);
+        boolean changed = false;
+        for (int i = 0; i < ids.length; i++) {
+            JSONObject e = list.optJSONObject(String.valueOf(ids[i]));
+            if (e == null) continue;
+            try {
+                e.put("format", formats[i]);
+                e.put("updated", updated[i]);
+                changed = true;
+            } catch (JSONException ignored) {
+                // keep going
+            }
+        }
+        if (changed) {
+            p.edit().putString(KEY_LIST, list.toString()).apply();
+            CloudSync.libraryChanged(context);
+        }
+    }
+
+    /** One-time: removes the old per-show status data (Watching, Plan to watch, ...) from this phone. */
+    public static void dropLegacyStatus(@NonNull Context context) {
+        SharedPreferences p = prefs(context);
+        if (p.getBoolean("status_cleared_1_0_57", false)) return;
+        p.edit().remove("status").putBoolean("status_cleared_1_0_57", true).apply();
+    }
+
     /** Everything in My List, in no particular order (the Library tab sorts it). */
     @NonNull
     public static List<Entry> all(@NonNull Context context) {
@@ -129,7 +194,8 @@ public final class MyListStore {
                 try {
                     int id = Integer.parseInt(key);
                     out.add(new Entry(id, e.optString("title"), e.optString("poster"),
-                            e.optLong("at"), e.optInt("score"), getRating(context, id)));
+                            e.optLong("at"), e.optInt("score"), getRating(context, id),
+                            e.optBoolean("fav", false), e.optString("format", ""), e.optLong("updated", 0L)));
                 } catch (NumberFormatException ignored) {
                     // skip a corrupt key
                 }

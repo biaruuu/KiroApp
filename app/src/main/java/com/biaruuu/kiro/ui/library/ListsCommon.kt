@@ -54,6 +54,9 @@ internal val ListSoft = Color(0xFFDBDBDB)
 internal val ListChip = Color(0xFFBCBCBC)
 internal val MenuSurface = Color(0xFF24252A)
 internal val DeleteRed = Color(0xFFC75441)
+internal val ListOutline = Color(0xFF59595B)
+internal val RingGrey = Color(0xFFDADADA)
+internal val RowLine = Color(0xFF1A1A1A)
 
 /** Full-screen page header: a close (X) or back button, then the title starting 72 dp from the left. */
 @Composable
@@ -61,9 +64,11 @@ internal fun ListsPageHeader(
     title: String,
     back: Boolean = false,
     onClose: () -> Unit,
+    divider: Boolean = true,
+    titleFit: Pair<String, Float> = "Create Crunchylist" to 181.5f,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
-    val sp = fitSp("Create Crunchylist", 181.5f, CrBrand, FontWeight.Bold)
+    val sp = fitSp(titleFit.first, titleFit.second, CrBrand, FontWeight.Bold)
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.width(8.dp))
@@ -80,24 +85,27 @@ internal fun ListsPageHeader(
             )
             trailing()
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(ListDivider))
+        if (divider) Box(Modifier.fillMaxWidth().height(1.dp).background(ListDivider))
     }
 }
 
 /** The blue pill. Disabled: transparent with a grey outline. */
 @Composable
-internal fun PillButton(text: String, enabled: Boolean = true, height: Int = 40, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val sp = fitSp("Update sorting", 116f, CrBrand, FontWeight.Bold)
+internal fun PillButton(
+    text: String, enabled: Boolean = true, height: Int = 40, modifier: Modifier = Modifier,
+    fit: Pair<String, Float> = "Update sorting" to 116.5f, onClick: () -> Unit,
+) {
+    val sp = fitSp(fit.first, fit.second, CrBrand, FontWeight.Bold)
     Box(
         modifier = modifier
             .height(height.dp)
             .clip(RoundedCornerShape(50))
-            .then(if (enabled) Modifier.background(KiroBlue) else Modifier.border(2.dp, Color(0xFF59595B), RoundedCornerShape(50)))
+            .then(if (enabled) Modifier.background(KiroBlue) else Modifier.border(2.dp, ListOutline, RoundedCornerShape(50)))
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text, color = if (enabled) Color.Black else Color(0xFF5A5A5C),
+            text, color = if (enabled) Color.Black else ListOutline,
             fontFamily = CrBrand, fontWeight = FontWeight.Bold, fontSize = sp, maxLines = 1,
         )
     }

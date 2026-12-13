@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import com.biaruuu.kiro.R
 import com.biaruuu.kiro.data.KiroListStore
 import com.biaruuu.kiro.ui.components.KiroToast
+import com.biaruuu.kiro.ui.components.fitSp
 import com.biaruuu.kiro.ui.i18n.Text
 import com.biaruuu.kiro.ui.theme.CrBody
 import com.biaruuu.kiro.ui.theme.CrBrand
@@ -76,29 +77,76 @@ private fun subtitleFor(l: KiroListStore.KiroList): String =
     "${l.items.size} ${if (l.items.size == 1) "Item" else "Items"} • Updated on ${updatedText(l.updatedAt)}"
 
 // ---------------------------------------------------------------------------------------------
-// Sort and filter pages
+// Sort and filter pages (measured on the reference; all sizes in dp)
 // ---------------------------------------------------------------------------------------------
 
+/** "SORT BY" / "FILTER BY" / "SERIES & MOVIES" ...: 16 dp from the left, 20 dp tall box. */
 @Composable
-private fun RadioRow(title: String, subtitle: String?, selected: Boolean, height: Int, onClick: () -> Unit) {
-    Column {
-        Row(
-            modifier = Modifier.fillMaxWidth().height(height.dp).clickable(onClick = onClick).padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier.size(20.dp).clip(CircleShape).border(2.dp, if (selected) KiroBlue else ListMuted, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (selected) Box(Modifier.size(11.dp).clip(CircleShape).background(KiroBlue))
-            }
-            Spacer(Modifier.width(16.dp))
-            Column {
-                Text(title, color = Color.White, fontFamily = CrBody, fontSize = 16.sp)
-                if (subtitle != null) Text(subtitle, color = ListSoft, fontFamily = CrBody, fontSize = 12.sp)
-            }
+private fun SectionLabel(text: String) {
+    val sp = fitSp("SERIES & MOVIES", 112.5f, CrBody, FontWeight.Normal)
+    Box(Modifier.fillMaxWidth().height(20.dp).padding(start = 16.dp), contentAlignment = Alignment.CenterStart) {
+        Text(text, color = ListSoft, fontFamily = CrBody, fontSize = sp, maxLines = 1)
+    }
+}
+
+@Composable
+private fun Radio(selected: Boolean) {
+    Box(
+        modifier = Modifier.size(20.dp).clip(CircleShape).border(2.dp, if (selected) KiroBlue else RingGrey, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (selected) Box(Modifier.size(11.dp).clip(CircleShape).background(KiroBlue))
+    }
+}
+
+/** A 49 dp radio row with a divider inset 16 dp on both sides along its bottom edge. */
+@Composable
+private fun OptionRow(title: String, selected: Boolean, onClick: () -> Unit) {
+    val sp = fitSp("Series Only", 83.5f, CrBody, FontWeight.Normal)
+    Box(Modifier.fillMaxWidth().height(49.dp).clickable(onClick = onClick)) {
+        Row(Modifier.fillMaxSize().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Radio(selected)
+            Spacer(Modifier.width(12.dp))
+            Text(title, color = Color.White, fontFamily = CrBody, fontSize = sp, maxLines = 1)
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(ListDivider))
+        Box(Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(RowLine))
+    }
+}
+
+/** A 65 dp radio row with a title and a line under it. */
+@Composable
+private fun SortRow(title: String, subtitle: String, selected: Boolean, onClick: () -> Unit) {
+    val titleSp = fitSp("Recent Activity", 113f, CrBody, FontWeight.Normal)
+    val subSp = fitSp("Sort by recently added, updated, or watched", 252f, CrBody, FontWeight.Normal)
+    Box(Modifier.fillMaxWidth().height(65.dp).clickable(onClick = onClick)) {
+        Box(Modifier.padding(start = 16.dp, top = 15.dp)) { Radio(selected) }
+        Column(Modifier.padding(start = 48.dp, top = 14.dp, end = 16.dp)) {
+            Text(title, color = Color.White, fontFamily = CrBody, fontSize = titleSp, lineHeight = 22.sp, maxLines = 1)
+            Spacer(Modifier.height(2.7.dp))
+            Text(subtitle, color = ListSoft, fontFamily = CrBody, fontSize = subSp, lineHeight = 18.sp, maxLines = 1)
+        }
+        Box(Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(RowLine))
+    }
+}
+
+@Composable
+private fun FullDivider() = Box(Modifier.fillMaxWidth().height(1.dp).background(ListOutline))
+
+@Composable
+private fun CheckRow(title: String, checked: Boolean, onClick: () -> Unit) {
+    val sp = fitSp("Favorites Only", 91.5f, CrBody, FontWeight.Normal)
+    Row(
+        Modifier.fillMaxWidth().height(49.dp).clickable(onClick = onClick).padding(start = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(20.dp).clip(RoundedCornerShape(1.dp)).border(2.dp, if (checked) KiroBlue else RingGrey, RoundedCornerShape(1.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (checked) Icon(painterResource(R.drawable.fluent_checkmark_regular), null, tint = KiroBlue, modifier = Modifier.size(16.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(title, color = Color.White, fontFamily = CrBody, fontSize = sp, maxLines = 1)
     }
 }
 
@@ -107,28 +155,38 @@ fun SortPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val savedSort = remember { LibraryPrefs.sort(context) }
     val savedOrder = remember { LibraryPrefs.order(context) }
-    var sort by remember { mutableIntStateOf(savedSort) }
+    var sort by remember { mutableStateOf(savedSort) }
     var order by remember { mutableIntStateOf(savedOrder) }
-    val changed = sort != savedSort || (sort != LibraryPrefs.SORT_RECENT && order != savedOrder)
+    val orders = LibraryPrefs.option(sort).orders
+    val changed = sort != savedSort || (orders.isNotEmpty() && order != savedOrder)
     var done by remember { mutableStateOf(false) }
     val back = { if (!done) { done = true; onBack() } }
     Column(modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding()) {
-        ListsPageHeader("Sort", onClose = { back() })
+        ListsPageHeader("Sort", onClose = { back() }, divider = false, titleFit = "Filter" to 47f)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            Text("SORT BY", color = ListSoft, fontFamily = CrBody, fontSize = 14.sp, modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(ListDivider))
-            LibraryPrefs.sortTitles.forEachIndexed { i, t ->
-                RadioRow(t, LibraryPrefs.sortSubtitles[i], sort == i, 65) { sort = i; if (i != savedSort) order = 0 else order = savedOrder }
+            Spacer(Modifier.height(18.5.dp))
+            SectionLabel("SORT BY")
+            Spacer(Modifier.height(6.5.dp))
+            LibraryPrefs.sortOptions.forEach { o ->
+                SortRow(o.title, o.subtitle, sort == o.key) {
+                    if (sort != o.key) order = if (o.key == savedSort) savedOrder else 0
+                    sort = o.key
+                }
             }
-            if (sort != LibraryPrefs.SORT_RECENT) {
-                Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(1.dp).background(Color(0xFF595959)))
-                Text("SORT ORDER", color = ListSoft, fontFamily = CrBody, fontSize = 14.sp, modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp))
-                Box(Modifier.fillMaxWidth().height(1.dp).background(ListDivider))
-                LibraryPrefs.orderLabels[sort].forEachIndexed { i, t -> RadioRow(t, null, order == i, 56) { order = i } }
+            if (orders.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                FullDivider()
+                Spacer(Modifier.height(19.dp))
+                SectionLabel("SORT ORDER")
+                Spacer(Modifier.height(6.5.dp))
+                orders.forEachIndexed { i, t -> OptionRow(t, order == i) { order = i } }
             }
         }
-        PillButton("Update sorting", enabled = changed, modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-            if (!done) LibraryPrefs.saveSort(context, sort, if (sort == LibraryPrefs.SORT_RECENT) 0 else order)
+        PillButton(
+            "Update sorting", enabled = changed, fit = "Update sorting" to 116.5f,
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.5.dp),
+        ) {
+            if (!done) LibraryPrefs.saveSort(context, sort, if (orders.isEmpty()) 0 else order)
             back()
         }
     }
@@ -137,19 +195,35 @@ fun SortPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
 @Composable
 fun FilterPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val saved = remember { LibraryPrefs.filter(context) }
-    var pick by remember { mutableIntStateOf(saved) }
+    val saved = remember { LibraryPrefs.filters(context) }
+    var draft by remember { mutableStateOf(saved) }
     var done by remember { mutableStateOf(false) }
     val back = { if (!done) { done = true; onBack() } }
     Column(modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding()) {
-        ListsPageHeader("Filter", onClose = { back() })
+        ListsPageHeader("Filter", onClose = { back() }, divider = false, titleFit = "Filter" to 47f)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            Text("SHOW", color = ListSoft, fontFamily = CrBody, fontSize = 14.sp, modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(ListDivider))
-            LibraryPrefs.filterTitles.forEachIndexed { i, t -> RadioRow(t, null, pick == i, 56) { pick = i } }
+            Spacer(Modifier.height(18.5.dp))
+            SectionLabel("FILTER BY")
+            Spacer(Modifier.height(3.5.dp))
+            CheckRow("Favorites Only", draft.favoritesOnly) { draft = draft.copy(favoritesOnly = !draft.favoritesOnly) }
+            Spacer(Modifier.height(5.5.dp))
+            FullDivider()
+            Spacer(Modifier.height(19.dp))
+            SectionLabel("SERIES & MOVIES")
+            Spacer(Modifier.height(6.5.dp))
+            LibraryPrefs.typeTitles.forEachIndexed { i, t -> OptionRow(t, draft.type == i) { draft = draft.copy(type = i) } }
+            Spacer(Modifier.height(8.5.dp))
+            FullDivider()
+            Spacer(Modifier.height(19.dp))
+            SectionLabel("LANGUAGE")
+            Spacer(Modifier.height(6.5.dp))
+            LibraryPrefs.languageTitles.forEachIndexed { i, t -> OptionRow(t, draft.language == i) { draft = draft.copy(language = i) } }
         }
-        PillButton("Apply filter", enabled = pick != saved, modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-            if (!done) LibraryPrefs.saveFilter(context, pick)
+        PillButton(
+            "Update filters", enabled = draft != saved, fit = "Update filters" to 106.5f,
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.5.dp),
+        ) {
+            if (!done) LibraryPrefs.saveFilters(context, draft)
             back()
         }
     }
