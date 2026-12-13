@@ -248,8 +248,8 @@ private fun DetailContent(
     val landscape = config.screenWidthDp > config.screenHeightDp
     // The logo's bottom edge sits at 52.6% of the window height (55% in landscape), at most 1.17 x width and 560 dp
     // (measured on the reference: 421 dp on a 360 x 800 dp screen). The art then melts into black 40 dp lower.
-    val windowInfo = androidx.compose.ui.platform.LocalWindowInfo.current
-    val windowHeightDp = with(density) { windowInfo.containerSize.height.toDp() }.let {
+    val rootView = androidx.compose.ui.platform.LocalView.current
+    val windowHeightDp = with(density) { rootView.rootView.height.toDp() }.let {
         if (it.value > 100f) it else config.screenHeightDp.dp
     }
     val logoBottom = minOf(
