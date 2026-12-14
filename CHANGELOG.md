@@ -1,3 +1,12 @@
+## [1.0.64]
+
+- My Lists > Downloads now shows your downloaded series as a two-column poster grid with "N Episodes" under each title, like the reference. Newest download first.
+- Manage on Downloads: Select (tick several series, then Remove) or Delete All Downloads. The ⋮ on a card opens the series or deletes its downloads.
+- You can now choose the audio when you download: Japanese, English dub or Filipino dub (only the ones the episode has). "Download all" asks once for the whole batch. Me > Download > Download audio can remember Japanese or English so it stops asking.
+- If you download an episode again in another audio, Kiro asks before replacing the old download. The tick on an episode now has "Change audio".
+- Downloaded episodes show their audio, and watching one offline records the right audio in History.
+- Test build: not yet checked on a device.
+
 ## [1.0.63]
 
 - Fixed a crash in Search when two results had the same title (for example "Dororo"): the suggestion list now shows each title once.

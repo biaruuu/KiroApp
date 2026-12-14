@@ -22,6 +22,11 @@ object AppSettings {
     fun downloadQuality(c: Context): String = prefs(c).getString("download_quality", "Auto") ?: "Auto"
     fun setDownloadQuality(c: Context, q: String) = prefs(c).edit().putString("download_quality", q).apply()
 
+    /** Which audio downloads use: "Ask" (a picker each time), "Japanese" or "English". */
+    val DOWNLOAD_AUDIOS = listOf("Ask", "Japanese", "English")
+    fun downloadAudio(c: Context): String = prefs(c).getString("download_audio", "Ask") ?: "Ask"
+    fun setDownloadAudio(c: Context, a: String) = prefs(c).edit().putString("download_audio", a).apply()
+
     /** "email" or "google": shown as the "Last login" bubble on the welcome screen. */
     fun lastLogin(c: Context): String? = prefs(c).getString("last_login", null)
     fun setLastLogin(c: Context, method: String) = prefs(c).edit().putString("last_login", method).apply()

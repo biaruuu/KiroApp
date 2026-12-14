@@ -178,9 +178,13 @@ private fun EpisodeCard(d: Downloads.Item, onClick: () -> Unit, onRemove: () -> 
             Column(Modifier.weight(1f)) {
                 Text("Episode ${d.episode}", color = KiroAccent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 Text(name, color = KiroText, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (d.quality.isNotBlank() && d.completed) {
+                val tag = listOfNotNull(
+                    d.quality.takeIf { it.isNotBlank() },
+                    when (d.audio) { "English" -> "Dub English"; "Filipino" -> "Dub Filipino"; "Japanese" -> "Japanese"; else -> null },
+                ).joinToString(" · ")
+                if (tag.isNotBlank() && d.completed) {
                     Spacer(Modifier.height(2.dp))
-                    Text(d.quality, color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(tag, color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onRemove), contentAlignment = Alignment.Center) {

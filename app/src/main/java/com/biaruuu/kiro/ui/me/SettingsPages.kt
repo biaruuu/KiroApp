@@ -197,6 +197,8 @@ private fun DownloadPage() {
     var wifi by remember { mutableStateOf(AppSettings.downloadWifiOnly(context)) }
     var quality by remember { mutableStateOf(AppSettings.downloadQuality(context)) }
     var sheet by remember { mutableStateOf(false) }
+    var audio by remember { mutableStateOf(AppSettings.downloadAudio(context)) }
+    var audioSheet by remember { mutableStateOf(false) }
     var limit by remember { mutableStateOf(AppSettings.downloadLimitGb(context)) }
     var limitSheet by remember { mutableStateOf(false) }
     val downloads by com.biaruuu.kiro.data.Downloads.items.collectAsState()
@@ -209,6 +211,7 @@ private fun DownloadPage() {
         com.biaruuu.kiro.data.Downloads.applyRequirements(context)
     }
     ChevronRow("Video quality", quality) { sheet = true }
+    ChevronRow("Download audio", if (audio == "Ask") "Ask every time" else audio) { audioSheet = true }
     ChevronRow("Storage limit", if (limit == 0) "No limit" else "$limit GB") { limitSheet = true }
     Text(
         "Downloads use ${formatBytes(usedBytes)}" + if (limit > 0) " of $limit GB" else "",
@@ -220,6 +223,44 @@ private fun DownloadPage() {
         } else {
             com.biaruuu.kiro.data.Downloads.removeAll(context)
             com.biaruuu.kiro.ui.components.KiroToast.show("All downloads deleted", com.biaruuu.kiro.ui.components.KiroToast.Kind.Success)
+        }
+    }
+
+    if (audioSheet) {
+        val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val scope = rememberCoroutineScope()
+        ModalBottomSheet(
+            onDismissRequest = { audioSheet = false },
+            sheetState = state,
+            containerColor = com.biaruuu.kiro.ui.theme.KiroSurface,
+            scrimColor = Color.Black.copy(alpha = 0.72f),
+            shape = RectangleShape,
+            tonalElevation = 0.dp,
+            dragHandle = null,
+        ) {
+            Column(modifier = Modifier.navigationBarsPadding().padding(vertical = 8.dp)) {
+                AppSettings.DOWNLOAD_AUDIOS.forEach { a ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .clickable {
+                                audio = a
+                                AppSettings.setDownloadAudio(context, a)
+                                scope.launch { state.hide() }.invokeOnCompletion { audioSheet = false }
+                            }
+                            .padding(horizontal = 22.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.width(44.dp)) {
+                            if (a == audio) {
+                                Icon(painterResource(R.drawable.fluent_checkmark_regular), null, tint = Color.White, modifier = Modifier.size(26.dp))
+                            }
+                        }
+                        Text(if (a == "Ask") "Ask every time" else a, color = KiroText, fontSize = 19.sp)
+                    }
+                }
+            }
         }
     }
 

@@ -62,6 +62,10 @@ object Downloads {
         val stopReason: Int = 0,
         /** Current speed in bytes per second (0 when not downloading). */
         val speed: Long = 0,
+        /** "Japanese", "English" or "Filipino"; "" for downloads made before 1.0.64. */
+        val audio: String = "",
+        /** When the download was started (ms), 0 for older ones. */
+        val addedAt: Long = 0,
     ) {
         val completed get() = state == Download.STATE_COMPLETED
         val failed get() = state == Download.STATE_FAILED
@@ -408,6 +412,8 @@ object Downloads {
                                 error = errors[d.request.id].orEmpty(),
                                 stopReason = d.stopReason,
                                 speed = speedFor(d.request.id, d.bytesDownloaded, d.state, now),
+                                audio = m.optString("audio"),
+                                addedAt = m.optLong("at"),
                             ),
                         )
                     }
@@ -434,6 +440,8 @@ object Downloads {
         overview: String,
         source: StreamSource,
         maxHeight: Int,
+        audio: String = "",
+        addedAt: Long = System.currentTimeMillis(),
         onError: (String) -> Unit,
     ) {
         val app = context.applicationContext
@@ -475,6 +483,7 @@ object Downloads {
                             .put("thumb", thumbnail).put("overview", overview)
                             .put("url", source.url).put("hls", source.isHls)
                             .put("quality", source.qualityLabel)
+                            .put("audio", audio).put("at", addedAt)
                             .put("headers", headersJson(source.headers)))
                         order(app).let { o -> if (id !in o) saveOrder(app, o + id) }
                         DownloadService.sendAddDownload(app, DownloadsService::class.java, request, true)
@@ -524,7 +533,7 @@ object Downloads {
     /** Tries a failed download again. */
     fun retry(context: Context, item: Item) {
         val source = StreamSource("Saved", item.url, 0, item.hls, emptyList()).withHeaders(item.headers)
-        start(context, item.animeId, item.title, item.poster, item.episode, item.episodeTitle, item.thumb, item.overview, source, 0) { toast(context, it) }
+        start(context, item.animeId, item.title, item.poster, item.episode, item.episodeTitle, item.thumb, item.overview, source, 0, item.audio, item.addedAt.takeIf { it > 0 } ?: System.currentTimeMillis()) { toast(context, it) }
     }
 
     fun remove(context: Context, animeId: Int, episode: Int) {
@@ -550,7 +559,10 @@ object Downloads {
     /** A finished download as a playable source, or null. */
     fun playbackSource(context: Context, animeId: Int, episode: Int): StreamSource? {
         val item = item(animeId, episode)?.takeIf { it.completed } ?: return null
-        return StreamSource("Offline", item.url, 0, item.hls, item.subtitles).withHeaders(item.headers)
+        // The saved audio travels with the source, so the player and History show the right language.
+        val name = if (item.audio == "Filipino") "Filipino Offline" else "Offline"
+        val tag = if (item.audio == "English" || item.audio == "Filipino") "dub" else ""
+        return StreamSource(name, item.url, 0, item.hls, item.subtitles).withAudio(tag).withHeaders(item.headers)
     }
 
     // ---- small metadata store (title, poster, source address) ----

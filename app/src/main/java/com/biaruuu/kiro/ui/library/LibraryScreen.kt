@@ -312,38 +312,12 @@ fun LibraryScreen(
                     onBrowse = onBrowse,
                 )
 
-                else -> {
-                    val downloads by com.biaruuu.kiro.data.Downloads.items.collectAsState()
-                    val groups = remember(downloads) { downloads.groupBy { it.animeId }.values.toList() }
-                    Column(Modifier.fillMaxSize()) {
-                        QueueBanner { showQueue = true }
-                        if (groups.isEmpty()) {
-                            ListsEmptyState(R.drawable.ic_empty_screen, "No downloads yet.", "Download episodes to watch offline.", null)
-                        } else {
-                            LazyColumn(contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                items(groups, key = { it.first().animeId }) { eps ->
-                                    val first = eps.first()
-                                    PosterRow(
-                                        title = first.title, poster = first.poster,
-                                        subtitle = "${eps.size} ${if (eps.size == 1) "Episode" else "Episodes"} • ${sizeLabel(eps.sumOf { it.bytes })}",
-                                        dubbed = null,
-                                        menu = listOf(
-                                            MenuAction("Open") { onOpenDownloads(first.animeId) },
-                                            MenuAction("Delete downloads") {
-                                                confirm = Confirm("Delete downloads?", "All downloaded episodes of \"${first.title}\" will be deleted from your phone.", "Delete") {
-                                                    com.biaruuu.kiro.data.Downloads.removeSeries(context, first.animeId)
-                                                    version++
-                                                    KiroToast.show("Downloads deleted")
-                                                }
-                                            },
-                                        ),
-                                        onClick = { onOpenDownloads(first.animeId) },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                else -> DownloadsTab(
+                    active = pager.currentPage == TAB_DOWNLOADS,
+                    onOpenDownloads = onOpenDownloads,
+                    onOpenQueue = { showQueue = true },
+                    onChanged = { version++ },
+                )
             }
         }
     }
@@ -358,7 +332,3 @@ fun LibraryScreen(
         )
     }
 }
-
-private fun sizeLabel(bytes: Long): String =
-    if (bytes >= 1_000_000_000L) String.format(java.util.Locale.US, "%.1f GB", bytes / 1e9)
-    else String.format(java.util.Locale.US, "%d MB", (bytes / 1_000_000L).coerceAtLeast(if (bytes > 0) 1 else 0))
