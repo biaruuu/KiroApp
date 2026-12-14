@@ -199,7 +199,7 @@ fun SearchScreen(
             if (focused) {
                 SearchOverlay(
                     query = state.query,
-                    suggestions = remember(state.results) { state.results.take(8).map { it.displayTitle } },
+                    suggestions = remember(state.results) { state.results.map { it.displayTitle }.distinct().take(8) },
                     recents = recents,
                     onPick = ::pick,
                     onRemove = { recents = SearchHistory.remove(context, it) },

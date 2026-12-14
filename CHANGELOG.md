@@ -1,3 +1,8 @@
+## [1.0.63]
+
+- Fixed a crash in Search when two results had the same title (for example "Dororo"): the suggestion list now shows each title once.
+- Test build: not yet checked on a device.
+
 ## [1.0.62]
 
 - History: each card now shows the episode's real name (for example "Asta and Yuno") instead of "Episode 11". Names are looked up when you open History, saved, and filled in for older entries. If no name can be found, "Episode N" is shown.
