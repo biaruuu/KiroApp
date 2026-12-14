@@ -13,15 +13,13 @@ import java.util.Iterator;
 import java.util.List;
 
 /**
- * On-device storage for "My List" and the user's own star ratings. Lives in SharedPreferences,
+ * On-device storage for "My List" (the Watchlist and the hearts). Lives in SharedPreferences,
  * so it survives restarts and needs no account.
  */
 public final class MyListStore {
 
     private static final String FILE = "kiro_user_data";
     private static final String KEY_LIST = "my_list";
-    private static final String KEY_RATINGS = "ratings";
-    private static final String KEY_RATED_META = "rated_meta";
 
     /** What the list remembers about an anime. */
     public static final class Entry {
@@ -32,8 +30,6 @@ public final class MyListStore {
         public final long addedAt;
         /** AniList average score 0-100 when it was saved. */
         public final int score;
-        /** The user's own stars (1-5), 0 when not rated. */
-        public final int rating;
         /** Marked with the heart. */
         public final boolean fav;
         /** "MOVIE", "SERIES", or empty when not known yet. */
@@ -41,11 +37,11 @@ public final class MyListStore {
         /** When AniList last updated the title (ms), 0 when not known yet. */
         public final long updated;
 
-        public Entry(int id, String title, String posterUrl, long addedAt, int score, int rating) {
-            this(id, title, posterUrl, addedAt, score, rating, false, "", 0L);
+        public Entry(int id, String title, String posterUrl, long addedAt, int score) {
+            this(id, title, posterUrl, addedAt, score, false, "", 0L);
         }
 
-        public Entry(int id, String title, String posterUrl, long addedAt, int score, int rating,
+        public Entry(int id, String title, String posterUrl, long addedAt, int score,
                      boolean fav, String format, long updated) {
             this.fav = fav;
             this.format = format != null ? format : "";
@@ -55,7 +51,6 @@ public final class MyListStore {
             this.posterUrl = posterUrl;
             this.addedAt = addedAt;
             this.score = score;
-            this.rating = rating;
         }
     }
 
@@ -194,7 +189,7 @@ public final class MyListStore {
                 try {
                     int id = Integer.parseInt(key);
                     out.add(new Entry(id, e.optString("title"), e.optString("poster"),
-                            e.optLong("at"), e.optInt("score"), getRating(context, id),
+                            e.optLong("at"), e.optInt("score"),
                             e.optBoolean("fav", false), e.optString("format", ""), e.optLong("updated", 0L)));
                 } catch (NumberFormatException ignored) {
                     // skip a corrupt key
@@ -202,35 +197,6 @@ public final class MyListStore {
             }
         }
         return out;
-    }
-
-    /** The user's rating in half stars (1-10, so 9 is 4.5 stars), or 0 when not rated. */
-    public static int getRating(@NonNull Context context, int animeId) {
-        return halves(read(prefs(context), KEY_RATINGS), String.valueOf(animeId));
-    }
-
-    /** Ratings are stored as stars (older whole-star values stay valid); this gives half stars. */
-    private static int halves(JSONObject ratings, String key) {
-        return (int) Math.round(ratings.optDouble(key, 0) * 2);
-    }
-
-    /** Saves a rating in half stars (1-10); 0 clears it. */
-    public static void setRating(@NonNull Context context, int animeId, int stars) {
-        if (!CloudSync.allowed(context)) return;
-        SharedPreferences p = prefs(context);
-        JSONObject ratings = read(p, KEY_RATINGS);
-        String key = String.valueOf(animeId);
-        try {
-            if (stars <= 0) {
-                ratings.remove(key);
-            } else {
-                ratings.put(key, Math.min(stars, 10) / 2.0);
-            }
-        } catch (JSONException ignored) {
-            return;
-        }
-        p.edit().putString(KEY_RATINGS, ratings.toString()).apply();
-        CloudSync.libraryChanged(context);
     }
 
     /** Takes an anime out of My List. */
@@ -242,63 +208,10 @@ public final class MyListStore {
         CloudSync.libraryChanged(context);
     }
 
-    /** Saves a rating in half stars (1-10) and remembers the title and poster so the Rated tab can show it. */
-    public static void setRating(@NonNull Context context, @NonNull Anime anime, int stars) {
-        if (!CloudSync.allowed(context)) return;
-        setRating(context, anime.getId(), stars);
+    /** One-time cleanup: the rating feature is gone, so its saved data is deleted. */
+    public static void dropLegacyRatings(@NonNull Context context) {
         SharedPreferences p = prefs(context);
-        JSONObject meta = read(p, KEY_RATED_META);
-        String key = String.valueOf(anime.getId());
-        try {
-            if (stars <= 0) {
-                meta.remove(key);
-            } else {
-                JSONObject e = new JSONObject();
-                e.put("title", anime.getDisplayTitle());
-                e.put("poster", anime.getPosterUrl() != null ? anime.getPosterUrl() : "");
-                e.put("at", System.currentTimeMillis());
-                e.put("score", anime.getAverageScore());
-                meta.put(key, e);
-            }
-        } catch (JSONException ignored) {
-            return;
-        }
-        p.edit().putString(KEY_RATED_META, meta.toString()).apply();
-        CloudSync.libraryChanged(context);
-    }
-
-    /** Everything the user has rated (newest first). */
-    @NonNull
-    public static List<Entry> allRated(@NonNull Context context) {
-        SharedPreferences p = prefs(context);
-        JSONObject meta = read(p, KEY_RATED_META);
-        JSONObject ratings = read(p, KEY_RATINGS);
-        List<Entry> out = new ArrayList<>();
-        Iterator<String> keys = meta.keys();
-        while (keys.hasNext()) {
-            String key = keys.next();
-            JSONObject e = meta.optJSONObject(key);
-            int stars = halves(ratings, key);
-            if (e == null || stars <= 0) {
-                continue;
-            }
-            try {
-                out.add(new Entry(Integer.parseInt(key), e.optString("title"), e.optString("poster"),
-                        e.optLong("at"), e.optInt("score"), stars));
-            } catch (NumberFormatException ignored) {
-                // skip a corrupt key
-            }
-        }
-        java.util.Collections.sort(out, (x, y) -> Long.compare(y.addedAt, x.addedAt));
-        return out;
-    }
-
-    /** Forgets the Rated tab's saved title/poster for this anime (used with setRating(id, 0)). */
-    public static void clearRatedMeta(@NonNull Context context, int animeId) {
-        SharedPreferences p = prefs(context);
-        JSONObject meta = read(p, KEY_RATED_META);
-        meta.remove(String.valueOf(animeId));
-        p.edit().putString(KEY_RATED_META, meta.toString()).apply();
-        CloudSync.libraryChanged(context);
+        if (p.getBoolean("ratings_cleared_1_0_58", false)) return;
+        p.edit().remove("ratings").remove("rated_meta").putBoolean("ratings_cleared_1_0_58", true).apply();
     }
 }

@@ -1,3 +1,13 @@
+## [1.0.58]
+
+- The blue line under the My Lists tabs is now centred on each tab's title (a little wider than the text on both sides).
+- New ⋮ menus: the Watchlist row shows Remove from Watchlist, Series Info and Share; Home cards show Add/Remove Watchlist, Watch Now, Share and Mark as Watched; the details page menu has Mark as Watched (plus Add to Kirolist); episodes have Mark as Watched / Unwatched and Share.
+- Mark as Watched marks every aired episode of a series (or a single episode) and shows "successfully marked as watched" with an UNDO button.
+- New share sheet with your installed apps (Instagram, Facebook, Messages and others when installed), Copy Link and More Options, and a new portrait share picture with "Check Out <title>" and the Kiro mark. Shared links open the title's AniList page. There is no QR code option in this build.
+- Messages in the app now all use the same toast style, with success, error and info variants.
+- Removed Rating (the Rate option, the rating sheet, saved ratings, and the Rated counts and achievements). The average score is still shown, but is no longer tappable.
+- Test build: not yet checked on a device.
+
 ## [1.0.57]
 
 - Sort and Filter pages now match the reference: Sort has Recent Activity, Date Updated, Date Watched, Date Added and Alphabetical; Filter has Favorites Only, Series / Movies and Language (All, Subtitled Only, Dubbed Only), with an "Update" button that only turns on when something changed.

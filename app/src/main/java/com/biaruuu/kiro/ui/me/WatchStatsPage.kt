@@ -124,9 +124,6 @@ fun WatchStatsPage() {
             com.biaruuu.kiro.data.WatchHistory.all(context).forEach { out.add(Event("watched", it.title, it.image.orEmpty(), it.updatedAt, "Episode ${it.episode}", it.animeId)) }
             WatchedStore.completed(context).forEach { out.add(Event("completed", it.title, it.poster, it.at, "", it.id)) }
             com.biaruuu.kiro.data.MyListStore.all(context).forEach { out.add(Event("added", it.title, it.posterUrl.orEmpty(), it.addedAt, "", it.id)) }
-            com.biaruuu.kiro.data.MyListStore.allRated(context).forEach {
-                out.add(Event("rated", it.title, it.posterUrl.orEmpty(), it.addedAt, if (it.rating % 2 == 0) "${it.rating / 2}/5" else "${it.rating / 2}.5/5", it.id))
-            }
             out.sortedByDescending { it.at }
         }
         RecentActivityCard(events)
@@ -270,7 +267,7 @@ private fun RecentActivityCard(events: List<Event>) {
         SectionTitle("Recent activity", action = "View all") { com.biaruuu.kiro.data.DeepLink.request.value = "t:library" }
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("all" to "All", "watched" to "Watched", "completed" to "Finished", "added" to "Added", "rated" to "Rated").forEach { (key, label) ->
+            listOf("all" to "All", "watched" to "Watched", "completed" to "Finished", "added" to "Added").forEach { (key, label) ->
                 val on = filter == key
                 Text(
                     label, color = if (on) Color.Black else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium,
@@ -302,8 +299,7 @@ private fun RecentActivityCard(events: List<Event>) {
                         when (e.kind) {
                             "watched" -> "Watched"
                             "completed" -> "Finished"
-                            "added" -> "Added to Favourites"
-                            else -> "Rated"
+                            else -> "Added to Watchlist"
                         } + if (e.detail.isNotEmpty()) " · ${e.detail}" else "",
                         color = Dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )

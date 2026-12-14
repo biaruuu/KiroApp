@@ -418,10 +418,14 @@ fun KirolistPage(
                 items(list.items, key = { it.id }) { it ->
                     PosterRow(
                         title = it.title, poster = it.poster, subtitle = null, dubbed = null,
-                        menu = listOf(MenuAction("Remove from Kirolist") {
-                            KiroListStore.remove(context, list.id, it.id)
-                            KiroToast.show("Removed from ${list.name}")
-                        }),
+                        menu = listOf(
+                            MenuAction("Remove from Kirolist") {
+                                KiroListStore.remove(context, list.id, it.id)
+                                KiroToast.show("Removed from ${list.name}")
+                            },
+                            MenuAction("Series Info") { onOpenAnime(it.id) },
+                            MenuAction("Share") { com.biaruuu.kiro.ui.components.KiroShare.open(it.id, it.title, it.poster) },
+                        ),
                         onClick = { onOpenAnime(it.id) },
                     )
                 }

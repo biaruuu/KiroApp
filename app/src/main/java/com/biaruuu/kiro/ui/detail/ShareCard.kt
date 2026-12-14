@@ -4,123 +4,104 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
+import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.drawable.toBitmap
 import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
-import com.biaruuu.kiro.data.Anime
+import com.biaruuu.kiro.R
 import java.io.File
 import java.io.FileOutputStream
 
-/** A neat 1080 x 1350 picture of a show (poster, score, your rating, genres) for sharing. */
+/**
+ * The picture that goes with a share: 1080 x 1920, black. A 16:9 image, "Check Out <title>" under it and the
+ * Kiro mark near the bottom (the same layout the Stories-style share cards use).
+ */
 object ShareCard {
     private const val W = 1080
-    private const val H = 1350
+    private const val H = 1920
+    private const val IMG_W = 810f
+    private const val IMG_X = 135f
+    private const val IMG_Y = 480f
+    private const val TEXT_X = 175f
+    private const val TEXT_W = 730
+    private const val LINE_H = 72f
+    private const val KIRO_BLUE = "#3D8BFF"
 
-    suspend fun create(context: Context, anime: Anime, ratingHalves: Int): File? {
-        val poster = loadPoster(context, anime.posterUrl)
+    suspend fun create(context: Context, animeId: Int, title: String, imageUrl: String?): File? {
+        val img = load(context, imageUrl)
         val bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
+        c.drawColor(Color.BLACK)
         val fill = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
-        // Backdrop: the poster, enlarged and darkened, over a deep purple-black gradient.
-        fill.shader = LinearGradient(0f, 0f, 0f, H.toFloat(), Color.parseColor("#1A1530"), Color.parseColor("#0B0B0E"), Shader.TileMode.CLAMP)
-        c.drawRect(0f, 0f, W.toFloat(), H.toFloat(), fill)
-        fill.shader = null
-        if (poster != null) {
-            val scale = maxOf(W.toFloat() / poster.width, H.toFloat() / poster.height) * 1.15f
-            val dw = poster.width * scale
-            val dh = poster.height * scale
-            c.drawBitmap(poster, null, RectF((W - dw) / 2, (H - dh) / 2, (W + dw) / 2, (H + dh) / 2), fill)
-            fill.color = Color.argb(205, 10, 9, 16)
-            c.drawRect(0f, 0f, W.toFloat(), H.toFloat(), fill)
-        }
-
-        // Poster card.
-        val pw = 520f
-        val ph = 780f
-        val left = (W - pw) / 2
-        val top = 96f
-        val rect = RectF(left, top, left + pw, top + ph)
-        fill.color = Color.argb(90, 0, 0, 0)
-        c.drawRoundRect(RectF(rect.left, rect.top + 14, rect.right, rect.bottom + 14), 30f, 30f, fill)
-        if (poster != null) {
-            val clip = Path().apply { addRoundRect(rect, 30f, 30f, Path.Direction.CW) }
+        // 16:9 picture, centre-cropped.
+        val imgH = IMG_W * 9f / 16f
+        val dst = RectF(IMG_X, IMG_Y, IMG_X + IMG_W, IMG_Y + imgH)
+        fill.color = Color.parseColor("#1B1B20")
+        c.drawRoundRect(dst, 12f, 12f, fill)
+        if (img != null) {
+            val clip = Path().apply { addRoundRect(dst, 12f, 12f, Path.Direction.CW) }
             c.save()
             c.clipPath(clip)
-            val s = maxOf(pw / poster.width, ph / poster.height)
-            val dw = poster.width * s
-            val dh = poster.height * s
-            c.drawBitmap(poster, null, RectF(rect.centerX() - dw / 2, rect.centerY() - dh / 2, rect.centerX() + dw / 2, rect.centerY() + dh / 2), fill)
+            val want = 16f / 9f
+            val have = img.width.toFloat() / img.height
+            val src = if (have > want) {
+                val w = img.height * want
+                android.graphics.Rect(((img.width - w) / 2).toInt(), 0, ((img.width + w) / 2).toInt(), img.height)
+            } else {
+                val h = img.width / want
+                android.graphics.Rect(0, ((img.height - h) / 2).toInt(), img.width, ((img.height + h) / 2).toInt())
+            }
+            c.drawBitmap(img, src, dst, fill)
             c.restore()
-        } else {
-            fill.color = Color.parseColor("#2B2B35")
-            c.drawRoundRect(rect, 30f, 30f, fill)
         }
 
-        // Title (up to two lines, centred).
-        val title = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 62f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD) }
-        val layout = StaticLayout.Builder.obtain(anime.displayTitle, 0, anime.displayTitle.length, title, 900)
-            .setAlignment(Layout.Alignment.ALIGN_CENTER).setMaxLines(2).setEllipsize(TextUtils.TruncateAt.END).build()
-        var y = top + ph + 52f
-        c.save(); c.translate((W - 900) / 2f, y); layout.draw(c); c.restore()
-        y += layout.height + 18f
-
-        // Format, year, episodes.
-        val meta = listOfNotNull(
-            anime.format?.replace('_', ' ')?.takeIf { it.isNotBlank() },
-            anime.seasonYear.takeIf { it > 0 }?.toString(),
-            anime.episodes.takeIf { it > 0 }?.let { "$it episodes" },
-        ).joinToString("  ·  ")
-        val metaPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#B8B8C2"); textSize = 34f; textAlign = Paint.Align.CENTER }
-        if (meta.isNotEmpty()) c.drawText(meta, W / 2f, y + 34f, metaPaint)
-        y += 78f
-
-        // Score and your rating pills.
-        val pills = mutableListOf<Pair<String, Int>>()
-        if (anime.averageScore > 0) pills += "★ %.1f".format(anime.averageScore / 10.0) to Color.parseColor("#F5C542")
-        if (ratingHalves > 0) {
-            val stars = if (ratingHalves % 2 == 0) "${ratingHalves / 2}" else "${ratingHalves / 2}.5"
-            pills += "My rating  ★ $stars" to Color.parseColor("#9C8CFF")
-        }
-        val pillPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 40f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD) }
-        val widths = pills.map { pillPaint.measureText(it.first) + 72f }
-        val total = widths.sum() + 24f * (pills.size - 1).coerceAtLeast(0)
-        var x = (W - total) / 2f
-        pills.forEachIndexed { i, (text, color) ->
-            val r = RectF(x, y, x + widths[i], y + 74f)
-            fill.color = Color.argb(46, Color.red(color), Color.green(color), Color.blue(color))
-            c.drawRoundRect(r, 37f, 37f, fill)
-            pillPaint.color = color
-            c.drawText(text, r.left + 36f, r.centerY() + 14f, pillPaint)
-            x += widths[i] + 24f
-        }
-        if (pills.isNotEmpty()) y += 74f + 36f
-
-        // Genres.
-        val genres = anime.genres?.take(4)?.joinToString("   ·   ").orEmpty()
-        if (genres.isNotEmpty()) {
-            val gp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#8E8E99"); textSize = 32f; textAlign = Paint.Align.CENTER }
-            c.drawText(genres, W / 2f, y + 30f, gp)
+        // Headline: sized so "Check Out Overgeared" is 592 px wide, wrapped to at most 3 lines.
+        val bold: Typeface = ResourcesCompat.getFont(context, R.font.crunchyroll_atyp_bold) ?: Typeface.DEFAULT_BOLD
+        val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; typeface = bold; textSize = 100f }
+        tp.textSize = 100f * 592f / tp.measureText("Check Out Overgeared")
+        val layout = StaticLayout.Builder.obtain("Check Out $title", 0, "Check Out $title".length, tp, TEXT_W)
+            .setMaxLines(3).setEllipsize(TextUtils.TruncateAt.END).setAlignment(Layout.Alignment.ALIGN_NORMAL)
+            .setLineSpacing(0f, 1f).build()
+        val fm = tp.fontMetrics
+        val lineH = LINE_H
+        val blockH = lineH * layout.lineCount
+        val centreY = dst.bottom + 82f
+        var y = centreY - blockH / 2f
+        for (i in 0 until layout.lineCount) {
+            val line = "Check Out $title".substring(layout.getLineStart(i), layout.getLineEnd(i)).trimEnd()
+            val base = y + lineH / 2f - (fm.ascent + fm.descent) / 2f
+            c.drawText(line, TEXT_X, base, tp)
+            y += lineH
         }
 
-        // Footer.
-        val brand = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 40f; textAlign = Paint.Align.CENTER; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD) }
-        c.drawText("Kiro", W / 2f, H - 62f, brand)
+        // Kiro mark (blue circle with a K, then the wordmark), centred.
+        val markY = dst.bottom + 493f
+        val word = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; typeface = bold; textSize = 56f }
+        val circleR = 36f
+        val gap = 16f
+        val total = circleR * 2 + gap + word.measureText("Kiro")
+        val left = (W - total) / 2f
+        fill.color = Color.parseColor(KIRO_BLUE)
+        c.drawCircle(left + circleR, markY, circleR, fill)
+        val k = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; typeface = bold; textSize = 46f; textAlign = Paint.Align.CENTER }
+        val kfm = k.fontMetrics
+        c.drawText("K", left + circleR, markY - (kfm.ascent + kfm.descent) / 2f, k)
+        val wfm = word.fontMetrics
+        c.drawText("Kiro", left + circleR * 2 + gap, markY - (wfm.ascent + wfm.descent) / 2f, word)
 
         val dir = File(context.cacheDir, "share").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
-        val file = File(dir, "kiro-${anime.id}.png")
+        val file = File(dir, "kiro-$animeId.png")
         return try {
             FileOutputStream(file).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
             file
@@ -131,10 +112,10 @@ object ShareCard {
         }
     }
 
-    private suspend fun loadPoster(context: Context, url: String?): Bitmap? {
+    private suspend fun load(context: Context, url: String?): Bitmap? {
         if (url.isNullOrBlank()) return null
         return try {
-            val request = ImageRequest.Builder(context).data(url).allowHardware(false).size(900, 1350).build()
+            val request = ImageRequest.Builder(context).data(url).allowHardware(false).size(1600, 900).build()
             (context.imageLoader.execute(request) as? SuccessResult)?.drawable?.toBitmap()
         } catch (_: Exception) {
             null

@@ -351,7 +351,7 @@ fun PlayerScreen(
         if (fullscreen && (isGuest || landscapeNow)) panel = Panel.Chat else com.biaruuu.kiro.ui.party.PartyNav.openChat()
     }
     fun guestBlocked(): Boolean {
-        if (isGuest) com.biaruuu.kiro.ui.i18n.I18nToast.make(context, "Only the host controls the watch party", Toast.LENGTH_SHORT).show()
+        if (isGuest) com.biaruuu.kiro.ui.components.KiroToast.show("Only the host controls the watch party", com.biaruuu.kiro.ui.components.KiroToast.Kind.Info)
         return isGuest
     }
     LaunchedEffect(partyCode) {
@@ -359,7 +359,7 @@ fun PlayerScreen(
     }
     LaunchedEffect(partyMessage) {
         partyMessage?.let {
-            com.biaruuu.kiro.ui.i18n.I18nToast.make(context, it, Toast.LENGTH_LONG).show()
+            com.biaruuu.kiro.ui.components.KiroToast.show(it, com.biaruuu.kiro.ui.components.KiroToast.Kind.Info)
             com.biaruuu.kiro.data.WatchParty.message.value = null
         }
     }
@@ -978,11 +978,9 @@ fun PlayerScreen(
                     problem = cause + if (failLog.isNotEmpty()) ". Errors: " + failLog.joinToString("; ") else "",
                 ),
             ) { sent ->
-                com.biaruuu.kiro.ui.i18n.I18nToast.make(
-                    context,
-                    if (sent) "Thanks! Report sent." else "Opening your email app to send the report",
-                    Toast.LENGTH_SHORT,
-                ).show()
+                com.biaruuu.kiro.ui.components.KiroToast.show(if (sent) "Thanks! Report sent." else "Opening your email app to send the report",
+                    if (sent) com.biaruuu.kiro.ui.components.KiroToast.Kind.Success else com.biaruuu.kiro.ui.components.KiroToast.Kind.Info,
+                )
             }
         }
         val alreadyReported = reportKey in reported
@@ -1238,7 +1236,7 @@ fun PlayerScreen(
                         val next = nextEpisode
                         if (guestBlocked()) Unit
                         else if (next != null) playEpisode(next.number)
-                        else com.biaruuu.kiro.ui.i18n.I18nToast.make(context, "No more episodes", Toast.LENGTH_SHORT).show()
+                        else com.biaruuu.kiro.ui.components.KiroToast.show("No more episodes", com.biaruuu.kiro.ui.components.KiroToast.Kind.Info)
                     },
                     onLock = {
                         locked = true
@@ -1406,7 +1404,7 @@ fun PlayerScreen(
                             PartyButton("Start a watch party", true) {
                                 com.biaruuu.kiro.data.WatchParty.host(context, animeId, current, ui.base?.displayTitle.orEmpty()) { code, err ->
                                     if (code != null) shareCode(code)
-                                    else com.biaruuu.kiro.ui.i18n.I18nToast.make(context, err ?: "Couldn't start the party", Toast.LENGTH_LONG).show()
+                                    else com.biaruuu.kiro.ui.components.KiroToast.show(err ?: "Couldn't start the party", com.biaruuu.kiro.ui.components.KiroToast.Kind.Error)
                                 }
                             }
                         } else {

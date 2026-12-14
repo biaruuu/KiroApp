@@ -10,7 +10,7 @@ import org.json.JSONObject
  * party counters, so nothing extra has to be synced.
  */
 object Achievements {
-    enum class Metric { EPISODES, COMPLETED, RATED, LIST, DOWNLOADS, STREAK, NIGHT, HOSTED, JOINED }
+    enum class Metric { EPISODES, COMPLETED, LIST, DOWNLOADS, STREAK, NIGHT, HOSTED, JOINED }
 
     /** [tier] 0 bronze, 1 silver, 2 gold. */
     class Def(val id: String, val title: String, val desc: String, val metric: Metric, val target: Int, val tier: Int)
@@ -24,8 +24,6 @@ object Achievements {
         Def("done1", "Finisher", "Complete a whole series", Metric.COMPLETED, 1, 0),
         Def("done5", "Series Slayer", "Complete 5 series", Metric.COMPLETED, 5, 1),
         Def("done25", "Completionist", "Complete 25 series", Metric.COMPLETED, 25, 2),
-        Def("rate5", "Critic", "Rate 5 anime", Metric.RATED, 5, 0),
-        Def("rate25", "Taste Maker", "Rate 25 anime", Metric.RATED, 25, 1),
         Def("list10", "Curator", "Add 10 anime to My List", Metric.LIST, 10, 0),
         Def("list50", "Collector", "Add 50 anime to My List", Metric.LIST, 50, 1),
         Def("dl1", "Offline Mode", "Download an episode", Metric.DOWNLOADS, 1, 0),
@@ -76,7 +74,6 @@ object Achievements {
     fun count(c: Context, m: Metric): Int = when (m) {
         Metric.EPISODES -> WatchedStore.totalEpisodes(c)
         Metric.COMPLETED -> WatchedStore.completed(c).size
-        Metric.RATED -> MyListStore.allRated(c).size
         Metric.LIST -> MyListStore.all(c).size
         Metric.DOWNLOADS -> Downloads.items.value.count { it.completed }
         Metric.STREAK -> prefs(c).getInt("ach_best_streak", 0)

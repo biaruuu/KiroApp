@@ -351,11 +351,7 @@ private fun HeroButtons(anime: Anime, onPlay: (Anime) -> Unit, fill: Boolean = f
                         com.biaruuu.kiro.data.CloudSync.requireLogin(context)
                     } else {
                         inList = com.biaruuu.kiro.data.MyListStore.toggle(context, anime)
-                        com.biaruuu.kiro.ui.i18n.I18nToast.make(
-                            context,
-                            if (inList) "Added to Favourites" else "Removed from Favourites",
-                            android.widget.Toast.LENGTH_SHORT,
-                        ).show()
+                        com.biaruuu.kiro.ui.components.KiroToast.show(if (inList) "Added to Watchlist" else "Removed from Watchlist")
                     }
                 },
             contentAlignment = Alignment.Center,

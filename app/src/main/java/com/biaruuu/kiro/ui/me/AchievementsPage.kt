@@ -49,7 +49,6 @@ private fun tierColor(tier: Int) = when (tier) {
 private fun iconFor(m: Achievements.Metric) = when (m) {
     Achievements.Metric.EPISODES -> R.drawable.fluent_play_circle_regular
     Achievements.Metric.COMPLETED -> R.drawable.fluent_checkmark_regular
-    Achievements.Metric.RATED -> R.drawable.fluent_star_filled
     Achievements.Metric.LIST -> R.drawable.fluent_library_regular
     Achievements.Metric.DOWNLOADS -> R.drawable.fluent_arrow_download_regular
     Achievements.Metric.STREAK, Achievements.Metric.NIGHT -> R.drawable.fluent_sparkle_regular

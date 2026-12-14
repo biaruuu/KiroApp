@@ -88,7 +88,7 @@ fun CustomizePage() {
                 val need = if (d == null) 1 else Designs.requiredLevel(d)
                 // Decorations are earned with level; one you already wear stays selectable.
                 if (d != null && need > myLevel && id != profile.decoration) {
-                    com.biaruuu.kiro.ui.i18n.I18nToast.make(context, "Reach level $need to unlock this (you're level $myLevel).", android.widget.Toast.LENGTH_SHORT).show()
+                    com.biaruuu.kiro.ui.components.KiroToast.show("Reach level $need to unlock this (you're level $myLevel).", com.biaruuu.kiro.ui.components.KiroToast.Kind.Info)
                 } else {
                     ProfileRepository.save(decoration = id)
                 }

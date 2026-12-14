@@ -165,7 +165,7 @@ fun CommunityScreen(onBack: () -> Unit = {}, backEnabled: Boolean = true, modifi
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) scope.launch {
             val data = withContext(Dispatchers.IO) { CommunityChat.prepareImage(context, uri) }
-            if (data == null) Toast.makeText(context, "Couldn't use that photo.", Toast.LENGTH_SHORT).show() else photo = data
+            if (data == null) com.biaruuu.kiro.ui.components.KiroToast.show("Couldn't use that photo.", com.biaruuu.kiro.ui.components.KiroToast.Kind.Error) else photo = data
         }
     }
 
@@ -373,7 +373,7 @@ fun CommunityScreen(onBack: () -> Unit = {}, backEnabled: Boolean = true, modifi
                         val image = photo.orEmpty()
                         CommunityChat.send(context, text, image) { error ->
                             sending = false
-                            if (error != null) Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+                            if (error != null) com.biaruuu.kiro.ui.components.KiroToast.show(error, com.biaruuu.kiro.ui.components.KiroToast.Kind.Error)
                         }
                         field = TextFieldValue("")
                         photo = null
@@ -394,7 +394,7 @@ fun CommunityScreen(onBack: () -> Unit = {}, backEnabled: Boolean = true, modifi
             GifPanel(compact = imeOpen) { gif, q ->
                 GifApi.shared(gif.slug, q)
                 CommunityChat.send(context, "", gif.message) { error ->
-                    if (error != null) Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+                    if (error != null) com.biaruuu.kiro.ui.components.KiroToast.show(error, com.biaruuu.kiro.ui.components.KiroToast.Kind.Error)
                 }
                 panel = 0
                 scope.launch { delay(120); listState.animateScrollToItem(0) }

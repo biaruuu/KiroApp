@@ -56,7 +56,7 @@ fun BackupPage() {
     val now = remember(cloudVersion) { Backup.current(context) }
     var pending by remember { mutableStateOf<Backup.Data?>(null) }
 
-    fun toast(msg: String) = com.biaruuu.kiro.ui.i18n.I18nToast.make(context, msg, Toast.LENGTH_LONG).show()
+    fun toast(msg: String) = com.biaruuu.kiro.ui.components.KiroToast.show(msg, com.biaruuu.kiro.ui.components.KiroToast.Kind.Success)
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult

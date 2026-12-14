@@ -251,17 +251,22 @@ fun CrPosterCard(
                     painterResource(R.drawable.fluent_more_vertical_regular), contentDescription = "More",
                     tint = Muted, modifier = Modifier.size(24.dp).clip(RoundedCornerShape(12.dp)).combinedClickable(onClick = { menu = true }).padding(2.dp),
                 )
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                KiroMenu(expanded = menu, onDismiss = { menu = false }) {
                     val inList = com.biaruuu.kiro.data.MyListStore.isInList(context, anime.id)
-                    DropdownMenuItem(
-                        text = { Text(if (inList) "Remove from Favourites" else "Add to Favourites") },
-                        onClick = {
-                            menu = false
-                            if (!com.biaruuu.kiro.data.CloudSync.allowed(context)) com.biaruuu.kiro.data.CloudSync.requireLogin(context)
-                            else com.biaruuu.kiro.data.MyListStore.toggle(context, anime)
-                        },
-                    )
-                    DropdownMenuItem(text = { Text("Details") }, onClick = { menu = false; onClick() })
+                    KiroMenuItem(if (inList) "Remove from Watchlist" else "Add to Watchlist") {
+                        menu = false
+                        if (!com.biaruuu.kiro.data.CloudSync.allowed(context)) com.biaruuu.kiro.data.CloudSync.requireLogin(context)
+                        else {
+                            val now = com.biaruuu.kiro.data.MyListStore.toggle(context, anime)
+                            KiroToast.show(if (now) "Added to Watchlist" else "Removed from Watchlist")
+                        }
+                    }
+                    KiroMenuItem("Watch Now") { menu = false; onClick() }
+                    KiroMenuItem("Share") { menu = false; KiroShare.open(anime.id, anime.displayTitle, anime.heroUrl ?: anime.posterUrl) }
+                    KiroMenuItem("Mark as Watched") {
+                        menu = false
+                        MarkWatched.series(context, anime.id, anime.displayTitle, anime.posterUrl.orEmpty())
+                    }
                 }
             }
         }

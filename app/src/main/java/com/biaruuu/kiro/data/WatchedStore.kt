@@ -106,4 +106,63 @@ object WatchedStore {
         CloudSync.libraryChanged(c)
         notifyChanged()
     }
+
+    /** What an anime's watched data looked like before a bulk change, so UNDO can put it back. */
+    class Snapshot(val before: String?)
+
+    private fun snapshotOf(all: JSONObject, id: Int) = Snapshot(all.optJSONObject(id.toString())?.toString())
+
+    /** Marks episodes 1..[released] as watched. Returns null when nothing could be saved (logged out). */
+    fun markAllWatched(c: Context, id: Int, title: String, poster: String, released: Int): Snapshot? {
+        if (released <= 0 || !CloudSync.allowed(c)) return null
+        val all = read(c)
+        val snap = snapshotOf(all, id)
+        val o = all.optJSONObject(id.toString()) ?: JSONObject()
+        val eps = episodes(o).toMutableSet()
+        val before = eps.size
+        for (e in 1..released) eps.add(e)
+        o.put("t", title)
+        o.put("p", poster)
+        o.put("total", released)
+        o.put("at", System.currentTimeMillis())
+        o.put("eps", JSONArray(eps.sorted()))
+        all.put(id.toString(), o)
+        prefs(c).edit().putString(KEY, all.toString()).apply()
+        repeat(eps.size - before) { WatchStats.episodeFinished(c) }
+        CloudSync.libraryChanged(c)
+        notifyChanged()
+        return snap
+    }
+
+    /** Puts one anime's watched data back the way [snapshot] recorded it. */
+    fun restore(c: Context, id: Int, snapshot: Snapshot) {
+        val all = read(c)
+        if (snapshot.before == null) all.remove(id.toString())
+        else all.put(id.toString(), JSONObject(snapshot.before))
+        prefs(c).edit().putString(KEY, all.toString()).apply()
+        CloudSync.libraryChanged(c)
+        notifyChanged()
+    }
+
+    /** Marks one episode as watched ([watched] = true) or unwatched. Returns a snapshot for UNDO, or null when nothing was saved. */
+    fun setEpisodeWatched(c: Context, id: Int, title: String, poster: String, episode: Int, total: Int, watched: Boolean): Snapshot? {
+        if (!CloudSync.allowed(c)) return null
+        val all = read(c)
+        val snap = snapshotOf(all, id)
+        val o = all.optJSONObject(id.toString()) ?: JSONObject()
+        val eps = episodes(o).toMutableSet()
+        val changed = if (watched) eps.add(episode) else eps.remove(episode)
+        if (!changed) return snap
+        o.put("t", title)
+        o.put("p", poster)
+        if (total > 0) o.put("total", total)
+        o.put("at", System.currentTimeMillis())
+        o.put("eps", JSONArray(eps.sorted()))
+        all.put(id.toString(), o)
+        prefs(c).edit().putString(KEY, all.toString()).apply()
+        if (watched) WatchStats.episodeFinished(c)
+        CloudSync.libraryChanged(c)
+        notifyChanged()
+        return snap
+    }
 }

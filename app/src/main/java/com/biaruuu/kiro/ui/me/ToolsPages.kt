@@ -89,21 +89,21 @@ fun StoragePage() {
         Action("Clear cache", formatBytes(cache), enabled = cache > 0) {
             confirm = Confirm("Clear cache?", "Images and saved pages are downloaded again when needed. Your downloads, list and progress are kept.") {
                 val freed = StorageInfo.clearCache(context)
-                com.biaruuu.kiro.ui.i18n.I18nToast.make(context, "Freed ${formatBytes(freed)}", Toast.LENGTH_SHORT).show()
+                com.biaruuu.kiro.ui.components.KiroToast.show("Freed ${formatBytes(freed)}", com.biaruuu.kiro.ui.components.KiroToast.Kind.Success)
                 refresh++
             }
         }
         Action("Delete watched episodes", if (watched.isEmpty()) "None" else "${watched.size} · ${formatBytes(watchedBytes)}", enabled = watched.isNotEmpty()) {
             confirm = Confirm("Delete watched downloads?", "Removes ${watched.size} downloaded episode${if (watched.size == 1) "" else "s"} you have already watched.") {
                 val n = StorageInfo.removeWatchedDownloads(context)
-                com.biaruuu.kiro.ui.i18n.I18nToast.make(context, "Deleted $n episode${if (n == 1) "" else "s"}", Toast.LENGTH_SHORT).show()
+                com.biaruuu.kiro.ui.components.KiroToast.show("Deleted $n episode${if (n == 1) "" else "s"}", com.biaruuu.kiro.ui.components.KiroToast.Kind.Success)
                 refresh++
             }
         }
         Action("Delete all downloads", formatBytes(dlBytes), enabled = downloads.isNotEmpty()) {
             confirm = Confirm("Delete all downloads?", "Every downloaded episode is removed from this phone.") {
                 Downloads.removeAll(context)
-                com.biaruuu.kiro.ui.i18n.I18nToast.make(context, "All downloads deleted", Toast.LENGTH_SHORT).show()
+                com.biaruuu.kiro.ui.components.KiroToast.show("All downloads deleted", com.biaruuu.kiro.ui.components.KiroToast.Kind.Success)
                 refresh++
             }
         }

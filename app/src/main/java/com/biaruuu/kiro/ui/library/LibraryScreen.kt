@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.positionInRoot
 import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import com.biaruuu.kiro.R
 import com.biaruuu.kiro.data.MyListStore
 import com.biaruuu.kiro.data.WatchHistory
+import com.biaruuu.kiro.ui.components.KiroShare
 import com.biaruuu.kiro.ui.components.KiroToast
 import com.biaruuu.kiro.ui.components.fitSp
 import com.biaruuu.kiro.ui.i18n.Text
@@ -77,7 +79,7 @@ private class WatchRow(
 )
 
 private fun Modifier.androidx_onPlaced(f: (Float, Float) -> Unit): Modifier =
-    this.onGloballyPositioned { f(it.positionInParent().x, it.size.width.toFloat()) }
+    this.onGloballyPositioned { f(it.positionInRoot().x, it.size.width.toFloat()) }
 
 private class Confirm(val title: String, val body: String, val action: String, val onConfirm: () -> Unit)
 
@@ -192,7 +194,8 @@ fun LibraryScreen(
         val p = kotlin.math.abs(frac).coerceIn(0f, 1f)
         val lineX = androidx.compose.ui.util.lerp(lefts[cur], lefts[target], p)
         val lineW = androidx.compose.ui.util.lerp(widths[cur], widths[target], p)
-        Box(Modifier.fillMaxWidth()) {
+        var tabsRootX by remember { mutableFloatStateOf(0f) }
+        Box(Modifier.fillMaxWidth().onGloballyPositioned { tabsRootX = it.positionInRoot().x }) {
             Column {
                 Row(
                     Modifier.fillMaxWidth().height(48.dp).horizontalScroll(rememberScrollState()).padding(start = 7.5.dp),
@@ -214,7 +217,7 @@ fun LibraryScreen(
             }
             Box(
                 Modifier.align(Alignment.BottomStart)
-                    .offset { androidx.compose.ui.unit.IntOffset(lineX.roundToInt(), 0) }
+                    .offset { androidx.compose.ui.unit.IntOffset((lineX - tabsRootX).roundToInt(), 0) }
                     .width(with(density) { lineW.toDp() })
                     .height(2.dp).background(KiroBlue),
             )
@@ -266,8 +269,9 @@ fun LibraryScreen(
                                             KiroToast.show(if (now) "Added to Favorites" else "Removed from Favorites")
                                         },
                                         menu = listOf(
-                                            MenuAction("Open") { onOpenAnime(r.id) },
                                             MenuAction("Remove from Watchlist") { removeFromWatchlist() },
+                                            MenuAction("Series Info") { onOpenAnime(r.id) },
+                                            MenuAction("Share") { KiroShare.open(r.id, r.title, r.poster) },
                                         ),
                                         onLongClick = {
                                             confirm = Confirm("Remove from Watchlist?", "\"${r.title}\" will be removed from your Watchlist.", "Remove") { removeFromWatchlist() }

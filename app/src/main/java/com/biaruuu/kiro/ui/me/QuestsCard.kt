@@ -90,7 +90,7 @@ fun QuestsCard(days: Map<Long, WatchStats.Day>, version: Int) {
                         modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(Color.White)
                             .clickable {
                                 val gained = DailyQuests.claim(context, q.id)
-                                if (gained > 0) I18nToast.make(context, "+$gained XP", Toast.LENGTH_SHORT).show()
+                                if (gained > 0) com.biaruuu.kiro.ui.components.KiroToast.show("+$gained XP", com.biaruuu.kiro.ui.components.KiroToast.Kind.Success)
                             }
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     )

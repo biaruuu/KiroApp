@@ -184,7 +184,7 @@ fun PartyRoomScreen(onBack: () -> Unit, onBrowse: () -> Unit, modifier: Modifier
                                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(PtRaised).padding(horizontal = 7.dp, vertical = 2.dp).clickable {
                                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                     cm.setPrimaryClip(ClipData.newPlainText("Kiro room code", p.code))
-                                    Toast.makeText(context, "Code copied", Toast.LENGTH_SHORT).show()
+                                    com.biaruuu.kiro.ui.components.KiroToast.show("Code copied", com.biaruuu.kiro.ui.components.KiroToast.Kind.Success)
                                 },
                             )
                         }
@@ -590,7 +590,7 @@ private fun SheetContent(
                 Spacer(Modifier.height(8.dp))
                 RmButton("Save name", filled = true, modifier = Modifier.fillMaxWidth()) {
                     WatchParty.setRoomName(name)
-                    Toast.makeText(context, "Saved", Toast.LENGTH_SHORT).show()
+                    com.biaruuu.kiro.ui.components.KiroToast.show("Saved", com.biaruuu.kiro.ui.components.KiroToast.Kind.Success)
                 }
             } else {
                 Text(room.name.ifBlank { "Watch party" }, color = KiroText, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
@@ -731,7 +731,7 @@ private fun SheetContent(
                 RmButton("Copy code", modifier = Modifier.weight(1f)) {
                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     cm.setPrimaryClip(ClipData.newPlainText("Kiro room code", p.code))
-                    Toast.makeText(context, "Code copied", Toast.LENGTH_SHORT).show()
+                    com.biaruuu.kiro.ui.components.KiroToast.show("Code copied", com.biaruuu.kiro.ui.components.KiroToast.Kind.Success)
                 }
                 RmButton("Share", filled = true, modifier = Modifier.weight(1f)) {
                     val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {

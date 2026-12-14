@@ -166,7 +166,7 @@ private fun openUrl(context: android.content.Context, url: String) {
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     } catch (_: Exception) {
-        com.biaruuu.kiro.ui.i18n.I18nToast.make(context, "No app can open this link", Toast.LENGTH_SHORT).show()
+        com.biaruuu.kiro.ui.components.KiroToast.show("No app can open this link", com.biaruuu.kiro.ui.components.KiroToast.Kind.Error)
     }
 }
 

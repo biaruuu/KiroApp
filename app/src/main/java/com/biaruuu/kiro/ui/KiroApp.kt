@@ -178,6 +178,7 @@ private fun KiroScaffold() {
     LaunchedEffect(Unit) {
         com.biaruuu.kiro.data.Connectivity.start(context)
         com.biaruuu.kiro.data.MyListStore.dropLegacyStatus(context)
+        com.biaruuu.kiro.data.MyListStore.dropLegacyRatings(context)
         com.biaruuu.kiro.ui.i18n.I18n.init(context)
         if (!offlineJumped) {
             offlineJumped = true
@@ -214,7 +215,7 @@ private fun KiroScaffold() {
                 val at = backStack.indexOf("room")
                 if (at >= 0) { while (backStack.size > at + 1) popTop() } else backStack.add("room")
             } else {
-                com.biaruuu.kiro.ui.i18n.I18nToast.make(partyToastContext, "In a watch party the host picks what to watch. Leave the room to watch on your own.", android.widget.Toast.LENGTH_LONG).show()
+                com.biaruuu.kiro.ui.components.KiroToast.show("In a watch party the host picks what to watch. Leave the room to watch on your own.", com.biaruuu.kiro.ui.components.KiroToast.Kind.Info)
             }
         } else if (route == "room" && backStack.contains("room")) {
             while (backStack.lastOrNull() != "room") popTop()
@@ -240,11 +241,10 @@ private fun KiroScaffold() {
                     com.biaruuu.kiro.data.Achievements.checkNew(context)
                 }
                 if (fresh.isNotEmpty()) {
-                    com.biaruuu.kiro.ui.i18n.I18nToast.make(
-                        context,
+                    com.biaruuu.kiro.ui.components.KiroToast.show(
                         if (fresh.size == 1) "Achievement unlocked: ${fresh[0].title}" else "${fresh.size} achievements unlocked",
-                        Toast.LENGTH_LONG,
-                    ).show()
+                        com.biaruuu.kiro.ui.components.KiroToast.Kind.Success,
+                    )
                 }
                 delay(20_000L)
             }
@@ -552,6 +552,7 @@ private fun KiroScaffold() {
             }
         }
     }
+    com.biaruuu.kiro.ui.components.KiroShareHost()
     com.biaruuu.kiro.ui.components.KiroToastHost(
         bottomExtra = if (!useRail && tab != TAB_COMMUNITY && backStack.isEmpty()) 56.dp else 0.dp,
         modifier = Modifier.align(Alignment.BottomCenter),

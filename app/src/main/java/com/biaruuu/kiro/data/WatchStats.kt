@@ -201,7 +201,6 @@ object WatchStats {
         xp += WatchedStore.completed(c).size * 100L
         xp += streak.activeDays.size * 20L
         xp += DailyQuests.bonusXp(c)
-        xp += MyListStore.allRated(c).size * 5L
         xp += MyListStore.all(c).size * 2L
         STREAK_BONUS.forEach { (d, b) -> if (streak.best >= d) xp += b }
         Achievements.ALL.forEach { a ->

@@ -142,13 +142,13 @@ fun PartyPage() {
                     Spacer(Modifier.height(20.dp))
                     PtButton(if (creating) "Creating..." else "Create room", Modifier.fillMaxWidth(), filled = true, enabled = !creating) {
                         if (roomName.isBlank()) {
-                            com.biaruuu.kiro.ui.i18n.I18nToast.make(context, "Give your room a name first", Toast.LENGTH_SHORT).show()
+                            com.biaruuu.kiro.ui.components.KiroToast.show("Give your room a name first", com.biaruuu.kiro.ui.components.KiroToast.Kind.Info)
                             return@PtButton
                         }
                         creating = true
                         WatchParty.host(context, 0, 0, "", roomName) { _, err ->
                             creating = false
-                            if (err != null) com.biaruuu.kiro.ui.i18n.I18nToast.make(context, err, Toast.LENGTH_LONG).show()
+                            if (err != null) com.biaruuu.kiro.ui.components.KiroToast.show(err, com.biaruuu.kiro.ui.components.KiroToast.Kind.Error)
                             else DeepLink.request.value = "room"
                         }
                     }
@@ -169,7 +169,7 @@ fun PartyPage() {
                         WatchParty.lookup(code) { r, err ->
                             busy = false
                             if (r == null) {
-                                com.biaruuu.kiro.ui.i18n.I18nToast.make(context, err ?: "Couldn't join", Toast.LENGTH_LONG).show()
+                                com.biaruuu.kiro.ui.components.KiroToast.show(err ?: "Couldn't join", com.biaruuu.kiro.ui.components.KiroToast.Kind.Error)
                             } else {
                                 pendingOpen = true
                                 WatchParty.enter(context, code)

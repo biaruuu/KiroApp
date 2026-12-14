@@ -586,6 +586,6 @@ object Downloads {
     }
 
     fun toast(context: Context, message: String) {
-        main.post { com.biaruuu.kiro.ui.i18n.I18nToast.make(context.applicationContext, message, Toast.LENGTH_LONG).show() }
+        main.post { com.biaruuu.kiro.ui.components.KiroToast.show(message, com.biaruuu.kiro.ui.components.KiroToast.Kind.Success) }
     }
 }

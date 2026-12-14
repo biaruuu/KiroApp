@@ -155,13 +155,9 @@ internal fun DotsMenu(actions: List<MenuAction>, modifier: Modifier = Modifier) 
         Box(Modifier.size(40.dp).clickable { open = true }, contentAlignment = Alignment.Center) {
             Icon(painterResource(R.drawable.fluent_more_vertical_regular), "More", tint = Color.White, modifier = Modifier.size(24.dp))
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = MenuSurface, modifier = Modifier.width(196.dp)) {
+        com.biaruuu.kiro.ui.components.KiroMenu(expanded = open, onDismiss = { open = false }) {
             actions.forEach { a ->
-                DropdownMenuItem(
-                    text = { Text(a.label, color = a.color, fontFamily = CrBody, fontSize = 14.sp) },
-                    modifier = Modifier.height(48.dp),
-                    onClick = { open = false; a.onClick() },
-                )
+                com.biaruuu.kiro.ui.components.KiroMenuItem(a.label, a.color) { open = false; a.onClick() }
             }
         }
     }
@@ -203,7 +199,7 @@ internal fun PosterRow(
             if (dubbed != null) {
                 Spacer(Modifier.height(0.5.dp))
                 Box(Modifier.height(22.dp), contentAlignment = Alignment.CenterStart) {
-                    com.biaruuu.kiro.ui.components.AudioSubLine(dubbed = dubbed, color = ListChip, size = 12, iconSize = 15, gap = 4)
+                    com.biaruuu.kiro.ui.components.AudioSubLine(dubbed = dubbed, color = ListChip, size = 12, iconSize = 15, gap = 8)
                 }
             }
         }

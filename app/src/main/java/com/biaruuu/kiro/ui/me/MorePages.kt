@@ -313,7 +313,7 @@ fun ContactPage(onDone: () -> Unit) {
                         if (!sending) return@addOnCompleteListener
                         sending = false
                         if (t.isSuccessful) sent = true
-                        else com.biaruuu.kiro.ui.i18n.I18nToast.make(context, "Couldn't send. Check your connection and try again.", Toast.LENGTH_LONG).show()
+                        else com.biaruuu.kiro.ui.components.KiroToast.show("Couldn't send. Check your connection and try again.", com.biaruuu.kiro.ui.components.KiroToast.Kind.Error)
                     }
                     // Offline, the message is kept and sent later; don't leave the person waiting.
                     scope.launch {

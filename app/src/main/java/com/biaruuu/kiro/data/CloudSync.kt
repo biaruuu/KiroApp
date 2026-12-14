@@ -58,8 +58,8 @@ object CloudSync {
                 return@addSnapshotListener
             }
             if (snap.metadata.hasPendingWrites() || dirty) return@addSnapshotListener
-            applyRemote(app, userId, snap.getString("myList"), snap.getString("ratings"),
-                snap.getString("ratedMeta"), snap.getString("history"), snap.getString("watched"), snap.getString("status"), snap.getString("stats"))
+            applyRemote(app, userId, snap.getString("myList"),
+                snap.getString("history"), snap.getString("watched"), snap.getString("status"), snap.getString("stats"))
         }
     }
 
@@ -71,7 +71,7 @@ object CloudSync {
     /** Tells a logged-out user why nothing was saved and opens the login page. */
     @JvmStatic
     fun requireLogin(context: Context) {
-        com.biaruuu.kiro.ui.i18n.I18nToast.make(context, "Log in to save to your library", android.widget.Toast.LENGTH_SHORT).show()
+        com.biaruuu.kiro.ui.components.KiroToast.show("Log in to save to your library", com.biaruuu.kiro.ui.components.KiroToast.Kind.Info)
         com.biaruuu.kiro.data.auth.AuthRepository.requestLogin()
     }
 
@@ -89,7 +89,7 @@ object CloudSync {
     @JvmStatic
     fun clearLocal(context: Context) {
         val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        p.edit().remove("my_list").remove("ratings").remove("rated_meta").remove("watch_history").remove("watched").remove("status").remove("stats")
+        p.edit().remove("my_list").remove("watch_history").remove("watched").remove("status").remove("stats")
             .remove(MERGED_UID).apply()
         _version.value++
         WatchedStore.notifyChanged()
@@ -123,8 +123,6 @@ object CloudSync {
         val sent = seq
         val data = hashMapOf<String, Any>(
             "myList" to p.getString("my_list", "{}")!!,
-            "ratings" to p.getString("ratings", "{}")!!,
-            "ratedMeta" to p.getString("rated_meta", "{}")!!,
             "history" to p.getString("watch_history", "[]")!!,
             "watched" to p.getString("watched", "{}")!!,
             "stats" to p.getString("stats", "{}")!!,
@@ -136,31 +134,27 @@ object CloudSync {
         }
     }
 
-    private fun applyRemote(c: Context, id: String, list: String?, ratings: String?, meta: String?, history: String?, watched: String?, status: String?, stats: String?) {
+    private fun applyRemote(c: Context, id: String, list: String?, history: String?, watched: String?, status: String?, stats: String?) {
         val p = prefs(c)
         val firstOnDevice = p.getString(MERGED_UID, null) != id
         var l = list ?: "{}"
-        var r = ratings ?: "{}"
-        var m = meta ?: "{}"
         var h = history ?: "[]"
         var w = watched ?: "{}"
         var sx = stats ?: "{}"
         if (firstOnDevice) {
             // Signed in on this phone for the first time: keep what was saved here as a guest too.
             l = mergeObjects(p.getString("my_list", "{}"), l, "at")
-            r = mergeObjects(p.getString("ratings", "{}"), r, null)
-            m = mergeObjects(p.getString("rated_meta", "{}"), m, null)
             h = mergeHistory(p.getString("watch_history", "[]"), h)
             w = mergeObjects(p.getString("watched", "{}"), w, "at")
             sx = WatchStats.merge(p.getString("stats", "{}"), sx)
         }
-        val changed = l != p.getString("my_list", "{}") || r != p.getString("ratings", "{}") ||
-            m != p.getString("rated_meta", "{}") || h != p.getString("watch_history", "[]") ||
+        val changed = l != p.getString("my_list", "{}") ||
+            h != p.getString("watch_history", "[]") ||
             w != p.getString("watched", "{}") ||
             sx != p.getString("stats", "{}")
         if (changed) {
-            p.edit().putString("my_list", l).putString("ratings", r)
-                .putString("rated_meta", m).putString("watch_history", h).putString("watched", w).putString("stats", sx).apply()
+            p.edit().putString("my_list", l)
+                .putString("watch_history", h).putString("watched", w).putString("stats", sx).apply()
             _version.value++
             WatchStats.notifyChanged()
             WatchedStore.notifyChanged()
@@ -178,17 +172,15 @@ object CloudSync {
     fun mergeBackup(c: Context, b: Backup.Data): Boolean {
         val p = prefs(c)
         val l = mergeObjects(p.getString("my_list", "{}"), b.myList, "at")
-        val r = mergeObjects(p.getString("ratings", "{}"), b.ratings, null)
-        val m = mergeObjects(p.getString("rated_meta", "{}"), b.ratedMeta, null)
         val h = mergeHistory(p.getString("watch_history", "[]"), b.history)
         val w = mergeObjects(p.getString("watched", "{}"), b.watched, "at")
         val sx = WatchStats.merge(p.getString("stats", "{}"), b.stats)
-        val changed = l != p.getString("my_list", "{}") || r != p.getString("ratings", "{}") ||
-            m != p.getString("rated_meta", "{}") || h != p.getString("watch_history", "[]") ||
+        val changed = l != p.getString("my_list", "{}") ||
+            h != p.getString("watch_history", "[]") ||
             w != p.getString("watched", "{}") ||
             sx != p.getString("stats", "{}")
         if (!changed) return false
-        p.edit().putString("my_list", l).putString("ratings", r).putString("rated_meta", m)
+        p.edit().putString("my_list", l)
             .putString("watch_history", h).putString("watched", w).putString("stats", sx).apply()
         _version.value++
         WatchStats.notifyChanged()

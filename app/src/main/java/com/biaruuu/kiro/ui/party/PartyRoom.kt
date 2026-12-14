@@ -93,7 +93,7 @@ fun PartyRuntime() {
     val noticeContext = LocalContext.current
     LaunchedEffect(notice) {
         notice?.let {
-            com.biaruuu.kiro.ui.i18n.I18nToast.make(noticeContext, it, Toast.LENGTH_SHORT).show()
+            com.biaruuu.kiro.ui.components.KiroToast.show(it, com.biaruuu.kiro.ui.components.KiroToast.Kind.Info)
             WatchParty.notice.value = null
         }
     }
@@ -113,7 +113,7 @@ fun rememberJoinVoice(): () -> Unit {
     val context = LocalContext.current
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) PartyVoice.join(context)
-        else com.biaruuu.kiro.ui.i18n.I18nToast.make(context, "Voice chat needs the microphone permission.", Toast.LENGTH_LONG).show()
+        else com.biaruuu.kiro.ui.components.KiroToast.show("Voice chat needs the microphone permission.", com.biaruuu.kiro.ui.components.KiroToast.Kind.Error)
     }
     return {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) PartyVoice.join(context)
@@ -130,7 +130,7 @@ fun VoiceControls(modifier: Modifier = Modifier) {
     val error by PartyVoice.error.collectAsState()
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) PartyVoice.join(context)
-        else com.biaruuu.kiro.ui.i18n.I18nToast.make(context, "Voice chat needs the microphone permission.", Toast.LENGTH_LONG).show()
+        else com.biaruuu.kiro.ui.components.KiroToast.show("Voice chat needs the microphone permission.", com.biaruuu.kiro.ui.components.KiroToast.Kind.Error)
     }
     Column(modifier) {
         if (!joined) {

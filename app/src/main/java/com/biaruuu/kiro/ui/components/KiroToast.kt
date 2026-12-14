@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -45,17 +45,20 @@ import com.biaruuu.kiro.ui.theme.CrBody
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 
-/** The white bar that confirms an action ("Added to ...", "... successfully deleted"). */
+/** The white bar that confirms an action ("Added to ...", "... successfully deleted"), optionally with an action like UNDO. */
 object KiroToast {
-    enum class Kind { Success, Error }
-    data class Msg(val id: Long, val text: String, val kind: Kind)
+    enum class Kind { Success, Error, Info }
+    data class Msg(val id: Long, val text: String, val kind: Kind, val actionLabel: String?, val onAction: (() -> Unit)?)
 
     internal val current = MutableStateFlow<Msg?>(null)
     private var seq = 0L
 
-    /** Shows [message]; a newer message replaces the one on screen. */
-    fun show(message: String, kind: Kind = Kind.Success) {
-        current.value = Msg(++seq, I18n.tr(message), kind)
+    /** Extra space (above the system bar) a page keeps at its bottom, e.g. the details page's pinned Continue bar. */
+    val bottomInset = androidx.compose.runtime.mutableStateOf(0.dp)
+
+    /** Shows [message]; a newer message replaces the one on screen. Safe to call from any thread. */
+    fun show(message: String, kind: Kind = Kind.Success, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
+        current.value = Msg(++seq, I18n.tr(message), kind, actionLabel?.let { I18n.tr(it) }, onAction)
     }
 
     internal fun dismiss(id: Long) {
@@ -71,10 +74,11 @@ fun KiroToastHost(bottomExtra: Dp, modifier: Modifier = Modifier) {
     LaunchedEffect(msg) {
         val m = msg ?: return@LaunchedEffect
         shown = m
-        delay(3000)
+        delay(if (m.onAction != null) 5000 else 3000)
         KiroToast.dismiss(m.id)
     }
-    Box(modifier = modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = bottomExtra + 8.5.dp)) {
+    val inset by KiroToast.bottomInset
+    Box(modifier = modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = bottomExtra + inset + 8.dp)) {
         AnimatedVisibility(
             visible = msg != null,
             enter = fadeIn(tween(150)) + slideInVertically(tween(150)) { it / 2 },
@@ -83,34 +87,48 @@ fun KiroToastHost(bottomExtra: Dp, modifier: Modifier = Modifier) {
         ) {
             val m = shown
             if (m != null) {
+                val hasAction = m.onAction != null && m.actionLabel != null
+                val circle = when (m.kind) {
+                    KiroToast.Kind.Success -> Color(0xFF63BD77)
+                    KiroToast.Kind.Error -> Color(0xFFE5484D)
+                    KiroToast.Kind.Info -> Color(0xFF6B6B72)
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp)
-                        .height(44.dp)
+                        .heightIn(min = if (hasAction) 48.dp else 44.dp)
                         .clip(RoundedCornerShape(4.dp))
                         .background(Color.White)
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { KiroToast.dismiss(m.id) },
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { KiroToast.dismiss(m.id) }
+                        .padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Spacer(Modifier.width(10.dp))
-                    Box(
-                        modifier = Modifier.size(20.dp).clip(CircleShape)
-                            .background(if (m.kind == KiroToast.Kind.Success) Color(0xFF63BC78) else Color(0xFFE5484D)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (m.kind == KiroToast.Kind.Success) {
-                            Icon(painterResource(R.drawable.fluent_checkmark_regular), null, tint = Color.White, modifier = Modifier.size(14.dp))
-                        } else {
-                            Text("!", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(if (hasAction) 18.dp else 10.dp))
+                    Box(Modifier.size(20.dp).clip(CircleShape).background(circle), contentAlignment = Alignment.Center) {
+                        when (m.kind) {
+                            KiroToast.Kind.Success -> Icon(painterResource(R.drawable.fluent_checkmark_regular), null, tint = Color.White, modifier = Modifier.size(14.dp))
+                            KiroToast.Kind.Error -> Text("!", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            KiroToast.Kind.Info -> Text("i", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
                     }
-                    Spacer(Modifier.width(10.5.dp))
+                    Spacer(Modifier.width(if (hasAction) 11.dp else 10.5.dp))
                     Text(
-                        m.text, color = Color.Black, fontSize = 16.sp, fontFamily = CrBody,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(end = 12.dp),
+                        m.text, color = Color.Black, fontSize = 16.sp, fontFamily = CrBody, lineHeight = 20.sp,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 12.dp),
                     )
+                    if (hasAction) {
+                        Text(
+                            m.actionLabel!!.uppercase(), color = Color(0xFF1F5FCC), fontSize = 16.sp,
+                            fontFamily = CrBody, fontWeight = FontWeight.Bold, maxLines = 1,
+                            modifier = Modifier
+                                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                                    m.onAction?.invoke(); KiroToast.dismiss(m.id)
+                                }
+                                .padding(end = 9.5.dp, top = 6.dp, bottom = 6.dp, start = 4.dp),
+                        )
+                    }
                 }
             }
         }

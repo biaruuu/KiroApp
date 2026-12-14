@@ -216,10 +216,10 @@ private fun DownloadPage() {
     )
     ChevronRow("Delete all downloads") {
         if (com.biaruuu.kiro.data.Downloads.items.value.isEmpty()) {
-            com.biaruuu.kiro.ui.i18n.I18nToast.make(context, "You have no downloads", Toast.LENGTH_SHORT).show()
+            com.biaruuu.kiro.ui.components.KiroToast.show("You have no downloads", com.biaruuu.kiro.ui.components.KiroToast.Kind.Info)
         } else {
             com.biaruuu.kiro.data.Downloads.removeAll(context)
-            com.biaruuu.kiro.ui.i18n.I18nToast.make(context, "All downloads deleted", Toast.LENGTH_SHORT).show()
+            com.biaruuu.kiro.ui.components.KiroToast.show("All downloads deleted", com.biaruuu.kiro.ui.components.KiroToast.Kind.Success)
         }
     }
 

@@ -70,6 +70,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
@@ -275,14 +276,12 @@ private fun DetailContent(
     val dubbed = remember(dubShows, anime.id) { dubShows.any { it.id == anime.id } }
 
     var inList by remember(anime.id) { mutableStateOf(MyListStore.isInList(context, anime.id)) }
-    var rating by remember(anime.id) { mutableIntStateOf(MyListStore.getRating(context, anime.id)) }
     // Sound is on as soon as the trailer plays; the speaker button mutes it.
     var muted by rememberSaveable { mutableStateOf(false) }
     // Trailers come best-first; when one cannot be embedded or never starts, try the next.
     val trailerIds = trailers
     var trailerIndex by remember(trailerIds) { mutableIntStateOf(0) }
     var trailerPlaying by remember(trailerIds, trailerIndex) { mutableStateOf(false) }
-    var showRating by rememberSaveable { mutableStateOf(false) }
     var showSeasons by rememberSaveable { mutableStateOf(false) }
     var showSort by rememberSaveable { mutableStateOf(false) }
     var showMenu by rememberSaveable { mutableStateOf(false) }
@@ -322,7 +321,7 @@ private fun DetailContent(
     val downloadScope = rememberCoroutineScope()
 
     suspend fun downloadOne(episode: EpisodeInfo, quiet: Boolean) {
-        if (!quiet) com.biaruuu.kiro.ui.i18n.I18nToast.make(context, "Preparing download...", Toast.LENGTH_SHORT).show()
+        if (!quiet) com.biaruuu.kiro.ui.components.KiroToast.show("Preparing download...", com.biaruuu.kiro.ui.components.KiroToast.Kind.Info)
         val request = com.biaruuu.kiro.data.stream.StreamRequest(
             anime.id, episode.number, anime.displayTitle, anime.titleEnglish, anime.titleRomaji,
             anime.seasonYear, detail?.malId ?: 0, anime.episodes,
@@ -337,14 +336,14 @@ private fun DetailContent(
         val cap = com.biaruuu.kiro.data.AppSettings.downloadQuality(context).removeSuffix("p").toIntOrNull() ?: 0
         val source = (if (cap > 0) found.firstOrNull { it.height in 1..cap } else null) ?: found.firstOrNull()
         if (source == null) {
-            if (!quiet) com.biaruuu.kiro.ui.i18n.I18nToast.make(context, "This episode isn't available to download right now.", Toast.LENGTH_LONG).show()
+            if (!quiet) com.biaruuu.kiro.ui.components.KiroToast.show("This episode isn't available to download right now.", com.biaruuu.kiro.ui.components.KiroToast.Kind.Error)
             return
         }
         com.biaruuu.kiro.data.Downloads.start(
             context, anime.id, anime.displayTitle, anime.posterUrl.orEmpty(), episode.number,
             episode.heading, episode.thumbnailUrl.orEmpty(), episode.overview.orEmpty(), source, cap,
         ) { msg -> com.biaruuu.kiro.data.Downloads.toast(context, msg) }
-        if (!quiet) com.biaruuu.kiro.ui.i18n.I18nToast.make(context, "Download started", Toast.LENGTH_SHORT).show()
+        if (!quiet) com.biaruuu.kiro.ui.components.KiroToast.show("Download started", com.biaruuu.kiro.ui.components.KiroToast.Kind.Success)
     }
     fun startDownload(episode: EpisodeInfo) {
         downloadScope.launch { downloadOne(episode, quiet = false) }
@@ -352,33 +351,19 @@ private fun DetailContent(
     fun downloadAll() {
         val todo = releasedAsc.filter { ep -> downloads.none { it.animeId == anime.id && it.episode == ep.number } }
         if (todo.isEmpty()) {
-            com.biaruuu.kiro.ui.i18n.I18nToast.make(context, "Everything is already downloaded", Toast.LENGTH_SHORT).show()
+            com.biaruuu.kiro.ui.components.KiroToast.show("Everything is already downloaded", com.biaruuu.kiro.ui.components.KiroToast.Kind.Info)
             return
         }
-        com.biaruuu.kiro.ui.i18n.I18nToast.make(context, "Downloading ${todo.size} episodes", Toast.LENGTH_SHORT).show()
+        com.biaruuu.kiro.ui.components.KiroToast.show("Downloading ${todo.size} episodes", com.biaruuu.kiro.ui.components.KiroToast.Kind.Info)
         downloadScope.launch { todo.forEach { downloadOne(it, quiet = true) } }
     }
     fun shareAnime() {
-        // A picture card (poster, score, your rating) plus the text, for social apps.
-        com.biaruuu.kiro.ui.i18n.I18nToast.make(context, "Making your share card...", Toast.LENGTH_SHORT).show()
-        downloadScope.launch {
-            val file = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                ShareCard.create(context, anime, rating)
-            }
-            val send = Intent(Intent.ACTION_SEND).apply {
-                putExtra(Intent.EXTRA_TEXT, shareText(anime))
-                if (file != null) {
-                    val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                    type = "image/png"
-                    putExtra(Intent.EXTRA_STREAM, uri)
-                    clipData = android.content.ClipData.newRawUri("", uri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                } else {
-                    type = "text/plain"
-                }
-            }
-            context.startActivity(Intent.createChooser(send, null))
-        }
+        com.biaruuu.kiro.ui.components.KiroShare.open(anime.id, anime.displayTitle, anime.heroUrl ?: anime.posterUrl)
+    }
+    fun markSeriesWatched() {
+        com.biaruuu.kiro.ui.components.MarkWatched.series(
+            context, anime.id, anime.displayTitle, anime.posterUrl.orEmpty(), releasedAsc.maxOfOrNull { it.number } ?: 0,
+        )
     }
     fun toggleList() {
         if (!com.biaruuu.kiro.data.CloudSync.allowed(context)) {
@@ -386,11 +371,7 @@ private fun DetailContent(
             return
         }
         inList = MyListStore.toggle(context, anime)
-        com.biaruuu.kiro.ui.i18n.I18nToast.make(
-            context,
-            if (inList) "Added to Watchlist" else "Removed from Watchlist",
-            Toast.LENGTH_SHORT,
-        ).show()
+        com.biaruuu.kiro.ui.components.KiroToast.show(if (inList) "Added to Watchlist" else "Removed from Watchlist")
     }
     fun playEpisode(number: Int) {
         if (number in watchedEps) rewatch = number else onPlay(anime.id, number)
@@ -637,7 +618,7 @@ private fun DetailContent(
                     if (rate != null) {
                         Spacer(Modifier.height(6.dp))
                         Row(
-                            modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable { showRating = true }.padding(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             StarsRow(anime.averageScore / 20f)
@@ -649,8 +630,6 @@ private fun DetailContent(
                                 Spacer(Modifier.width(3.dp))
                                 Text(count, color = Color.White, fontFamily = CrBody, fontSize = 14.sp, maxLines = 1)
                             }
-                            Spacer(Modifier.width(6.dp))
-                            Icon(painterResource(R.drawable.ic_caret_down_filled), null, tint = Color.White, modifier = Modifier.size(20.dp))
                         }
                     }
                     Spacer(Modifier.height(14.dp))
@@ -815,6 +794,13 @@ private fun DetailContent(
                                     onDownload = { startDownload(episode) },
                                     onRemoveDownload = { com.biaruuu.kiro.data.Downloads.remove(context, anime.id, episode.number) },
                                     watched = episode.number in watchedEps,
+                                    onToggleWatched = {
+                                        com.biaruuu.kiro.ui.components.MarkWatched.episode(
+                                            context, anime.id, anime.displayTitle, anime.posterUrl.orEmpty(), episode.number,
+                                            releasedAsc.maxOfOrNull { it.number } ?: 0, episode.number !in watchedEps,
+                                        )
+                                    },
+                                    onShare = { com.biaruuu.kiro.ui.components.KiroShare.open(anime.id, anime.displayTitle, anime.heroUrl ?: anime.posterUrl) },
                                     onClick = { playEpisode(episode.number) },
                                 )
                             }
@@ -916,23 +902,10 @@ private fun DetailContent(
                         ) {
                             Icon(painterResource(R.drawable.fluent_more_vertical_regular), "More", tint = Color.White, modifier = Modifier.size(28.dp))
                         }
-                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }, containerColor = CrSheet) {
-                            DropdownMenuItem(
-                                text = { Text(if (rating > 0) "Rated ${if (rating % 2 == 0) "${rating / 2}" else "${rating / 2}.5"}" else "Rate", color = Color.White, fontFamily = CrBody) },
-                                onClick = { showMenu = false; showRating = true },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(if (inList) "Remove from Watchlist" else "Add to Watchlist", color = Color.White, fontFamily = CrBody) },
-                                onClick = { showMenu = false; toggleList() },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Add to Kirolist", color = Color.White, fontFamily = CrBody) },
-                                onClick = { showMenu = false; showKirolists = true },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Share", color = Color.White, fontFamily = CrBody) },
-                                onClick = { showMenu = false; shareAnime() },
-                            )
+                        com.biaruuu.kiro.ui.components.KiroMenu(expanded = showMenu, onDismiss = { showMenu = false }) {
+                            com.biaruuu.kiro.ui.components.KiroMenuItem("Mark as Watched") { showMenu = false; markSeriesWatched() }
+                            // Not in the reference: Kirolists are Kiro's own name for Crunchylists, so adding to one lives here.
+                            com.biaruuu.kiro.ui.components.KiroMenuItem("Add to Kirolist") { showMenu = false; showKirolists = true }
                         }
                     }
                 }
@@ -940,8 +913,11 @@ private fun DetailContent(
         }
 
         // ---- Pinned Start / Resume / Rewatch bar ----
+        val barNav = WindowInsets.navigationBars.getBottom(density)
+        androidx.compose.runtime.DisposableEffect(Unit) { onDispose { com.biaruuu.kiro.ui.components.KiroToast.bottomInset.value = 0.dp } }
         Box(
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .onSizeChanged { com.biaruuu.kiro.ui.components.KiroToast.bottomInset.value = with(density) { (it.height - barNav).coerceAtLeast(0).toDp() } }
                 .background(Brush.verticalGradient(0f to Color.Transparent, 0.25f to Bg, 1f to Bg))
                 // Swallow touches so nothing in the list can be tapped through the bar.
                 .pointerInput(Unit) { detectTapGestures { } },
@@ -958,7 +934,7 @@ private fun DetailContent(
                     modifier = Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp)).background(KiroBlue)
                         .clickable {
                             if (ctaEpisode != null) playEpisode(ctaEpisode)
-                            else com.biaruuu.kiro.ui.i18n.I18nToast.make(context, "Not released yet", Toast.LENGTH_SHORT).show()
+                            else com.biaruuu.kiro.ui.components.KiroToast.show("Not released yet", com.biaruuu.kiro.ui.components.KiroToast.Kind.Info)
                         },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1003,21 +979,6 @@ private fun DetailContent(
         com.biaruuu.kiro.ui.library.AddToKirolistSheet(
             animeId = anime.id, title = anime.displayTitle, poster = anime.posterUrl ?: "",
             onDismiss = { showKirolists = false }, onCreate = onCreateKirolist,
-        )
-    }
-    if (showRating) {
-        RatingSheet(
-            current = rating,
-            onSelect = {
-                if (!com.biaruuu.kiro.data.CloudSync.allowed(context)) {
-                    showRating = false
-                    com.biaruuu.kiro.data.CloudSync.requireLogin(context)
-                    return@RatingSheet
-                }
-                rating = it
-                MyListStore.setRating(context, anime, it)
-            },
-            onDismiss = { showRating = false },
         )
     }
     if (showSort) {
@@ -1202,6 +1163,8 @@ private fun EpisodeRow(
     onDownload: () -> Unit,
     onRemoveDownload: () -> Unit,
     watched: Boolean,
+    onToggleWatched: () -> Unit,
+    onShare: () -> Unit,
     onClick: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -1280,21 +1243,13 @@ private fun EpisodeRow(
                     ) {
                         Icon(painterResource(R.drawable.fluent_more_vertical_regular), "More", tint = Color.White, modifier = Modifier.size(24.dp))
                     }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = CrSheet) {
-                        DropdownMenuItem(
-                            text = { Text(if (watched) "Watch again" else "Play", color = Color.White, fontFamily = CrBody) },
-                            onClick = { menu = false; onClick() },
-                        )
+                    com.biaruuu.kiro.ui.components.KiroMenu(expanded = menu, onDismiss = { menu = false }) {
+                        com.biaruuu.kiro.ui.components.KiroMenuItem(if (watched) "Mark as Unwatched" else "Mark as Watched") { menu = false; onToggleWatched() }
+                        com.biaruuu.kiro.ui.components.KiroMenuItem("Share") { menu = false; onShare() }
                         if (download?.completed == true) {
-                            DropdownMenuItem(
-                                text = { Text("Remove download", color = Color.White, fontFamily = CrBody) },
-                                onClick = { menu = false; onRemoveDownload() },
-                            )
+                            com.biaruuu.kiro.ui.components.KiroMenuItem("Remove download") { menu = false; onRemoveDownload() }
                         } else if (download == null || download.failed) {
-                            DropdownMenuItem(
-                                text = { Text("Download", color = Color.White, fontFamily = CrBody) },
-                                onClick = { menu = false; onDownload() },
-                            )
+                            com.biaruuu.kiro.ui.components.KiroMenuItem("Download") { menu = false; onDownload() }
                         }
                     }
                 }
@@ -1457,132 +1412,4 @@ private fun DownloadButton(
     }
 }
 
-private val RatingLabels = listOf(
-    "Disappointing :(", "Hmm.. Not impressed", "Below expectations", "Nothing special", "Had potential",
-    "Enjoyable", "Entertaining and engaging", "Highly recommended :)", "Absolutely fantastic!", "A MASTERPIECE",
-)
-
-/** Laftel-style rating: tap the left half of a star for .5, the right half for a whole star. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun RatingSheet(current: Int, onSelect: (Int) -> Unit, onDismiss: () -> Unit) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
-    var picked by remember { mutableIntStateOf(current) } // half stars, 0..10
-    val starSize = 34.dp
-    val pitch = 40.dp
-    val pitchPx = with(androidx.compose.ui.platform.LocalDensity.current) { pitch.toPx() }
-    val starPx = with(androidx.compose.ui.platform.LocalDensity.current) { starSize.toPx() }
-
-    fun halvesAt(x: Float): Int {
-        val index = (x / pitchPx).toInt().coerceIn(0, 4)
-        val within = (x - index * pitchPx).coerceIn(0f, starPx)
-        return index * 2 + if (within < starPx / 2f) 1 else 2
-    }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = SheetBackground,
-        scrimColor = Color.Black.copy(alpha = 0.72f),
-        shape = RectangleShape,
-        tonalElevation = 0.dp,
-        dragHandle = null,
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(top = 4.dp, bottom = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                Box(
-                    modifier = Modifier
-                        .padding(end = 4.dp)
-                        .size(48.dp)
-                        .clickable { scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() } },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.fluent_dismiss_regular),
-                        contentDescription = "Close",
-                        tint = Color.White,
-                        modifier = Modifier.size(26.dp),
-                    )
-                }
-            }
-            Spacer(Modifier.height(3.dp))
-            Text(
-                if (picked % 2 == 0) "${picked / 2}" else "${picked / 2}.5",
-                color = if (picked > 0) Color.White else Color(0xFF8E8E93),
-                fontSize = 28.sp,
-                lineHeight = 34.sp,
-                fontWeight = FontWeight.Medium,
-            )
-            Text(
-                if (picked > 0) RatingLabels[picked - 1] else "Tap to rate",
-                color = if (picked > 0) Color(0xFFE6E6E8) else Color(0xFF9A9A9F),
-                fontSize = 15.sp,
-                lineHeight = 20.sp,
-            )
-            Spacer(Modifier.height(11.dp))
-            Row(
-                modifier = Modifier
-                    .width(pitch * 4 + starSize)
-                    .height(starSize)
-                    .pointerInput(Unit) {
-                        detectTapGestures { picked = halvesAt(it.x) }
-                    }
-                    .pointerInput(Unit) {
-                        detectHorizontalDragGestures { change, _ ->
-                            picked = halvesAt(change.position.x.coerceAtLeast(0f)).coerceAtLeast(1)
-                        }
-                    },
-                horizontalArrangement = Arrangement.spacedBy(pitch - starSize),
-            ) {
-                for (star in 0 until 5) {
-                    val fill = ((picked - star * 2).coerceIn(0, 2)) / 2f
-                    Box(Modifier.size(starSize)) {
-                        Icon(
-                            painter = painterResource(R.drawable.fluent_star_filled),
-                            contentDescription = null,
-                            tint = Color(0xFF4D4D50),
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                        if (fill > 0f) {
-                            Icon(
-                                painter = painterResource(R.drawable.fluent_star_filled),
-                                contentDescription = null,
-                                tint = KiroAccent,
-                                modifier = Modifier.fillMaxSize().drawWithContent {
-                                    clipRect(right = size.width * fill) { this@drawWithContent.drawContent() }
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(45.dp))
-            val enabled = picked > 0
-            Box(
-                modifier = Modifier
-                    .padding(horizontal = 16.dp)
-                    .fillMaxWidth()
-                    .height(46.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (enabled) KiroAccent else Color(0xFF2E2E30))
-                    .clickable(enabled = enabled) {
-                        onSelect(picked)
-                        scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    "Confirm",
-                    color = if (enabled) Color.Black else Color(0xFF5E5E63),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
-        }
-    }
-}
 

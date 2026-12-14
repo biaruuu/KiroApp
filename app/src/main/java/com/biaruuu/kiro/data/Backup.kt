@@ -4,22 +4,19 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Export and import of the user's library (My List, ratings, progress, statuses) as one JSON file. */
+/** Export and import of the user's library (My List, progress) as one JSON file. */
 object Backup {
     private const val FORMAT = 1
 
     class Data(
         val myList: String,
-        val ratings: String,
-        val ratedMeta: String,
         val history: String,
         val watched: String,
         val stats: String = "{}",
     ) {
         val listCount get() = count(myList)
-        val ratedCount get() = count(ratings)
         val watchedCount get() = count(watched)
-        val isEmpty get() = listCount + ratedCount + watchedCount + count(history) == 0
+        val isEmpty get() = listCount + watchedCount + count(history) == 0
 
         private fun count(json: String): Int = try {
             if (json.trimStart().startsWith("[")) JSONArray(json).length() else JSONObject(json).length()
@@ -34,8 +31,7 @@ object Backup {
     fun current(c: Context): Data {
         val p = prefs(c)
         return Data(
-            p.getString("my_list", "{}") ?: "{}", p.getString("ratings", "{}") ?: "{}",
-            p.getString("rated_meta", "{}") ?: "{}", p.getString("watch_history", "[]") ?: "[]",
+            p.getString("my_list", "{}") ?: "{}", p.getString("watch_history", "[]") ?: "[]",
             p.getString("watched", "{}") ?: "{}",
             p.getString("stats", "{}") ?: "{}",
         )
@@ -48,8 +44,6 @@ object Backup {
             .put("format", FORMAT)
             .put("created", System.currentTimeMillis())
             .put("myList", JSONObject(d.myList))
-            .put("ratings", JSONObject(d.ratings))
-            .put("ratedMeta", JSONObject(d.ratedMeta))
             .put("history", JSONArray(d.history))
             .put("watched", JSONObject(d.watched))
             .put("stats", JSONObject(d.stats))
@@ -64,8 +58,6 @@ object Backup {
         } else {
             Data(
                 (o.optJSONObject("myList") ?: JSONObject()).toString(),
-                (o.optJSONObject("ratings") ?: JSONObject()).toString(),
-                (o.optJSONObject("ratedMeta") ?: JSONObject()).toString(),
                 (o.optJSONArray("history") ?: JSONArray()).toString(),
                 (o.optJSONObject("watched") ?: JSONObject()).toString(),
                 (o.optJSONObject("stats") ?: JSONObject()).toString(),
