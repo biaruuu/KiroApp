@@ -42,7 +42,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import com.biaruuu.kiro.ui.components.fitSp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -74,16 +76,18 @@ object HistorySelect {
 @Composable
 fun HistorySelectBar(bar: HistorySelect.Bar) {
     Row(
-        Modifier.fillMaxWidth().background(HistorySurface).navigationBarsPadding().height(56.dp).padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth().background(HistorySurface).navigationBarsPadding().height(56.dp).padding(start = 16.dp, end = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val none = bar.count == 0
+        val barSp = fitSp("Nothing is selected", 126f, FontFamily.Default, FontWeight.Normal)
+        val removeSp = fitSp("Remove", 44.5f, FontFamily.Default, FontWeight.Medium)
         Text(
             if (none) "Nothing is selected" else if (bar.count == 1) "1 item selected" else "${bar.count} items selected",
-            color = if (none) ListMuted else Color.White, fontFamily = CrBody, fontSize = 16.sp, modifier = Modifier.weight(1f),
+            color = if (none) ListMuted else Color.White, fontFamily = FontFamily.Default, fontSize = barSp, modifier = Modifier.weight(1f),
         )
         Text(
-            "Remove", color = if (none) ListMuted else HistoryRed, fontFamily = CrBody, fontWeight = FontWeight.Bold, fontSize = 16.sp,
+            "Remove", color = if (none) ListMuted else HistoryRed, fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = removeSp,
             modifier = Modifier.clickable(
                 enabled = !none, interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = bar.onRemove,
             ).padding(vertical = 12.dp),
@@ -134,7 +138,7 @@ internal fun HistoryTab(
     if (entries.isEmpty()) {
         ListsEmptyState(
             R.drawable.ic_empty_screen, "Make history… with history.", "Start watching to fill this feed.", "Browse All",
-            onButton = onBrowse, titleSize = 20, subSize = 16,
+            onButton = onBrowse, titleFit = 194f, subFit = 190f, gaps = Triple(23, 4, 29),
         )
         return
     }
@@ -144,7 +148,8 @@ internal fun HistoryTab(
         Box(Modifier.fillMaxWidth().height(48.dp)) {
             Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).width(80.dp).fillMaxHeight48()) {
                 Text(
-                    if (selecting) "Cancel" else "Manage", color = Color.White, fontFamily = CrBody, fontWeight = FontWeight.Bold, fontSize = 16.sp,
+                    if (selecting) "Cancel" else "Manage", color = Color.White, fontFamily = CrBody, fontWeight = FontWeight.Bold,
+                    fontSize = fitSp("Manage", 45.5f, CrBody, FontWeight.Bold),
                     modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                             if (selecting) leave() else manage = true
@@ -181,22 +186,28 @@ internal fun HistoryTab(
 
     if (confirmClear) {
         Dialog(onDismissRequest = { confirmClear = false }) {
-            Column(Modifier.width(294.dp).clip(RoundedCornerShape(4.dp)).background(HistorySurface).padding(24.dp)) {
-                Text("Clear Your History and Viewing Progress?", color = Color.White, fontFamily = CrBrand, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp)
+            val dTitle = fitSp("Clear Your History and", 217.5f, CrBrand, FontWeight.Bold)
+            val dBody = fitSp("This will permanently delete your", 243f, CrBody, FontWeight.Normal)
+            val dBtn = fitSp("Clear History", 86.5f, CrBody, FontWeight.Bold)
+            Column(Modifier.width(294.dp).clip(RoundedCornerShape(4.dp)).background(HistorySurface).padding(top = 24.dp, bottom = 10.dp)) {
+                Text(
+                    "Clear Your History and Viewing Progress?", color = Color.White, fontFamily = CrBrand, fontWeight = FontWeight.Bold,
+                    fontSize = dTitle, lineHeight = 23.sp, modifier = Modifier.padding(horizontal = 24.dp),
+                )
                 Spacer(Modifier.height(16.dp))
                 Text(
                     "This will permanently delete your entire History and reset your progress in all videos. This can't be undone.",
-                    color = Color.White, fontFamily = CrBody, fontSize = 18.sp, lineHeight = 25.sp,
+                    color = Color.White, fontFamily = CrBody, fontSize = dBody, lineHeight = 23.sp, modifier = Modifier.padding(horizontal = 24.dp),
                 )
-                Spacer(Modifier.height(24.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Spacer(Modifier.height(26.dp))
+                Row(Modifier.fillMaxWidth().padding(end = 9.dp), horizontalArrangement = Arrangement.End) {
                     Text(
-                        "Cancel", color = Color.White, fontFamily = CrBody, fontWeight = FontWeight.Bold, fontSize = 16.sp,
+                        "Cancel", color = Color.White, fontFamily = CrBody, fontWeight = FontWeight.Bold, fontSize = dBtn,
                         modifier = Modifier.clickable { confirmClear = false }.padding(8.dp),
                     )
-                    Spacer(Modifier.width(16.dp))
+                    Spacer(Modifier.width(11.dp))
                     Text(
-                        "Clear History", color = KiroBlue, fontFamily = CrBody, fontWeight = FontWeight.Bold, fontSize = 16.sp,
+                        "Clear History", color = KiroBlue, fontFamily = CrBody, fontWeight = FontWeight.Bold, fontSize = dBtn,
                         modifier = Modifier.clickable {
                             confirmClear = false
                             WatchHistory.clear(context)
@@ -223,6 +234,9 @@ private fun HistoryCard(
         e.progress() >= 0.93f || e.episode in WatchedStore.watchedEpisodes(context, e.animeId)
     }
     val dim = selecting && !selected
+    val seriesSp = fitSp("Overgeared", 64.5f, CrBody, FontWeight.Normal)
+    val epSp = fitSp("Legendary Class", 105.5f, CrBody, FontWeight.Normal)
+    val lineSp = fitSp("E1 • Dub Italiano | Sub", 119.5f, CrBody, FontWeight.Normal)
     val textAlpha = if (dim) 0.5f else 1f
     Column(
         Modifier.fillMaxWidth().height(167.5.dp)
@@ -233,13 +247,15 @@ private fun HistoryCard(
                 model = e.thumb ?: e.image, contentDescription = null, contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
-            if (selecting) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (dim) 0.5f else 0.15f)))
+            if (dim) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)))
             if (watched) {
-                Text(
-                    "Watched", color = Color.White, fontFamily = CrBody, fontSize = 14.sp, maxLines = 1,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 7.dp)
-                        .clip(RoundedCornerShape(2.dp)).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 8.dp, vertical = 3.dp),
-                )
+                Box(
+                    Modifier.align(Alignment.BottomEnd).padding(end = 4.5.dp, bottom = 7.dp).height(17.5.dp)
+                        .clip(RoundedCornerShape(1.dp)).background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 5.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("Watched", color = Color.White, fontFamily = CrBody, fontSize = fitSp("Watched", 41.5f, CrBody, FontWeight.Normal), maxLines = 1)
+                }
             } else if (e.progress() > 0f) {
                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(e.progress()).height(3.dp).background(KiroBlue))
             }
@@ -256,20 +272,20 @@ private fun HistoryCard(
         }
         Box(Modifier.fillMaxWidth().height(77.5.dp)) {
             Text(
-                e.title, color = Color(0xFFA0A0A0).copy(alpha = textAlpha), fontFamily = CrBody, fontSize = 16.sp,
+                e.title, color = Color(0xFFA0A0A0).copy(alpha = textAlpha), fontFamily = CrBody, fontSize = seriesSp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.offset(y = 2.dp).height(24.dp).fillMaxWidth().wrapCenter(),
+                modifier = Modifier.offset(y = 2.5.dp).height(24.dp).fillMaxWidth().wrapCenter(),
             )
             Text(
-                e.epTitle.ifBlank { "Episode ${e.episode}" }, color = Color.White.copy(alpha = textAlpha), fontFamily = CrBody, fontSize = 16.sp,
+                e.epTitle.ifBlank { "Episode ${e.episode}" }, color = Color.White.copy(alpha = textAlpha), fontFamily = CrBody, fontSize = epSp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.offset(y = 23.dp).height(24.dp).fillMaxWidth().wrapCenter(),
+                modifier = Modifier.offset(y = 24.dp).height(24.dp).fillMaxWidth().wrapCenter(),
             )
             Text(
                 if (dubbed) "E${e.episode} • Dub Filipino | Sub" else "E${e.episode} • Sub",
-                color = Color(0xFFA0A0A0).copy(alpha = textAlpha), fontFamily = CrBody, fontSize = 14.sp,
+                color = Color(0xFFA0A0A0).copy(alpha = textAlpha), fontFamily = CrBody, fontSize = lineSp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.offset(y = 43.dp).height(24.dp).fillMaxWidth(0.82f).wrapCenter(),
+                modifier = Modifier.offset(y = 44.dp).height(24.dp).fillMaxWidth(0.82f).wrapCenter(),
             )
             Box(Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = 35.dp).size(40.dp)) {
                 Box(

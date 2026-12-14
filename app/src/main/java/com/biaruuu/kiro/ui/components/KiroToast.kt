@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -104,7 +105,8 @@ fun KiroToastHost(bottomExtra: Dp, modifier: Modifier = Modifier) {
                         .padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Spacer(Modifier.width(if (hasAction) 18.dp else 10.dp))
+                    val roomy = hasAction || m.kind == KiroToast.Kind.Info
+                    Spacer(Modifier.width(if (roomy) 18.dp else 10.dp))
                     Box(Modifier.size(20.dp).clip(CircleShape).background(circle), contentAlignment = Alignment.Center) {
                         when (m.kind) {
                             KiroToast.Kind.Success -> Icon(painterResource(R.drawable.fluent_checkmark_regular), null, tint = Color.White, modifier = Modifier.size(14.dp))
@@ -112,16 +114,16 @@ fun KiroToastHost(bottomExtra: Dp, modifier: Modifier = Modifier) {
                             KiroToast.Kind.Info -> Text("i", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
                     }
-                    Spacer(Modifier.width(if (hasAction) 11.dp else 10.5.dp))
+                    Spacer(Modifier.width(if (roomy) 11.dp else 10.5.dp))
                     Text(
-                        m.text, color = Color.Black, fontSize = 16.sp, fontFamily = CrBody, lineHeight = 20.sp,
+                        m.text, color = Color.Black, fontSize = fitSp("2 items removed from history", 189f, FontFamily.Default, FontWeight.Normal), fontFamily = FontFamily.Default, lineHeight = 20.sp,
                         maxLines = 2, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f).padding(end = 12.dp),
                     )
                     if (hasAction) {
                         Text(
-                            m.actionLabel!!.uppercase(), color = Color(0xFF1F5FCC), fontSize = 16.sp,
-                            fontFamily = CrBody, fontWeight = FontWeight.Bold, maxLines = 1,
+                            m.actionLabel!!.uppercase(), color = Color(0xFF1F5FCC), fontSize = fitSp("UNDO", 44f, FontFamily.Default, FontWeight.Bold),
+                            fontFamily = FontFamily.Default, fontWeight = FontWeight.Bold, maxLines = 1,
                             modifier = Modifier
                                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                                     m.onAction?.invoke(); KiroToast.dismiss(m.id)

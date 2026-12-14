@@ -221,9 +221,19 @@ fun LibraryScreen(
                     .width(with(density) { lineW.toDp() })
                     .height(2.dp).background(KiroBlue),
             )
+            // Select mode: the tabs dim and can't be used until Cancel.
+            if (com.biaruuu.kiro.ui.library.HistorySelect.bar.value != null) {
+                Box(
+                    Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.6f))
+                        .pointerInput(Unit) { detectTapGestures { } },
+                )
+            }
         }
 
-        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
+        HorizontalPager(
+            state = pager, modifier = Modifier.fillMaxSize(),
+            userScrollEnabled = com.biaruuu.kiro.ui.library.HistorySelect.bar.value == null,
+        ) { page ->
             when (page) {
                 TAB_WATCHLIST -> {
                     if (rows.isEmpty()) {

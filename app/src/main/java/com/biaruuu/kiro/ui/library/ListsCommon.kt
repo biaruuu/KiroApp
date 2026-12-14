@@ -122,6 +122,9 @@ internal fun ListsEmptyState(
     onButton: () -> Unit = {},
     titleSize: Int = 18,
     subSize: Int = 14,
+    titleFit: Float? = null,
+    subFit: Float? = null,
+    gaps: Triple<Int, Int, Int> = Triple(16, 6, 24),
     footer: (@Composable () -> Unit)? = null,
 ) {
     Column(
@@ -130,14 +133,14 @@ internal fun ListsEmptyState(
         verticalArrangement = Arrangement.Center,
     ) {
         Image(painterResource(art), null, modifier = Modifier.size(width = 140.dp, height = 160.dp))
-        Spacer(Modifier.height(16.dp))
-        Text(title, color = Color.White, fontFamily = CrBody, fontWeight = FontWeight.SemiBold, fontSize = titleSize.sp, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(gaps.first.dp))
+        Text(title, color = Color.White, fontFamily = CrBody, fontWeight = if (titleFit != null) FontWeight.Normal else FontWeight.SemiBold, fontSize = if (titleFit != null) fitSp(title, titleFit, CrBody, FontWeight.Normal) else titleSize.sp, textAlign = TextAlign.Center)
         if (subtitle != null) {
-            Spacer(Modifier.height(6.dp))
-            Text(subtitle, color = ListMuted, fontFamily = CrBody, fontSize = subSize.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(gaps.second.dp))
+            Text(subtitle, color = if (subFit != null) Color.White else ListMuted, fontFamily = CrBody, fontSize = if (subFit != null) fitSp(subtitle, subFit, CrBody, FontWeight.Normal) else subSize.sp, textAlign = TextAlign.Center)
         }
         if (button != null) {
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(gaps.third.dp))
             PillButton(button, modifier = Modifier.fillMaxWidth(), onClick = onButton)
         }
         if (footer != null) {

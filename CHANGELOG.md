@@ -1,3 +1,10 @@
+## [1.0.60]
+
+- History tab: text sizes, the "Watched" tag, the Select bar, the Clear History dialog, the empty state and the message bar now use sizes and spacing measured from the reference instead of estimates.
+- In Select mode the tabs dim and can't be swiped or tapped until you tap Cancel, and a ticked card is shown at full brightness.
+- The message bars (toasts) and the Select bar use the system font like the reference, and the info bar's icon and text line up with the UNDO bar.
+- Test build: not yet checked on a device.
+
 ## [1.0.59]
 
 - The History tab now follows the reference: a two-column grid of episode cards (series title, episode title, "E<n> • Sub" line, "Watched" tag, ⋮ menu), a "Manage" row, and an empty state with a Browse All button.
