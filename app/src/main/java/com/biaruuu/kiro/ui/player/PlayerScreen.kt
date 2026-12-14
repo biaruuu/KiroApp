@@ -238,7 +238,7 @@ fun PlayerScreen(
             if (next != null) {
                 WatchHistory.save(
                     context,
-                    WatchHistory.Entry(animeId, next.number, 0L, 0L, base.displayTitle, base.heroUrl, next.thumbnailUrl, System.currentTimeMillis(), next.title, audioForHistory, subsNow),
+                    WatchHistory.Entry(animeId, next.number, 0L, 0L, base.displayTitle, base.heroUrl, next.thumbnailUrl, System.currentTimeMillis(), com.biaruuu.kiro.data.EpisodeTitles.clean(next.title, next.number) ?: "", audioForHistory, subsNow),
                 )
             } else {
                 WatchHistory.remove(context, animeId)
@@ -246,7 +246,7 @@ fun PlayerScreen(
         } else {
             WatchHistory.save(
                 context,
-                WatchHistory.Entry(animeId, ep, pos, dur, base.displayTitle, base.heroUrl, info?.thumbnailUrl, System.currentTimeMillis(), info?.title, audioForHistory, subsNow),
+                WatchHistory.Entry(animeId, ep, pos, dur, base.displayTitle, base.heroUrl, info?.thumbnailUrl, System.currentTimeMillis(), com.biaruuu.kiro.data.EpisodeTitles.clean(info?.title, ep) ?: "", audioForHistory, subsNow),
             )
         }
     }

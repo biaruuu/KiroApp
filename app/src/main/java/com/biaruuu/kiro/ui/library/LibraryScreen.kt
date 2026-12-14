@@ -179,7 +179,7 @@ fun LibraryScreen(
 
     Column(modifier = modifier.statusBarsPadding()) {
         // ---- Header ----
-        Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(56.dp).padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("My Lists", color = Color.White, fontFamily = CrBrand, fontWeight = FontWeight.Bold, fontSize = titleSp, modifier = Modifier.padding(start = 16.dp).weight(1f))
             Box(Modifier.size(48.dp).clickable(onClick = onSearch), contentAlignment = Alignment.Center) {
                 Icon(painterResource(R.drawable.fluent_search_regular), "Search", tint = Color.White, modifier = Modifier.size(24.dp))
@@ -200,7 +200,7 @@ fun LibraryScreen(
         Box(Modifier.fillMaxWidth().onGloballyPositioned { tabsRootX = it.positionInRoot().x }) {
             Column {
                 Row(
-                    Modifier.fillMaxWidth().height(48.dp).horizontalScroll(rememberScrollState()).padding(start = 7.5.dp),
+                    Modifier.fillMaxWidth().height(47.dp).horizontalScroll(rememberScrollState()).padding(start = 7.5.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     TabNames.forEachIndexed { i, label ->

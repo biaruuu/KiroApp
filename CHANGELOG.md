@@ -1,3 +1,11 @@
+## [1.0.62]
+
+- History: each card now shows the episode's real name (for example "Asta and Yuno") instead of "Episode 11". Names are looked up when you open History, saved, and filled in for older entries. If no name can be found, "Episode N" is shown.
+- History: the series name on a card drops a trailing "Season 2" / "Part 2" tag.
+- My Lists: small spacing fixes to the title, tab row, Manage row and the text under each card, a slightly larger ⋮ and a Medium-weight "Watched" tag.
+- Bottom bar: icons moved up 3 dp and the selected My Lists icon is an outline bookmark.
+- Test build: not yet checked on a device.
+
 ## [1.0.61]
 
 - Create / Rename Kirolist page now follows the reference: the name field sits in the middle of the screen, the hint "List Name" floats up into a small label as soon as you type, and the button is a 36 dp pill that stays outlined until there is a name.

@@ -81,7 +81,7 @@ private fun NavItem(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Box(modifier = Modifier.height(24.dp), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.height(24.dp).offset(y = (-3).dp), contentAlignment = Alignment.Center) {
             if (destination.avatar) {
                 val profile by com.biaruuu.kiro.data.ProfileRepository.profile.collectAsState()
                 Box(

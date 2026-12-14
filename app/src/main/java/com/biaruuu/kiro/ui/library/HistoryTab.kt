@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -54,7 +55,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import com.biaruuu.kiro.R
+import com.biaruuu.kiro.data.EpisodeTitles
 import com.biaruuu.kiro.data.WatchHistory
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import com.biaruuu.kiro.data.WatchedStore
 import com.biaruuu.kiro.ui.components.KiroMenu
 import com.biaruuu.kiro.ui.components.KiroMenuItem
@@ -99,6 +105,26 @@ fun HistorySelectBar(bar: HistorySelect.Bar) {
 
 private fun key(e: WatchHistory.Entry) = "${e.animeId}:${e.episode}"
 
+// Episode-name lookups: one try per episode per app session. Failed ones show "Episode N".
+private val lookupDone = mutableStateListOf<String>()
+private val lookupBusy = HashSet<String>()
+
+private fun titleOf(e: WatchHistory.Entry): String? =
+    EpisodeTitles.clean(e.epTitle, e.episode) ?: EpisodeTitles.cached(e.animeId, e.episode)
+
+/** "Tokyo Revengers Season 2 Part 2" -> "Tokyo Revengers" (display only; the saved title is untouched). */
+private val seasonTail = Regex("""\s*[:\-–]?\s*(?:(?:Season|Part|Cour)\s*\d+|\d+(?:st|nd|rd|th)\s+Season)\s*$""", RegexOption.IGNORE_CASE)
+
+private fun seriesName(t: String): String {
+    var s = t.trim()
+    while (true) {
+        val n = seasonTail.replace(s, "").trim()
+        if (n == s || n.isBlank()) break
+        s = n
+    }
+    return s.ifBlank { t }
+}
+
 @Composable
 internal fun HistoryTab(
     entries: List<WatchHistory.Entry>,
@@ -137,6 +163,33 @@ internal fun HistoryTab(
     }
     DisposableEffect(Unit) { onDispose { HistorySelect.bar.value = null } }
 
+    // Fill in missing episode names, at most 3 lookups at a time.
+    LaunchedEffect(entries.map { key(it) }) {
+        val todo = entries.filter { titleOf(it) == null && key(it) !in lookupDone && key(it) !in lookupBusy }
+        if (todo.isEmpty()) return@LaunchedEffect
+        val gate = Semaphore(3)
+        coroutineScope {
+            todo.forEach { e ->
+                val k = key(e)
+                lookupBusy.add(k)
+                async {
+                    try {
+                        val name = gate.withPermit { EpisodeTitles.load(e.animeId, e.episode) }
+                        if (name != null) {
+                            WatchHistory.setEpTitle(context, e.animeId, e.episode, name)
+                            if (k !in lookupDone) lookupDone.add(k)
+                            onChanged()
+                        } else if (k !in lookupDone) {
+                            lookupDone.add(k)
+                        }
+                    } finally {
+                        lookupBusy.remove(k)
+                    }
+                }
+            }
+        }
+    }
+
     if (entries.isEmpty()) {
         ListsEmptyState(
             R.drawable.ic_empty_screen, "Make history… with history.", "Start watching to fill this feed.", "Browse All",
@@ -146,12 +199,12 @@ internal fun HistoryTab(
     }
 
     Column(Modifier.fillMaxSize()) {
-        // ---- Manage / Cancel row: 48 dp between two #242529 dividers ----
-        Box(Modifier.fillMaxWidth().height(48.dp)) {
+        // ---- Manage / Cancel row: 47 dp between two #242529 dividers ----
+        Box(Modifier.fillMaxWidth().height(47.dp)) {
             Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).width(80.dp).fillMaxHeight48()) {
                 Text(
                     if (selecting) "Cancel" else "Manage", color = Color.White, fontFamily = CrBody, fontWeight = FontWeight.Bold,
-                    fontSize = fitSp("Manage", 45.5f, CrBody, FontWeight.Bold),
+                    fontSize = fitSp("Manage", 47.5f, CrBody, FontWeight.Bold),
                     modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                             if (selecting) leave() else manage = true
@@ -173,8 +226,9 @@ internal fun HistoryTab(
             modifier = Modifier.fillMaxSize(),
         ) {
             items(entries, key = { key(it) }) { e ->
+                val name = titleOf(e)
                 HistoryCard(
-                    e, dubbed = e.animeId in dubIds, selecting = selecting, selected = key(e) in picked,
+                    e, epName = name ?: if (key(e) in lookupDone) "Episode ${e.episode}" else "", dubbed = e.animeId in dubIds, selecting = selecting, selected = key(e) in picked,
                     onClick = {
                         if (selecting) { if (!picked.remove(key(e))) picked.add(key(e)) } else onPlay(e.animeId, e.episode)
                     },
@@ -202,11 +256,11 @@ internal fun HistoryTab(
     }
 }
 
-private fun Modifier.fillMaxHeight48() = this.height(48.dp)
+private fun Modifier.fillMaxHeight48() = this.height(47.dp)
 
 @Composable
 private fun HistoryCard(
-    e: WatchHistory.Entry, dubbed: Boolean, selecting: Boolean, selected: Boolean,
+    e: WatchHistory.Entry, epName: String, dubbed: Boolean, selecting: Boolean, selected: Boolean,
     onClick: () -> Unit, onSeriesInfo: () -> Unit, onShare: () -> Unit, onRemove: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -241,7 +295,7 @@ private fun HistoryCard(
                         .clip(RoundedCornerShape(1.dp)).background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 5.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("Watched", color = Color.White, fontFamily = CrBody, fontSize = fitSp("Watched", 41.5f, CrBody, FontWeight.Normal), maxLines = 1)
+                    Text("Watched", color = Color.White, fontFamily = CrBody, fontWeight = FontWeight.Medium, fontSize = fitSp("Watched", 44.5f, CrBody, FontWeight.Medium), maxLines = 1)
                 }
             } else if (e.progress() > 0f) {
                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(e.progress()).height(3.dp).background(KiroBlue))
@@ -259,17 +313,17 @@ private fun HistoryCard(
         }
         // Text block: series title, episode title (up to 2 lines, 20 dp apart), then the language line with the menu.
         // One line of the episode title is the 167.5 dp card; a second line makes the card 20 dp taller.
-        Spacer(Modifier.height(4.5.dp))
+        Spacer(Modifier.height(4.dp))
         Text(
-            e.title, color = Color(0xFFA0A0A0).copy(alpha = textAlpha), fontFamily = CrBody, fontSize = seriesSp,
+            seriesName(e.title), color = Color(0xFFA0A0A0).copy(alpha = textAlpha), fontFamily = CrBody, fontSize = seriesSp,
             maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp, modifier = Modifier.fillMaxWidth().height(20.dp).wrapCenter(),
         )
-        Spacer(Modifier.height(1.5.dp))
+        Spacer(Modifier.height(1.dp))
         Text(
-            e.epTitle.ifBlank { "Episode ${e.episode}" }, color = Color.White.copy(alpha = textAlpha), fontFamily = CrBody, fontSize = epSp,
-            maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp, modifier = Modifier.fillMaxWidth(),
+            epName, color = Color.White.copy(alpha = textAlpha), fontFamily = CrBody, fontSize = epSp,
+            maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp, modifier = Modifier.fillMaxWidth().heightIn(min = 20.dp),
         )
-        Box(Modifier.fillMaxWidth().height(20.dp)) {
+        Box(Modifier.fillMaxWidth().height(20.dp).offset(y = (-1).dp)) {
             Text(
                 "E${e.episode} • $language", color = Color(0xFFA0A0A0).copy(alpha = textAlpha), fontFamily = CrBody, fontSize = lineSp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp,
@@ -282,7 +336,7 @@ private fun HistoryCard(
                     },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(painterResource(R.drawable.fluent_more_vertical_regular), "More", tint = Color(0xFFA0A0A0).copy(alpha = textAlpha), modifier = Modifier.size(24.dp))
+                    Icon(painterResource(R.drawable.fluent_more_vertical_regular), "More", tint = Color(0xFFA0A0A0).copy(alpha = textAlpha), modifier = Modifier.size(26.dp))
                 }
                 KiroMenu(expanded = menu, onDismiss = { menu = false }, offset = DpOffset((-130).dp, 0.dp)) {
                     KiroMenuItem("Series Info") { menu = false; onSeriesInfo() }
@@ -291,7 +345,7 @@ private fun HistoryCard(
                 }
             }
         }
-        Spacer(Modifier.height(11.5.dp))
+        Spacer(Modifier.height(12.5.dp))
     }
 }
 

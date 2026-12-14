@@ -106,6 +106,16 @@ public final class WatchHistory {
     public static synchronized void save(@NonNull Context context, @NonNull Entry e) {
         if (!CloudSync.allowed(context)) return;
         List<Entry> list = all(context);
+        // Keep an already-known episode name when the player had none this time.
+        if (e.epTitle.isEmpty()) {
+            for (Entry old : list) {
+                if (old.animeId == e.animeId && old.episode == e.episode && !old.epTitle.isEmpty()) {
+                    e = new Entry(e.animeId, e.episode, e.positionMs, e.durationMs, e.title, e.image, e.thumb,
+                            e.updatedAt, old.epTitle, e.audio, e.subs);
+                    break;
+                }
+            }
+        }
         List<Entry> next = new ArrayList<>();
         next.add(e);
         for (Entry old : list) {
@@ -160,6 +170,22 @@ public final class WatchHistory {
         write(context, next.size() > MAX ? new ArrayList<>(next.subList(0, MAX)) : next);
     }
 
+    /** Fills in an episode's name without touching its time or order, and without a cloud sync. */
+    public static synchronized void setEpTitle(@NonNull Context context, int animeId, int episode, @NonNull String title) {
+        List<Entry> next = new ArrayList<>();
+        boolean changed = false;
+        for (Entry old : all(context)) {
+            if (old.animeId == animeId && old.episode == episode && !title.equals(old.epTitle)) {
+                next.add(new Entry(old.animeId, old.episode, old.positionMs, old.durationMs, old.title,
+                        old.image, old.thumb, old.updatedAt, title, old.audio, old.subs));
+                changed = true;
+            } else {
+                next.add(old);
+            }
+        }
+        if (changed) write(context, next, false);
+    }
+
     /** Clears the whole History, which also resets the saved resume positions. */
     public static synchronized void clear(@NonNull Context context) {
         write(context, new ArrayList<>());
@@ -177,6 +203,10 @@ public final class WatchHistory {
     }
 
     private static void write(Context context, List<Entry> list) {
+        write(context, list, true);
+    }
+
+    private static void write(Context context, List<Entry> list, boolean notifyCloud) {
         try {
             JSONArray arr = new JSONArray();
             for (Entry e : list) {
@@ -189,7 +219,7 @@ public final class WatchHistory {
                         .put("u", e.updatedAt).put("n", e.epTitle).put("al", e.audio).put("sb", e.subs));
             }
             prefs(context).edit().putString(KEY, arr.toString()).apply();
-            CloudSync.libraryChanged(context);
+            if (notifyCloud) CloudSync.libraryChanged(context);
         } catch (Exception ignored) {
             // Best effort.
         }
