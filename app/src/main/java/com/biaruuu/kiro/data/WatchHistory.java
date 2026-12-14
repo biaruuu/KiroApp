@@ -38,6 +38,10 @@ public final class WatchHistory {
         public final long updatedAt;
         /** The episode's own name ("" for entries saved before 1.0.59). */
         @NonNull public final String epTitle;
+        /** The audio language the viewer used ("Filipino", "Japanese", "English"), "" when not saved. */
+        @NonNull public final String audio;
+        /** 1 = subtitles were on, 0 = off, -1 = not saved (entries from before 1.0.61). */
+        public final int subs;
 
         public Entry(int animeId, int episode, long positionMs, long durationMs,
                      @NonNull String title, @Nullable String image, @Nullable String thumb, long updatedAt) {
@@ -47,7 +51,15 @@ public final class WatchHistory {
         public Entry(int animeId, int episode, long positionMs, long durationMs,
                      @NonNull String title, @Nullable String image, @Nullable String thumb, long updatedAt,
                      @Nullable String epTitle) {
+            this(animeId, episode, positionMs, durationMs, title, image, thumb, updatedAt, epTitle, "", -1);
+        }
+
+        public Entry(int animeId, int episode, long positionMs, long durationMs,
+                     @NonNull String title, @Nullable String image, @Nullable String thumb, long updatedAt,
+                     @Nullable String epTitle, @Nullable String audio, int subs) {
             this.epTitle = epTitle == null ? "" : epTitle;
+            this.audio = audio == null ? "" : audio;
+            this.subs = subs;
             this.animeId = animeId;
             this.episode = episode;
             this.positionMs = positionMs;
@@ -81,7 +93,7 @@ public final class WatchHistory {
                         o.optString("t", ""),
                         o.isNull("i") ? null : o.optString("i", null),
                         o.isNull("h") ? null : o.optString("h", null),
-                        o.optLong("u"), o.optString("n", "")));
+                        o.optLong("u"), o.optString("n", ""), o.optString("al", ""), o.optInt("sb", -1)));
             }
         } catch (Exception ignored) {
             // Corrupt data: start over.
@@ -174,7 +186,7 @@ public final class WatchHistory {
                         .put("t", e.title)
                         .put("i", e.image == null ? JSONObject.NULL : e.image)
                         .put("h", e.thumb == null ? JSONObject.NULL : e.thumb)
-                        .put("u", e.updatedAt).put("n", e.epTitle));
+                        .put("u", e.updatedAt).put("n", e.epTitle).put("al", e.audio).put("sb", e.subs));
             }
             prefs(context).edit().putString(KEY, arr.toString()).apply();
             CloudSync.libraryChanged(context);

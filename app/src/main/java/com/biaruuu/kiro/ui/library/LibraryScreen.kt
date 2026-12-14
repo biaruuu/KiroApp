@@ -351,17 +351,10 @@ fun LibraryScreen(
     if (showQueue) DownloadQueueSheet(onDismiss = { showQueue = false })
 
     confirm?.let { c ->
-        AlertDialog(
-            onDismissRequest = { confirm = null },
-            containerColor = Color(0xFF26262B),
-            title = { Text(c.title, color = Color.White, fontFamily = CrBody, fontWeight = FontWeight.SemiBold, fontSize = 18.sp) },
-            text = { Text(c.body, color = ListSoft, fontFamily = CrBody, fontSize = 14.sp) },
-            confirmButton = {
-                TextButton(onClick = { c.onConfirm(); confirm = null }) {
-                    Text(c.action, color = DeleteRed, fontFamily = CrBody, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel", color = Color.White, fontFamily = CrBody) } },
+        com.biaruuu.kiro.ui.components.KiroDialog(
+            title = c.title, body = c.body, confirmLabel = c.action, confirmColor = Color(0xFFEE4325),
+            onCancel = { confirm = null },
+            onConfirm = { c.onConfirm(); confirm = null },
         )
     }
 }

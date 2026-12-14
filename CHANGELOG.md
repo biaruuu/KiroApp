@@ -1,3 +1,11 @@
+## [1.0.61]
+
+- Create / Rename Kirolist page now follows the reference: the name field sits in the middle of the screen, the hint "List Name" floats up into a small label as soon as you type, and the button is a 36 dp pill that stays outlined until there is a name.
+- Kirolists tab: new card size and spacing, "Create New List" and the ⋮ menu (Rename, Delete List) placed as in the reference.
+- All My Lists confirm dialogs (Delete Kirolist, Clear History, Downloads) now share one dialog with the reference's size, fonts and button spacing.
+- History: long episode titles wrap onto two lines and the language line is cut with "…" before the ⋮, like the reference. The language line now shows what you actually used when you watched (for example "Dub Filipino | Sub" or "Dub Japanese | Sub"). Older entries show what the series offers until you watch it again.
+- Test build: not yet checked on a device.
+
 ## [1.0.60]
 
 - History tab: text sizes, the "Watched" tag, the Select bar, the Clear History dialog, the empty state and the message bar now use sizes and spacing measured from the reference instead of estimates.

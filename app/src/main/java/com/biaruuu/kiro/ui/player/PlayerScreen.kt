@@ -216,6 +216,8 @@ fun PlayerScreen(
     val latestUi by rememberUpdatedState(ui)
     val latestMediaEpisode = rememberUpdatedState(mediaEpisode)
 
+    // What the viewer is using right now, saved with the History entry so History can show it.
+    var audioForHistory by remember { mutableStateOf("") }
     // Remembers where you stopped so Home can offer "Continue Watching".
     fun saveProgress() {
         val ep = latestMediaEpisode.value
@@ -225,6 +227,8 @@ fun PlayerScreen(
         val base = latestUi.base ?: return
         com.biaruuu.kiro.data.Achievements.recordWatch(context)
         val info = latestEpisodes.firstOrNull { it.number == ep }
+        val subsNow = if (exo.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)) 0
+            else if (exo.currentTracks.groups.any { it.type == C.TRACK_TYPE_TEXT && it.isSelected }) 1 else 0
         if (pos >= dur * 0.93) {
             val total = if (base.episodes > 0) base.episodes
                 else if ("FINISHED".equals(base.status, true)) (latestEpisodes.maxOfOrNull { it.number } ?: 0) else 0
@@ -234,7 +238,7 @@ fun PlayerScreen(
             if (next != null) {
                 WatchHistory.save(
                     context,
-                    WatchHistory.Entry(animeId, next.number, 0L, 0L, base.displayTitle, base.heroUrl, next.thumbnailUrl, System.currentTimeMillis(), next.title),
+                    WatchHistory.Entry(animeId, next.number, 0L, 0L, base.displayTitle, base.heroUrl, next.thumbnailUrl, System.currentTimeMillis(), next.title, audioForHistory, subsNow),
                 )
             } else {
                 WatchHistory.remove(context, animeId)
@@ -242,7 +246,7 @@ fun PlayerScreen(
         } else {
             WatchHistory.save(
                 context,
-                WatchHistory.Entry(animeId, ep, pos, dur, base.displayTitle, base.heroUrl, info?.thumbnailUrl, System.currentTimeMillis(), info?.title),
+                WatchHistory.Entry(animeId, ep, pos, dur, base.displayTitle, base.heroUrl, info?.thumbnailUrl, System.currentTimeMillis(), info?.title, audioForHistory, subsNow),
             )
         }
     }
@@ -305,6 +309,9 @@ fun PlayerScreen(
 
     var sources by remember { mutableStateOf<List<StreamSource>>(emptyList()) }
     var sourceIndex by remember { mutableIntStateOf(0) }
+    LaunchedEffect(sources, sourceIndex, audioTick) {
+        sources.getOrNull(sourceIndex)?.let { audioForHistory = audioLanguage(it) }
+    }
     // The Filipino dub has its own cut, so the usual intro/outro times don't fit it: no skip buttons there.
     val skipSegments = if (sources.getOrNull(sourceIndex)?.providerName?.startsWith("Filipino") == true) emptyList() else skipFound
     var resolving by remember { mutableStateOf(true) }

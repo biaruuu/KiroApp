@@ -27,6 +27,11 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -260,27 +265,44 @@ fun KirolistFormPage(renameId: String?, onBack: () -> Unit, modifier: Modifier =
             }
         }
     }
-    Column(modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding().imePadding()) {
+    val hintSp = fitSp("List Name", 73f, CrBody, FontWeight.Normal)
+    val labelSp = fitSp("List Name", 53.5f, CrBody, FontWeight.Normal)
+    val textSp = fitSp("test", 27.5f, CrBody, FontWeight.Normal)
+    // The hint floats up and shrinks into a label once there is text; empty, it stays where the text goes.
+    val float by androidx.compose.animation.core.animateFloatAsState(
+        if (name.isNotEmpty()) 1f else 0f, androidx.compose.animation.core.tween(150), label = "float",
+    )
+    Column(modifier.fillMaxSize().background(Color.Black).navigationBarsPadding().imePadding()) {
+        // The status area is a touch lighter than the page on the reference.
+        Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(Color(0xFF0E0E0E)))
         ListsPageHeader(if (rename) "Rename Kirolist" else "Create Kirolist", onClose = { close() })
-        Column(Modifier.weight(1f).fillMaxWidth().background(FormSurface).padding(top = 24.dp)) {
-            Box(Modifier.padding(horizontal = 20.dp).fillMaxWidth().padding(bottom = 8.dp)) {
-                if (name.isEmpty()) Text("List Name", color = ListMuted, fontFamily = CrBody, fontSize = 16.sp)
+        Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center) {
+            // 46.5 dp field block: label centre 8, text centre 32.5, 2 dp underline at 44.5.
+            Box(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(46.5.dp)) {
+                val hintColor = androidx.compose.ui.graphics.lerp(Color(0xFF9A9A9A), Color(0xFFDBDBDB), float)
+                Text(
+                    "List Name", color = hintColor, fontFamily = CrBody, maxLines = 1,
+                    fontSize = (hintSp.value + (labelSp.value - hintSp.value) * float).sp,
+                    modifier = Modifier.offset(y = (22.5f + (-2f - 22.5f) * float).dp).height(20.dp).wrapContentHeight(Alignment.CenterVertically),
+                )
                 BasicTextField(
                     value = name,
                     onValueChange = { if (it.length <= KiroListStore.NAME_MAX) name = it.replace("\n", "") },
                     singleLine = true,
-                    textStyle = TextStyle(color = Color.White, fontFamily = CrBody, fontSize = 16.sp),
+                    textStyle = TextStyle(color = Color.White, fontFamily = CrBody, fontSize = textSp),
                     cursorBrush = SolidColor(KiroBlue),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { submit() }),
-                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                    modifier = Modifier.fillMaxWidth().offset(y = 20.5.dp).height(24.dp).focusRequester(focus),
+                    decorationBox = { inner -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) { inner() } },
                 )
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.dp).background(Color(0xFFDADADA)))
             }
-            Box(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(1.5.dp).background(Color(0xFFDADADA)))
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(56.dp))
             PillButton(
-                if (rename) "Rename list" else "Create list", enabled = name.isNotBlank(), height = 35,
-                modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth(),
+                if (rename) "Save" else "Create list", enabled = name.isNotBlank(), height = 36,
+                fit = "Create list" to 79.5f,
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
             ) { submit() }
         }
     }
@@ -293,20 +315,17 @@ fun KirolistFormPage(renameId: String?, onBack: () -> Unit, modifier: Modifier =
 @Composable
 internal fun DeleteListDialog(list: KiroListStore.KiroList, onDismiss: () -> Unit, onDeleted: () -> Unit) {
     val context = LocalContext.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = SheetSurface,
-        title = { Text("Delete ${list.name}?", color = Color.White, fontFamily = CrBody, fontWeight = FontWeight.SemiBold, fontSize = 18.sp) },
-        text = { Text("This Kirolist will be deleted for good. The titles in it stay in the app.", color = ListSoft, fontFamily = CrBody, fontSize = 14.sp) },
-        confirmButton = {
-            TextButton(onClick = {
-                KiroListStore.delete(context, list.id)
-                KiroToast.show("${list.name} successfully deleted")
-                onDismiss()
-                onDeleted()
-            }) { Text("Delete", color = DeleteRed, fontFamily = CrBody, fontWeight = FontWeight.Bold) }
+    com.biaruuu.kiro.ui.components.KiroDialog(
+        title = "Delete Kirolist",
+        body = "Are you sure you'd like to delete this Kirolist? It can't be undone.",
+        confirmLabel = "Delete List", confirmColor = Color(0xFFEE4325),
+        onCancel = onDismiss,
+        onConfirm = {
+            KiroListStore.delete(context, list.id)
+            KiroToast.show("Kirolist deleted")
+            onDismiss()
+            onDeleted()
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = Color.White, fontFamily = CrBody) } },
     )
 }
 
@@ -328,31 +347,33 @@ internal fun KirolistsTab(onOpen: (String) -> Unit, onCreate: () -> Unit, onRena
         ListsEmptyState(R.drawable.ic_empty_shelf, "You don't have any Kirolists yet.", "Let's create one!", "Create New List", onButton = onCreate)
     } else {
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${lists.size}/${KiroListStore.MAX_LISTS} Lists", color = ListMuted, fontFamily = CrBody, fontSize = 16.sp, modifier = Modifier.weight(1f))
                 val full = lists.size >= KiroListStore.MAX_LISTS
                 Text(
                     "Create New List", color = if (full) Color(0xFF5A5A5C) else KiroBlue, fontFamily = CrBrand,
-                    fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1,
+                    fontWeight = FontWeight.Bold, fontSize = fitSp("Create New List", 90.5f, CrBrand, FontWeight.Bold), maxLines = 1,
                     modifier = Modifier.clickable { create() },
                 )
             }
-            LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val nameSp = fitSp("test", 27.5f, CrBody, FontWeight.Normal)
+            val infoSp = fitSp("0 Items • Updated on Dec 14, 2026", 222f, CrBody, FontWeight.Normal)
+            LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(lists, key = { it.id }) { l ->
                     Box(
-                        Modifier.fillMaxWidth().height(79.dp).clip(RoundedCornerShape(2.dp)).background(CardSurface).clickable { onOpen(l.id) },
+                        Modifier.fillMaxWidth().height(79.dp).background(CardSurface).clickable { onOpen(l.id) },
                     ) {
-                        Column(Modifier.padding(start = 16.dp, top = 16.5.dp, end = 52.dp)) {
-                            Text(l.name, color = Color.White, fontFamily = CrBody, fontSize = 16.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Spacer(Modifier.height(8.dp))
-                            Text(subtitleFor(l), color = Color(0xFFA1A1A3), fontFamily = CrBody, fontSize = 14.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Column(Modifier.padding(start = 16.5.dp, top = 16.75.dp, end = 52.dp)) {
+                            Text(l.name, color = Color.White, fontFamily = CrBody, fontSize = nameSp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.height(8.5.dp))
+                            Text(subtitleFor(l), color = Color(0xFFA1A1A3), fontFamily = CrBody, fontSize = infoSp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         DotsMenu(
                             listOf(
-                                MenuAction("Rename Kirolist") { onRename(l.id) },
-                                MenuAction("Delete Kirolist", DeleteRed) { deleting = l },
+                                MenuAction("Rename") { onRename(l.id) },
+                                MenuAction("Delete List", Color(0xFFEE4325)) { deleting = l },
                             ),
-                            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 2.dp),
+                            modifier = Modifier.align(Alignment.TopEnd).padding(top = 29.dp, end = 2.dp),
                         )
                     }
                 }

@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -185,39 +187,18 @@ internal fun HistoryTab(
     }
 
     if (confirmClear) {
-        Dialog(onDismissRequest = { confirmClear = false }) {
-            val dTitle = fitSp("Clear Your History and", 217.5f, CrBrand, FontWeight.Bold)
-            val dBody = fitSp("This will permanently delete your", 243f, CrBody, FontWeight.Normal)
-            val dBtn = fitSp("Clear History", 86.5f, CrBody, FontWeight.Bold)
-            Column(Modifier.width(294.dp).clip(RoundedCornerShape(4.dp)).background(HistorySurface).padding(top = 24.dp, bottom = 10.dp)) {
-                Text(
-                    "Clear Your History and Viewing Progress?", color = Color.White, fontFamily = CrBrand, fontWeight = FontWeight.Bold,
-                    fontSize = dTitle, lineHeight = 23.sp, modifier = Modifier.padding(horizontal = 24.dp),
-                )
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    "This will permanently delete your entire History and reset your progress in all videos. This can't be undone.",
-                    color = Color.White, fontFamily = CrBody, fontSize = dBody, lineHeight = 23.sp, modifier = Modifier.padding(horizontal = 24.dp),
-                )
-                Spacer(Modifier.height(26.dp))
-                Row(Modifier.fillMaxWidth().padding(end = 9.dp), horizontalArrangement = Arrangement.End) {
-                    Text(
-                        "Cancel", color = Color.White, fontFamily = CrBody, fontWeight = FontWeight.Bold, fontSize = dBtn,
-                        modifier = Modifier.clickable { confirmClear = false }.padding(8.dp),
-                    )
-                    Spacer(Modifier.width(11.dp))
-                    Text(
-                        "Clear History", color = KiroBlue, fontFamily = CrBody, fontWeight = FontWeight.Bold, fontSize = dBtn,
-                        modifier = Modifier.clickable {
-                            confirmClear = false
-                            WatchHistory.clear(context)
-                            onChanged()
-                            KiroToast.show("Your history was cleared", KiroToast.Kind.Info)
-                        }.padding(8.dp),
-                    )
-                }
-            }
-        }
+        com.biaruuu.kiro.ui.components.KiroDialog(
+            title = "Clear Your History and Viewing Progress?",
+            body = "This will permanently delete your entire History and reset your progress in all videos. This can't be undone.",
+            confirmLabel = "Clear History", confirmColor = KiroBlue,
+            onCancel = { confirmClear = false },
+            onConfirm = {
+                confirmClear = false
+                WatchHistory.clear(context)
+                onChanged()
+                KiroToast.show("Your history was cleared", KiroToast.Kind.Info)
+            },
+        )
     }
 }
 
@@ -238,8 +219,14 @@ private fun HistoryCard(
     val epSp = fitSp("Legendary Class", 105.5f, CrBody, FontWeight.Normal)
     val lineSp = fitSp("E1 • Dub Italiano | Sub", 119.5f, CrBody, FontWeight.Normal)
     val textAlpha = if (dim) 0.5f else 1f
+    // What the viewer used: the audio language and whether subtitles were on. Older entries show what the series offers.
+    val language = when {
+        e.audio.isNotBlank() -> "Dub ${e.audio}" + if (e.subs == 1) " | Sub" else ""
+        dubbed -> "Dub Filipino | Sub"
+        else -> "Dub Japanese | Sub"
+    }
     Column(
-        Modifier.fillMaxWidth().height(167.5.dp)
+        Modifier.fillMaxWidth()
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
     ) {
         Box(Modifier.fillMaxWidth().height(90.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF1B1B20))) {
@@ -270,24 +257,25 @@ private fun HistoryCard(
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().height(77.5.dp)) {
+        // Text block: series title, episode title (up to 2 lines, 20 dp apart), then the language line with the menu.
+        // One line of the episode title is the 167.5 dp card; a second line makes the card 20 dp taller.
+        Spacer(Modifier.height(4.5.dp))
+        Text(
+            e.title, color = Color(0xFFA0A0A0).copy(alpha = textAlpha), fontFamily = CrBody, fontSize = seriesSp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp, modifier = Modifier.fillMaxWidth().height(20.dp).wrapCenter(),
+        )
+        Spacer(Modifier.height(1.5.dp))
+        Text(
+            e.epTitle.ifBlank { "Episode ${e.episode}" }, color = Color.White.copy(alpha = textAlpha), fontFamily = CrBody, fontSize = epSp,
+            maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp, modifier = Modifier.fillMaxWidth(),
+        )
+        Box(Modifier.fillMaxWidth().height(20.dp)) {
             Text(
-                e.title, color = Color(0xFFA0A0A0).copy(alpha = textAlpha), fontFamily = CrBody, fontSize = seriesSp,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.offset(y = 2.5.dp).height(24.dp).fillMaxWidth().wrapCenter(),
+                "E${e.episode} • $language", color = Color(0xFFA0A0A0).copy(alpha = textAlpha), fontFamily = CrBody, fontSize = lineSp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp,
+                modifier = Modifier.align(Alignment.CenterStart).widthIn(max = 138.dp),
             )
-            Text(
-                e.epTitle.ifBlank { "Episode ${e.episode}" }, color = Color.White.copy(alpha = textAlpha), fontFamily = CrBody, fontSize = epSp,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.offset(y = 24.dp).height(24.dp).fillMaxWidth().wrapCenter(),
-            )
-            Text(
-                if (dubbed) "E${e.episode} • Dub Filipino | Sub" else "E${e.episode} • Sub",
-                color = Color(0xFFA0A0A0).copy(alpha = textAlpha), fontFamily = CrBody, fontSize = lineSp,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.offset(y = 44.dp).height(24.dp).fillMaxWidth(0.82f).wrapCenter(),
-            )
-            Box(Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = 35.dp).size(40.dp)) {
+            Box(Modifier.align(Alignment.CenterEnd).offset(x = 10.dp).requiredSize(40.dp)) {
                 Box(
                     Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                         if (!selecting) menu = true
@@ -303,6 +291,7 @@ private fun HistoryCard(
                 }
             }
         }
+        Spacer(Modifier.height(11.5.dp))
     }
 }
 
