@@ -290,30 +290,15 @@ fun LibraryScreen(
                     onRename = { onOpenRoute("kl:rename:$it") },
                 )
 
-                TAB_HISTORY -> {
-                    if (history.isEmpty()) {
-                        ListsEmptyState(R.drawable.ic_empty_screen, "Nothing watched yet.", "Episodes you watch will show up here.", null)
-                    } else {
-                        LazyColumn(contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            items(history, key = { it.animeId }) { e ->
-                                PosterRow(
-                                    title = e.title, poster = e.image ?: e.thumb ?: "",
-                                    subtitle = "Resume Watching: E${e.episode}",
-                                    dubbed = e.animeId in dubIds,
-                                    menu = listOf(
-                                        MenuAction("Open") { onOpenAnime(e.animeId) },
-                                        MenuAction("Remove from history") {
-                                            WatchHistory.remove(context, e.animeId)
-                                            version++
-                                            KiroToast.show("Removed from history")
-                                        },
-                                    ),
-                                    onClick = { onOpenAnime(e.animeId) },
-                                )
-                            }
-                        }
-                    }
-                }
+                TAB_HISTORY -> HistoryTab(
+                    entries = history,
+                    dubIds = dubIds,
+                    active = pager.currentPage == TAB_HISTORY,
+                    onChanged = { version++ },
+                    onPlay = { id, ep -> onContinue(id, ep) },
+                    onOpenAnime = onOpenAnime,
+                    onBrowse = onBrowse,
+                )
 
                 else -> {
                     val downloads by com.biaruuu.kiro.data.Downloads.items.collectAsState()

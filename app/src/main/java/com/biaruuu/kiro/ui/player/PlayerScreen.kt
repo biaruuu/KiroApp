@@ -234,7 +234,7 @@ fun PlayerScreen(
             if (next != null) {
                 WatchHistory.save(
                     context,
-                    WatchHistory.Entry(animeId, next.number, 0L, 0L, base.displayTitle, base.heroUrl, next.thumbnailUrl, System.currentTimeMillis()),
+                    WatchHistory.Entry(animeId, next.number, 0L, 0L, base.displayTitle, base.heroUrl, next.thumbnailUrl, System.currentTimeMillis(), next.title),
                 )
             } else {
                 WatchHistory.remove(context, animeId)
@@ -242,7 +242,7 @@ fun PlayerScreen(
         } else {
             WatchHistory.save(
                 context,
-                WatchHistory.Entry(animeId, ep, pos, dur, base.displayTitle, base.heroUrl, info?.thumbnailUrl, System.currentTimeMillis()),
+                WatchHistory.Entry(animeId, ep, pos, dur, base.displayTitle, base.heroUrl, info?.thumbnailUrl, System.currentTimeMillis(), info?.title),
             )
         }
     }

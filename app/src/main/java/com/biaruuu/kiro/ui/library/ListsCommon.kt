@@ -120,6 +120,8 @@ internal fun ListsEmptyState(
     button: String?,
     modifier: Modifier = Modifier,
     onButton: () -> Unit = {},
+    titleSize: Int = 18,
+    subSize: Int = 14,
     footer: (@Composable () -> Unit)? = null,
 ) {
     Column(
@@ -129,10 +131,10 @@ internal fun ListsEmptyState(
     ) {
         Image(painterResource(art), null, modifier = Modifier.size(width = 140.dp, height = 160.dp))
         Spacer(Modifier.height(16.dp))
-        Text(title, color = Color.White, fontFamily = CrBody, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, textAlign = TextAlign.Center)
+        Text(title, color = Color.White, fontFamily = CrBody, fontWeight = FontWeight.SemiBold, fontSize = titleSize.sp, textAlign = TextAlign.Center)
         if (subtitle != null) {
             Spacer(Modifier.height(6.dp))
-            Text(subtitle, color = ListMuted, fontFamily = CrBody, fontSize = 14.sp, textAlign = TextAlign.Center)
+            Text(subtitle, color = ListMuted, fontFamily = CrBody, fontSize = subSize.sp, textAlign = TextAlign.Center)
         }
         if (button != null) {
             Spacer(Modifier.height(24.dp))

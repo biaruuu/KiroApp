@@ -91,13 +91,13 @@ fun KiroToastHost(bottomExtra: Dp, modifier: Modifier = Modifier) {
                 val circle = when (m.kind) {
                     KiroToast.Kind.Success -> Color(0xFF63BD77)
                     KiroToast.Kind.Error -> Color(0xFFE5484D)
-                    KiroToast.Kind.Info -> Color(0xFF6B6B72)
+                    KiroToast.Kind.Info -> Color(0xFF538093)
                 }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp)
-                        .heightIn(min = if (hasAction) 48.dp else 44.dp)
+                        .heightIn(min = 44.dp)
                         .clip(RoundedCornerShape(4.dp))
                         .background(Color.White)
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { KiroToast.dismiss(m.id) }

@@ -340,7 +340,10 @@ private fun KiroScaffold() {
         containerColor = KiroBackground,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            if (!useRail && tab != TAB_COMMUNITY) {
+            val selectBar = com.biaruuu.kiro.ui.library.HistorySelect.bar.value
+            if (!useRail && tab == TAB_LIBRARY && selectBar != null) {
+                com.biaruuu.kiro.ui.theme.CrunchyrollType { com.biaruuu.kiro.ui.library.HistorySelectBar(selectBar) }
+            } else if (!useRail && tab != TAB_COMMUNITY) {
                 com.biaruuu.kiro.ui.theme.CrunchyrollType {
                     KiroBottomBar(
                         destinations = navItems,

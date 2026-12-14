@@ -21,7 +21,7 @@ public final class WatchHistory {
 
     private static final String PREFS = "kiro_user_data";
     private static final String KEY = "watch_history";
-    private static final int MAX = 20;
+    private static final int MAX = 60;
     private static final long MIN_RESUME_MS = 10_000L;
 
     private WatchHistory() {
@@ -36,9 +36,18 @@ public final class WatchHistory {
         @Nullable public final String image;
         @Nullable public final String thumb;
         public final long updatedAt;
+        /** The episode's own name ("" for entries saved before 1.0.59). */
+        @NonNull public final String epTitle;
 
         public Entry(int animeId, int episode, long positionMs, long durationMs,
                      @NonNull String title, @Nullable String image, @Nullable String thumb, long updatedAt) {
+            this(animeId, episode, positionMs, durationMs, title, image, thumb, updatedAt, "");
+        }
+
+        public Entry(int animeId, int episode, long positionMs, long durationMs,
+                     @NonNull String title, @Nullable String image, @Nullable String thumb, long updatedAt,
+                     @Nullable String epTitle) {
+            this.epTitle = epTitle == null ? "" : epTitle;
             this.animeId = animeId;
             this.episode = episode;
             this.positionMs = positionMs;
@@ -72,7 +81,7 @@ public final class WatchHistory {
                         o.optString("t", ""),
                         o.isNull("i") ? null : o.optString("i", null),
                         o.isNull("h") ? null : o.optString("h", null),
-                        o.optLong("u")));
+                        o.optLong("u"), o.optString("n", "")));
             }
         } catch (Exception ignored) {
             // Corrupt data: start over.
@@ -88,7 +97,7 @@ public final class WatchHistory {
         List<Entry> next = new ArrayList<>();
         next.add(e);
         for (Entry old : list) {
-            if (old.animeId != e.animeId && next.size() < MAX) {
+            if (!(old.animeId == e.animeId && old.episode == e.episode) && next.size() < MAX) {
                 next.add(old);
             }
         }
@@ -103,6 +112,45 @@ public final class WatchHistory {
             }
         }
         write(context, next);
+    }
+
+    /** Removes one episode's entry. */
+    public static synchronized void removeEntry(@NonNull Context context, int animeId, int episode) {
+        List<Entry> next = new ArrayList<>();
+        for (Entry old : all(context)) {
+            if (!(old.animeId == animeId && old.episode == episode)) next.add(old);
+        }
+        write(context, next);
+    }
+
+    /** Removes several entries at once (for the Select mode). */
+    public static synchronized void removeMany(@NonNull Context context, @NonNull List<Entry> gone) {
+        List<Entry> next = new ArrayList<>();
+        for (Entry old : all(context)) {
+            boolean drop = false;
+            for (Entry g : gone) {
+                if (g.animeId == old.animeId && g.episode == old.episode) { drop = true; break; }
+            }
+            if (!drop) next.add(old);
+        }
+        write(context, next);
+    }
+
+    /** Puts entries back (UNDO), keeping the newest first and the size limit. */
+    public static synchronized void restoreMany(@NonNull Context context, @NonNull List<Entry> back) {
+        List<Entry> next = new ArrayList<>(all(context));
+        for (Entry b : back) {
+            boolean have = false;
+            for (Entry n : next) if (n.animeId == b.animeId && n.episode == b.episode) { have = true; break; }
+            if (!have) next.add(b);
+        }
+        Collections.sort(next, (x, y) -> Long.compare(y.updatedAt, x.updatedAt));
+        write(context, next.size() > MAX ? new ArrayList<>(next.subList(0, MAX)) : next);
+    }
+
+    /** Clears the whole History, which also resets the saved resume positions. */
+    public static synchronized void clear(@NonNull Context context) {
+        write(context, new ArrayList<>());
     }
 
     /** Where to resume this episode (0 = from the start). */
@@ -126,7 +174,7 @@ public final class WatchHistory {
                         .put("t", e.title)
                         .put("i", e.image == null ? JSONObject.NULL : e.image)
                         .put("h", e.thumb == null ? JSONObject.NULL : e.thumb)
-                        .put("u", e.updatedAt));
+                        .put("u", e.updatedAt).put("n", e.epTitle));
             }
             prefs(context).edit().putString(KEY, arr.toString()).apply();
             CloudSync.libraryChanged(context);

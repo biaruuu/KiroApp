@@ -21,11 +21,14 @@ val KiroMenuSurface = Color(0xFF242529)
 
 /** The ⋮ menu: #242529, 196 dp wide, 8 dp above and below, 48 dp items, white DM Sans text 16 dp from the left. */
 @Composable
-fun KiroMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun KiroMenu(
+    expanded: Boolean, onDismiss: () -> Unit, offset: DpOffset = DpOffset((-148).dp, 0.dp),
+    content: @Composable ColumnScope.() -> Unit,
+) {
     DropdownMenu(
         expanded = expanded, onDismissRequest = onDismiss, containerColor = KiroMenuSurface,
         shape = RoundedCornerShape(2.dp), tonalElevation = 0.dp, shadowElevation = 6.dp,
-        offset = DpOffset((-148).dp, 0.dp),
+        offset = offset,
         modifier = Modifier.width(196.dp),
     ) {
         androidx.compose.foundation.layout.Column(Modifier.padding(vertical = 8.dp)) { content() }

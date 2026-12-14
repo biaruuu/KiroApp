@@ -64,5 +64,5 @@ fun rememberWatchHistory(): List<WatchHistory.Entry> {
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
-    return items
+    return items.distinctBy { it.animeId }
 }

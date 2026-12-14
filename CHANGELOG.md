@@ -1,3 +1,11 @@
+## [1.0.59]
+
+- The History tab now follows the reference: a two-column grid of episode cards (series title, episode title, "E<n> • Sub" line, "Watched" tag, ⋮ menu), a "Manage" row, and an empty state with a Browse All button.
+- Manage has Select and Clear History. Select lets you tick several episodes and remove them from a bottom bar, with an UNDO message. Clear History asks first and resets saved watch progress.
+- The same series can now appear in History more than once when you watched different episodes of it.
+- The UNDO message bar is now 44 dp tall and the info icon is steel blue, like the reference.
+- Test build: not yet checked on a device.
+
 ## [1.0.58]
 
 - The blue line under the My Lists tabs is now centred on each tab's title (a little wider than the text on both sides).
