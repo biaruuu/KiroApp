@@ -1,3 +1,12 @@
+## [1.0.67]
+
+- Browse page redone to match the reference: a "Browse" header with the search icon, tabs for All Anime, Simulcasts and Anime Genres, and a two-column poster grid. Each card shows the audio and subtitle language above the poster, the title below it, a ⋮ menu, and a blue bookmark corner when the title is in your Watchlist.
+- Card ⋮ menu: Add to / Remove from Watchlist, Watch Now, Share and Mark as Watched.
+- New Sort page (Popularity, Newest, Alphabetical) and Filter page (All / Series / Movies and All / Subtitled / Dubbed), opened from the Filter and Sort buttons at the top of All Anime. The Update buttons only turn blue when something changed.
+- Search is now behind the search icon and keeps your recent searches and suggestions.
+- First version with no reference screenshot: the Filter / Sort button row, the Simulcasts tab (what is airing now), the Anime Genres tiles and the audio language chip (FIL for titles with a Filipino dub, otherwise JA).
+- Test build: not yet checked on a device.
+
 ## [1.0.66]
 
 - Downloads tab: "Manage" is white like on History, and the divider line under it is back, so the posters start at the same height as History.

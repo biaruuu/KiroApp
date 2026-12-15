@@ -116,11 +116,11 @@ public final class AniListApi {
 
     private static final String SEARCH_QUERY =
             "query Search($search: String, $genre: String, $page: Int, $perPage: Int,"
-                    + " $sort: [MediaSort], $statusIn: [MediaStatus]) {"
+                    + " $sort: [MediaSort], $statusIn: [MediaStatus], $formatIn: [MediaFormat]) {"
                     + " Page(page: $page, perPage: $perPage) {"
                     + " pageInfo { hasNextPage total }"
                     + " media(type: ANIME, search: $search, genre: $genre, sort: $sort,"
-                    + " status_in: $statusIn, isAdult: false) { ...M } } } "
+                    + " status_in: $statusIn, format_in: $formatIn, isAdult: false) { ...M } } } "
                     + MEDIA_FIELDS;
 
     private static final java.util.concurrent.ExecutorService IO =
@@ -248,6 +248,22 @@ public final class AniListApi {
             @NonNull SortOrder sort,
             int page,
             @NonNull Callback<SearchResult> callback) {
+        return search(query, genre, sort, page, null, null, callback);
+    }
+
+    /**
+     * Same as above, with optional AniList formats (e.g. "TV", "MOVIE") and statuses (e.g. "RELEASING").
+     * A [statuses] list replaces the status filter the sort order would have set.
+     */
+    @NonNull
+    public static Cancelable search(
+            @NonNull String query,
+            @Nullable String genre,
+            @NonNull SortOrder sort,
+            int page,
+            @Nullable List<String> formats,
+            @Nullable List<String> statuses,
+            @NonNull Callback<SearchResult> callback) {
         String text = query.trim();
         JSONObject variables = new JSONObject();
         try {
@@ -267,9 +283,17 @@ public final class AniListApi {
                 variables.put("sort", new JSONArray().put("SCORE_DESC"));
             } else if (sort == SortOrder.OLDEST) {
                 variables.put("sort", new JSONArray().put("START_DATE"));
+            } else if (sort == SortOrder.ALPHABETICAL) {
+                variables.put("sort", new JSONArray().put("TITLE_ROMAJI"));
             } else {
                 variables.put("sort", new JSONArray()
                         .put(text.isEmpty() ? "POPULARITY_DESC" : "SEARCH_MATCH"));
+            }
+            if (formats != null && !formats.isEmpty()) {
+                variables.put("formatIn", new JSONArray(formats));
+            }
+            if (statuses != null && !statuses.isEmpty()) {
+                variables.put("statusIn", new JSONArray(statuses));
             }
         } catch (JSONException e) {
             callback.onError(e);

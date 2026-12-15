@@ -235,6 +235,83 @@ fun FilterPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Browse: Sort and Filter (same frame as the My Lists pages, applied to the Browse list)
+// ---------------------------------------------------------------------------------------------
+
+private val BrowseSortOptions = listOf(
+    "Popularity" to com.biaruuu.kiro.data.SortOrder.POPULARITY,
+    "Newest" to com.biaruuu.kiro.data.SortOrder.RECENT,
+    "Alphabetical" to com.biaruuu.kiro.data.SortOrder.ALPHABETICAL,
+)
+
+@Composable
+fun BrowseSortPage(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: com.biaruuu.kiro.ui.search.SearchViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
+) {
+    val state by viewModel.state.collectAsState()
+    // An order that is no longer offered (Score, Oldest) counts as Popularity.
+    val saved = remember { if (BrowseSortOptions.any { it.second == state.sort }) state.sort else com.biaruuu.kiro.data.SortOrder.POPULARITY }
+    var draft by remember { mutableStateOf(saved) }
+    var done by remember { mutableStateOf(false) }
+    val back = { if (!done) { done = true; onBack() } }
+    Column(modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding()) {
+        ListsPageHeader("Sort", onClose = { back() }, divider = false, titleFit = "Filter" to 47f)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Spacer(Modifier.height(18.5.dp))
+            SectionLabel("SORT BY")
+            Spacer(Modifier.height(6.5.dp))
+            BrowseSortOptions.forEach { (label, order) -> OptionRow(label, draft == order) { draft = order } }
+        }
+        PillButton(
+            "Update sorting", enabled = draft != saved, fit = "Update sorting" to 116.5f,
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.5.dp),
+        ) {
+            if (!done) viewModel.onSortChange(draft)
+            back()
+        }
+    }
+}
+
+@Composable
+fun BrowseFilterPage(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: com.biaruuu.kiro.ui.search.SearchViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
+) {
+    val state by viewModel.state.collectAsState()
+    val savedFormat = remember { state.format }
+    val savedLanguage = remember { state.language }
+    var format by remember { mutableIntStateOf(savedFormat) }
+    var language by remember { mutableIntStateOf(savedLanguage) }
+    var done by remember { mutableStateOf(false) }
+    val back = { if (!done) { done = true; onBack() } }
+    Column(modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding()) {
+        ListsPageHeader("Filter", onClose = { back() }, divider = false, titleFit = "Filter" to 47f)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Spacer(Modifier.height(18.5.dp))
+            SectionLabel("SHOW ME")
+            Spacer(Modifier.height(6.5.dp))
+            listOf("All", "Series", "Movies").forEachIndexed { i, t -> OptionRow(t, format == i) { format = i } }
+            Spacer(Modifier.height(8.5.dp))
+            FullDivider()
+            Spacer(Modifier.height(19.dp))
+            SectionLabel("LANGUAGE")
+            Spacer(Modifier.height(6.5.dp))
+            listOf("All", "Subtitled", "Dubbed").forEachIndexed { i, t -> OptionRow(t, language == i) { language = i } }
+        }
+        PillButton(
+            "Update filters", enabled = format != savedFormat || language != savedLanguage, fit = "Update filters" to 106.5f,
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.5.dp),
+        ) {
+            if (!done) viewModel.applyFilters(format, language)
+            back()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
 // Create / rename
 // ---------------------------------------------------------------------------------------------
 

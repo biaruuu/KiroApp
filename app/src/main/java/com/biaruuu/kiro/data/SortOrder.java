@@ -9,5 +9,7 @@ public enum SortOrder {
     /** Best average score first. */
     SCORE,
     /** Oldest releases first. */
-    OLDEST
+    OLDEST,
+    /** A to Z by title. */
+    ALPHABETICAL
 }

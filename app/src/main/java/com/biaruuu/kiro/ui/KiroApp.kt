@@ -58,7 +58,6 @@ import com.biaruuu.kiro.ui.detail.MoreDetailScreen
 import com.biaruuu.kiro.ui.home.HomeScreen
 import com.biaruuu.kiro.ui.library.LibraryScreen
 import com.biaruuu.kiro.ui.player.PlayerScreen
-import com.biaruuu.kiro.ui.search.SearchScreen
 import com.biaruuu.kiro.ui.theme.KiroBackground
 import com.biaruuu.kiro.ui.theme.KiroAccent
 import com.biaruuu.kiro.ui.theme.LocalDimens
@@ -389,14 +388,17 @@ private fun KiroScaffold() {
                     onContinue = { id, ep -> openRoute("p:$id:$ep") },
                     onNotifications = { backStack.add("s:notifications") },
                     onSchedule = { backStack.add("sched") },
-                    onSearch = { backStack.clear(); selectTab(TAB_SEARCH) },
+                    onSearch = { backStack.clear(); com.biaruuu.kiro.ui.search.BrowseSignals.pendingSearch.value = true; selectTab(TAB_SEARCH) },
                     hasUnread = hasUnread,
                     modifier = contentModifier,
                 ) }
 
-                TAB_SEARCH -> com.biaruuu.kiro.ui.theme.CrunchyrollType { SearchScreen(
+                TAB_SEARCH -> com.biaruuu.kiro.ui.theme.CrunchyrollType { com.biaruuu.kiro.ui.search.BrowseScreen(
                     gridState = searchGridState,
                     onAnimeClick = onAnimeClick,
+                    onPlay = { id, ep -> openRoute("p:$id:$ep") },
+                    onOpenRoute = { backStack.add(it) },
+                    refreshKey = backStack.size,
                     modifier = contentModifier,
                 ) }
 
@@ -410,7 +412,7 @@ private fun KiroScaffold() {
                     onOpenQueue = { backStack.add("dq") },
                     openDownloadsKey = openDownloadsKey,
                     onOpenRoute = { backStack.add(it) },
-                    onSearch = { backStack.clear(); selectTab(TAB_SEARCH) },
+                    onSearch = { backStack.clear(); com.biaruuu.kiro.ui.search.BrowseSignals.pendingSearch.value = true; selectTab(TAB_SEARCH) },
                     onBrowse = { backStack.clear(); selectTab(TAB_SEARCH) },
                     modifier = contentModifier,
                 )
@@ -447,6 +449,10 @@ private fun KiroScaffold() {
         }
     } else if (top == "dq") {
         com.biaruuu.kiro.ui.library.DownloadQueueScreen(onBack = { popTop() }, modifier = Modifier.fillMaxSize())
+    } else if (top == "bsort") {
+        com.biaruuu.kiro.ui.library.BrowseSortPage(onBack = { popTop() })
+    } else if (top == "bfilter") {
+        com.biaruuu.kiro.ui.library.BrowseFilterPage(onBack = { popTop() })
     } else if (top == "room") {
         com.biaruuu.kiro.ui.party.PartyRoomScreen(
             onBack = { popTop() },
@@ -469,7 +475,7 @@ private fun KiroScaffold() {
                     listId = parts.getOrNull(2) ?: "",
                     onBack = { pop() },
                     onOpenAnime = { backStack.add("d:$it") },
-                    onSearch = { backStack.clear(); selectTab(TAB_SEARCH) },
+                    onSearch = { backStack.clear(); com.biaruuu.kiro.ui.search.BrowseSignals.pendingSearch.value = true; selectTab(TAB_SEARCH) },
                     onBrowse = { backStack.clear(); selectTab(TAB_SEARCH) },
                     onRename = { backStack.add("kl:rename:$it") },
                 )

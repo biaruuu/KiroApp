@@ -29,7 +29,25 @@ data class SearchUiState(
     val hasNext: Boolean = false,
     val page: Int = 1,
     val loaded: Boolean = false,
+    /** 0 = all, 1 = series, 2 = movies. */
+    val format: Int = 0,
+    /** 0 = all, 1 = subtitled, 2 = dubbed (Filipino dub list). */
+    val language: Int = 0,
 )
+
+/** A plain paged list (the Simulcasts tab: what is airing now, most popular first). */
+data class FeedState(
+    val items: List<Anime> = emptyList(),
+    val loading: Boolean = false,
+    val loadingMore: Boolean = false,
+    val hasNext: Boolean = false,
+    val page: Int = 1,
+    val error: String? = null,
+    val loaded: Boolean = false,
+)
+
+private val SERIES_FORMATS = listOf("TV", "TV_SHORT", "ONA", "OVA", "SPECIAL")
+private val MOVIE_FORMATS = listOf("MOVIE")
 
 class SearchViewModel : ViewModel() {
 
@@ -52,6 +70,55 @@ class SearchViewModel : ViewModel() {
     fun onGenreToggle(genre: String) {
         _state.update { it.copy(genre = if (it.genre == genre) null else genre) }
         schedule(debounce = false)
+    }
+
+    /** Sets (or clears, with null) the genre, as the Anime Genres tab does. */
+    fun setGenre(genre: String?) {
+        if (_state.value.genre == genre) return
+        _state.update { it.copy(genre = genre) }
+        schedule(debounce = false)
+    }
+
+    /** Applies the Filter page. Only the series/movies part needs a new request; language is applied on screen. */
+    fun applyFilters(format: Int, language: Int) {
+        val refetch = _state.value.format != format
+        _state.update { it.copy(format = format, language = language) }
+        if (refetch) schedule(debounce = false)
+    }
+
+    private val _sim = MutableStateFlow(FeedState())
+    val simulcasts: StateFlow<FeedState> = _sim.asStateFlow()
+    private var simJob: Job? = null
+
+    fun loadSimulcasts(force: Boolean = false) {
+        val cur = _sim.value
+        if (!force && (cur.loaded || cur.loading)) return
+        fetchSimulcasts(1)
+    }
+
+    fun loadMoreSimulcasts() {
+        val cur = _sim.value
+        if (cur.loading || cur.loadingMore || !cur.hasNext || cur.items.isEmpty()) return
+        fetchSimulcasts(cur.page + 1)
+    }
+
+    private fun fetchSimulcasts(page: Int) {
+        simJob?.cancel()
+        simJob = viewModelScope.launch {
+            _sim.update { if (page == 1) it.copy(loading = true, error = null) else it.copy(loadingMore = true, error = null) }
+            try {
+                val r = AniListRepository.search("", null, SortOrder.POPULARITY, page, null, listOf("RELEASING"))
+                _sim.update { cur ->
+                    val seen = cur.items.mapTo(HashSet()) { it.id }
+                    val merged = if (page == 1) r.items else cur.items + r.items.filter { it.id !in seen }
+                    cur.copy(items = merged, hasNext = r.hasNext(), page = page, loading = false, loadingMore = false, loaded = true)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _sim.update { it.copy(loading = false, loadingMore = false, error = ApiErrors.userMessage(e), loaded = true) }
+            }
+        }
     }
 
     fun onSortChange(sort: SortOrder) {
@@ -111,7 +178,8 @@ class SearchViewModel : ViewModel() {
             else it.copy(loadingMore = true, error = null)
         }
         try {
-            val result = AniListRepository.search(snapshot.query.trim(), snapshot.genre, snapshot.sort, page)
+            val formats = when (snapshot.format) { 1 -> SERIES_FORMATS; 2 -> MOVIE_FORMATS; else -> null }
+            val result = AniListRepository.search(snapshot.query.trim(), snapshot.genre, snapshot.sort, page, formats, null)
             _state.update { cur ->
                 val merged = if (page == 1) {
                     result.items
