@@ -6,14 +6,21 @@ import androidx.annotation.Nullable;
 /** Title logo, score and age rating of an anime, from TMDB. Any part can be missing. */
 public final class TmdbMeta {
 
-    public static final TmdbMeta EMPTY = new TmdbMeta(null, 0.0, null, null);
+    public static final TmdbMeta EMPTY = new TmdbMeta(null, 0.0, null, null, null);
 
     @Nullable private final String logoUrl;
     private final double rating;
     @Nullable private final String certification;
     @Nullable private final String posterUrl;
+    @Nullable private final String cardPosterUrl;
 
     public TmdbMeta(@Nullable String logoUrl, double rating, @Nullable String certification, @Nullable String posterUrl) {
+        this(logoUrl, rating, certification, posterUrl, null);
+    }
+
+    public TmdbMeta(@Nullable String logoUrl, double rating, @Nullable String certification,
+                    @Nullable String posterUrl, @Nullable String cardPosterUrl) {
+        this.cardPosterUrl = cardPosterUrl;
         this.posterUrl = posterUrl;
         this.logoUrl = logoUrl;
         this.rating = rating;
@@ -30,6 +37,12 @@ public final class TmdbMeta {
     @Nullable
     public String getPosterUrl() {
         return posterUrl;
+    }
+
+    /** Best English poster (the show's title is drawn into it), medium size, or null. */
+    @Nullable
+    public String getCardPosterUrl() {
+        return cardPosterUrl;
     }
 
     /** Community score out of 10 (0 when unknown). */

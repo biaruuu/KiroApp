@@ -1,3 +1,10 @@
+## [1.0.69]
+
+- Browse posters now show the show's title artwork when TMDB has it: its English poster, or the title logo over the cover. Shows without a match keep the plain cover.
+- When a filter is on, a "Filtered by: ..." line with a clear button appears under Popular / New (for example "Filtered by: Series, Dubbed"). Tap it to clear the filters.
+- The Filter icon turns teal while a filter is on.
+- Test build: not yet checked on a device.
+
 ## [1.0.68]
 
 - Browse cards now match the reference: the title comes right under the poster, and the language chips and the ⋮ menu sit under the title. The chips always read "EN" (audio) and "EN" (subtitles); titles with a Filipino dub get an extra "FIL" chip.

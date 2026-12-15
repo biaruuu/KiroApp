@@ -19,6 +19,7 @@ import java.util.Set;
 import java.time.LocalDate;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -93,6 +94,9 @@ public final class TrailerApi {
 
     private static final ConcurrentHashMap<Integer, TmdbMeta> META = new ConcurrentHashMap<>();
 
+    /** At most 4 TMDB meta lookups at once, so a screen full of cards does not flood the network. */
+    private static final Semaphore META_SLOTS = new Semaphore(4);
+
     /** Title logo, score and age rating from TMDB (EMPTY when there is no key or no match). */
     @NonNull
     public static AniListApi.Cancelable findTmdbMeta(
@@ -101,7 +105,16 @@ public final class TrailerApi {
         POOL.execute(() -> {
             TmdbMeta meta;
             try {
-                meta = metaFromTmdb(anime, cancelled);
+                if (META.containsKey(anime.getId())) {
+                    meta = META.get(anime.getId());
+                } else {
+                    META_SLOTS.acquire();
+                    try {
+                        meta = cancelled.get() ? TmdbMeta.EMPTY : metaFromTmdb(anime, cancelled);
+                    } finally {
+                        META_SLOTS.release();
+                    }
+                }
             } catch (Exception e) {
                 meta = TmdbMeta.EMPTY;
             }
@@ -175,13 +188,31 @@ public final class TrailerApi {
         }
         if (art == null && !d.optString("poster_path", "").isEmpty()) art = d.optString("poster_path");
         String cert = movie ? movieCertification(d) : tvCertification(d);
+        String cardArt = images != null ? bestEnglish(images.optJSONArray("posters")) : null;
         TmdbMeta meta = new TmdbMeta(
                 logo != null ? "https://image.tmdb.org/t/p/w500" + logo : null,
                 d.optDouble("vote_average", 0.0),
                 cert,
-                art == null ? null : "https://image.tmdb.org/t/p/original" + art);
+                art == null ? null : "https://image.tmdb.org/t/p/original" + art,
+                cardArt == null ? null : "https://image.tmdb.org/t/p/w500" + cardArt);
         META.put(anime.getId(), meta);
         return meta;
+    }
+
+    /** The best-voted English poster (the title is drawn into it), or null. */
+    @Nullable
+    private static String bestEnglish(@Nullable JSONArray list) {
+        if (list == null) return null;
+        String best = null;
+        double bestVote = -1;
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject o = list.optJSONObject(i);
+            if (o == null || o.optString("file_path", "").isEmpty()) continue;
+            if (!"en".equals(o.optString("iso_639_1", ""))) continue;
+            double v = o.optDouble("vote_average", 0.0);
+            if (v > bestVote) { bestVote = v; best = o.optString("file_path"); }
+        }
+        return best;
     }
 
     /** The best-voted image with no language (so no text drawn in it), or null. */

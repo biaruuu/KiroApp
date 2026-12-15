@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
@@ -57,7 +58,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -78,6 +81,7 @@ import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.biaruuu.kiro.R
 import com.biaruuu.kiro.data.Anime
 import com.biaruuu.kiro.data.CloudSync
@@ -96,10 +100,11 @@ import com.biaruuu.kiro.ui.components.MarkWatched
 import com.biaruuu.kiro.ui.components.MessageState
 import com.biaruuu.kiro.ui.components.SearchSkeleton
 import com.biaruuu.kiro.ui.components.fitSp
+import com.biaruuu.kiro.ui.components.rememberTmdbMeta
 import com.biaruuu.kiro.ui.i18n.Text
+import com.biaruuu.kiro.ui.library.HistoryTeal
 import com.biaruuu.kiro.ui.library.ListDivider
 import com.biaruuu.kiro.ui.library.ListMuted
-import com.biaruuu.kiro.ui.library.ListOutline
 import com.biaruuu.kiro.ui.theme.CrBody
 import com.biaruuu.kiro.ui.theme.CrBrand
 import com.biaruuu.kiro.ui.theme.KiroBlue
@@ -328,8 +333,11 @@ private fun BrowseTabsAndPages(
                         },
                         titleSp = headingSp,
                         filterActive = state.format != 0 || state.language != 0,
-                        genre = state.genre,
-                        onClearGenre = { viewModel.setGenre(null) },
+                        filteredBy = filteredByText(state.genre, state.format, state.language),
+                        onClearFilters = {
+                            viewModel.applyFilters(0, 0)
+                            viewModel.setGenre(null)
+                        },
                         onSort = { onOpenRoute("bsort") },
                         onFilter = { onOpenRoute("bfilter") },
                         bottomGap = if (newMode) 0.dp else 4.dp,
@@ -615,7 +623,29 @@ private fun BrowseCard(
             Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(TileSurface)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { actions.open(a) },
         ) {
+            // Title artwork: the plain cover shows first; a TMDB English poster (title drawn in) fades in over it,
+            // or, when TMDB only has a logo, the logo sits on the cover above a bottom scrim.
+            val tmdb by rememberTmdbMeta(a)
+            val artUrl = tmdb?.cardPosterUrl
+            val logoUrl = tmdb?.logoUrl
             AsyncImage(model = a.posterUrl, contentDescription = a.displayTitle, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            if (!artUrl.isNullOrEmpty()) {
+                AsyncImage(
+                    model = ImageRequest.Builder(LocalContext.current).data(artUrl).crossfade(true).build(),
+                    contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+                )
+            } else if (!logoUrl.isNullOrEmpty()) {
+                Box(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.35f)
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f)))),
+                )
+                AsyncImage(
+                    model = ImageRequest.Builder(LocalContext.current).data(logoUrl).crossfade(true).build(),
+                    contentDescription = null, contentScale = ContentScale.Fit,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)
+                        .fillMaxWidth(0.8f).heightIn(max = 56.dp),
+                )
+            }
             if (inList) {
                 Canvas(Modifier.matchParentSize()) {
                     val d = density
@@ -693,18 +723,32 @@ private fun LangChip(text: String, icon: Int, sp: TextUnit, iconSize: Dp) {
 // Title row ("Popular" / "New" + sort and filter icons) and the Genres tab
 // ---------------------------------------------------------------------------------------------
 
-/** 48 dp row: title on the left, icon-only Sort and Filter on the right (centres 76 and 28 dp from the right edge). */
+/** "Filtered by: Action, Series, Dubbed" (genre, then format, then language), or null when nothing is applied. */
+private fun filteredByText(genre: String?, format: Int, language: Int): String? {
+    val parts = listOfNotNull(
+        genre,
+        when (format) { 1 -> "Series"; 2 -> "Movies"; else -> null },
+        when (language) { 1 -> "Subtitled"; 2 -> "Dubbed"; else -> null },
+    )
+    return if (parts.isEmpty()) null else "Filtered by: " + parts.joinToString(", ")
+}
+
+/**
+ * 48 dp row: title on the left, icon-only Sort and Filter on the right (centres 76 and 28 dp from the right edge).
+ * With a filter on, a 28 dp "Filtered by: ..." row (clear circle + text) sits under it.
+ */
 @Composable
 private fun ListHeaderRow(
     title: String,
     titleSp: TextUnit,
     filterActive: Boolean,
-    genre: String?,
-    onClearGenre: () -> Unit,
+    filteredBy: String?,
+    onClearFilters: () -> Unit,
     onSort: () -> Unit,
     onFilter: () -> Unit,
     bottomGap: Dp,
 ) {
+    val filteredSp = fitSp("Filtered by: Subtitled", 132f, CrBody, FontWeight.Normal)
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -712,20 +756,24 @@ private fun ListHeaderRow(
                 modifier = Modifier.padding(start = 16.dp).weight(1f),
             )
             HeaderIcon(R.drawable.ic_sort_bars, "Sort", Color.White, onSort)
-            HeaderIcon(R.drawable.ic_sliders, "Filter", if (filterActive) KiroBlue else Color.White, onFilter)
+            HeaderIcon(R.drawable.ic_sliders, "Filter", if (filterActive) HistoryTeal else Color.White, onFilter)
             Spacer(Modifier.width(4.dp))
         }
-        if (genre != null) {
-            Row(Modifier.fillMaxWidth().height(40.dp).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                val shape = RoundedCornerShape(50)
-                Row(
-                    Modifier.height(32.dp).clip(shape).border(1.dp, ListOutline, shape).clickable(onClick = onClearGenre).padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(genre, color = Color.White, fontFamily = CrBody, fontWeight = FontWeight.Medium, fontSize = 14.sp, maxLines = 1)
-                    Spacer(Modifier.width(6.dp))
-                    Icon(painterResource(R.drawable.ic_close_x), "Clear genre", tint = Color.White, modifier = Modifier.size(14.dp))
+        if (filteredBy != null) {
+            Row(
+                Modifier.fillMaxWidth().height(28.dp).clickable(onClick = onClearFilters).padding(start = 15.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Canvas(Modifier.size(16.dp)) {
+                    drawCircle(Color(0xFFDBDBDB))
+                    val c = size.width / 2f
+                    val r = size.width * 0.19f
+                    val w = size.width * 0.13f
+                    drawLine(Color.Black, androidx.compose.ui.geometry.Offset(c - r, c - r), androidx.compose.ui.geometry.Offset(c + r, c + r), w, StrokeCap.Round)
+                    drawLine(Color.Black, androidx.compose.ui.geometry.Offset(c + r, c - r), androidx.compose.ui.geometry.Offset(c - r, c + r), w, StrokeCap.Round)
                 }
+                Spacer(Modifier.width(8.dp))
+                Text(filteredBy, color = Color.White, fontFamily = CrBody, fontWeight = FontWeight.Normal, fontSize = filteredSp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         Spacer(Modifier.height(bottomGap))
