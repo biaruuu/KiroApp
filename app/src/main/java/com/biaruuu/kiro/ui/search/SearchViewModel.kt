@@ -46,6 +46,22 @@ data class FeedState(
     val loaded: Boolean = false,
 )
 
+/** A title with a new episode: when it aired and which episode (the "New" list). */
+data class NewItem(val anime: Anime, val airedAtSec: Long, val episode: Int)
+
+data class NewFeedState(
+    val items: List<NewItem> = emptyList(),
+    val loading: Boolean = false,
+    val loadingMore: Boolean = false,
+    val hasNext: Boolean = false,
+    val page: Int = 1,
+    val error: String? = null,
+    val loaded: Boolean = false,
+    val loadedAt: Long = 0L,
+    val fromSec: Long = 0L,
+    val toSec: Long = 0L,
+)
+
 private val SERIES_FORMATS = listOf("TV", "TV_SHORT", "ONA", "OVA", "SPECIAL")
 private val MOVIE_FORMATS = listOf("MOVIE")
 
@@ -84,6 +100,52 @@ class SearchViewModel : ViewModel() {
         val refetch = _state.value.format != format
         _state.update { it.copy(format = format, language = language) }
         if (refetch) schedule(debounce = false)
+    }
+
+    private val _new = MutableStateFlow(NewFeedState())
+    val newFeed: StateFlow<NewFeedState> = _new.asStateFlow()
+    private var newJob: Job? = null
+
+    /** The last 30 days of new episodes. Reloads when the list is older than 10 minutes. */
+    fun loadNew(force: Boolean = false) {
+        val cur = _new.value
+        val stale = System.currentTimeMillis() - cur.loadedAt > 10 * 60_000L
+        if (!force && cur.loading) return
+        if (!force && cur.loaded && cur.error == null && !stale) return
+        // Rounded down to 10 minutes so repeated requests can share the response cache.
+        val to = System.currentTimeMillis() / 1000L / 600L * 600L
+        _new.update { it.copy(fromSec = to - 30L * 24 * 3600, toSec = to) }
+        fetchNew(1)
+    }
+
+    fun loadMoreNew() {
+        val cur = _new.value
+        if (cur.loading || cur.loadingMore || !cur.hasNext || cur.items.isEmpty()) return
+        fetchNew(cur.page + 1)
+    }
+
+    private fun fetchNew(page: Int) {
+        newJob?.cancel()
+        newJob = viewModelScope.launch {
+            _new.update { if (page == 1) it.copy(loading = true, error = null) else it.copy(loadingMore = true, error = null) }
+            try {
+                val range = _new.value
+                val r = AniListRepository.newEpisodes(page, range.fromSec, range.toSec)
+                val fresh = r.items.mapIndexed { i, a -> NewItem(a, r.airedAtSec(i), r.episode(i)) }
+                _new.update { cur ->
+                    val seen = cur.items.mapTo(HashSet()) { it.anime.id }
+                    val merged = if (page == 1) fresh else cur.items + fresh.filter { it.anime.id !in seen }
+                    cur.copy(
+                        items = merged, hasNext = r.hasNext(), page = page, loading = false, loadingMore = false,
+                        loaded = true, loadedAt = System.currentTimeMillis(),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _new.update { it.copy(loading = false, loadingMore = false, error = ApiErrors.userMessage(e), loaded = true) }
+            }
+        }
     }
 
     private val _sim = MutableStateFlow(FeedState())

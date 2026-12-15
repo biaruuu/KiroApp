@@ -90,6 +90,14 @@ public final class AniListApi {
                     + " } "
                     + MEDIA_FIELDS;
 
+    private static final String NEW_EPISODES_QUERY =
+            "query NewEpisodes($page: Int, $perPage: Int, $from: Int, $to: Int) {"
+                    + " Page(page: $page, perPage: $perPage) {"
+                    + " pageInfo { hasNextPage }"
+                    + " airingSchedules(airingAt_greater: $from, airingAt_lesser: $to, sort: TIME_DESC) {"
+                    + " airingAt episode media { ...M isAdult } } } } "
+                    + MEDIA_FIELDS;
+
     private static final String HOME_MORE_A =
             "query HomeMoreA { "
                     + rowQuery("latest", ROW_SIZE, "status: RELEASING, sort: START_DATE_DESC") + " "
@@ -313,6 +321,59 @@ public final class AniListApi {
         }, callback);
     }
 
+
+    /**
+     * Episodes that aired between [fromSec] and [toSec] (unix seconds), newest first, 18+ titles skipped and each
+     * title listed once with its latest episode. Used by Browse's "New" list.
+     */
+    @NonNull
+    public static Cancelable newEpisodes(
+            int page, int perPage, long fromSec, long toSec, @NonNull Callback<NewEpisodeResult> callback) {
+        JSONObject variables = new JSONObject();
+        try {
+            variables.put("page", page);
+            variables.put("perPage", perPage);
+            variables.put("from", fromSec);
+            variables.put("to", toSec);
+        } catch (JSONException e) {
+            callback.onError(e);
+            return () -> { };
+        }
+        return post(NEW_EPISODES_QUERY, variables, data -> {
+            JSONObject pageObject = data.optJSONObject("Page");
+            if (pageObject == null) {
+                return new NewEpisodeResult(new ArrayList<>(), new long[0], new int[0], false);
+            }
+            JSONArray schedules = pageObject.optJSONArray("airingSchedules");
+            List<Anime> items = new ArrayList<>();
+            List<Long> times = new ArrayList<>();
+            List<Integer> eps = new ArrayList<>();
+            java.util.Set<Integer> seen = new java.util.HashSet<>();
+            for (int i = 0; schedules != null && i < schedules.length(); i++) {
+                JSONObject row = schedules.optJSONObject(i);
+                JSONObject media = row == null ? null : row.optJSONObject("media");
+                if (media == null || media.optBoolean("isAdult", false)) {
+                    continue;
+                }
+                List<Anime> one = parseMedia(new JSONArray().put(media));
+                if (one.isEmpty() || !seen.add(one.get(0).getId())) {
+                    continue;
+                }
+                items.add(one.get(0));
+                times.add(row.optLong("airingAt", 0L));
+                eps.add(row.optInt("episode", 0));
+            }
+            long[] t = new long[times.size()];
+            int[] e = new int[eps.size()];
+            for (int i = 0; i < t.length; i++) {
+                t[i] = times.get(i);
+                e[i] = eps.get(i);
+            }
+            JSONObject pageInfo = pageObject.optJSONObject("pageInfo");
+            boolean hasNext = pageInfo != null && pageInfo.optBoolean("hasNextPage", false);
+            return new NewEpisodeResult(items, t, e, hasNext);
+        }, callback);
+    }
 
     /**
      * Loads everything for the details page. If AniList has no YouTube trailer, MyAnimeList is

@@ -30,6 +30,9 @@ object AniListRepository {
         return out
     }
 
+    suspend fun newEpisodes(page: Int, fromSec: Long, toSec: Long): NewEpisodeResult =
+        await<NewEpisodeResult> { callback -> AniListApi.newEpisodes(page, 50, fromSec, toSec, callback) }
+
     suspend fun search(
         query: String, genre: String?, sort: SortOrder, page: Int,
         formats: List<String>? = null, statuses: List<String>? = null,

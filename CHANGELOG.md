@@ -1,3 +1,10 @@
+## [1.0.68]
+
+- Browse cards now match the reference: the title comes right under the poster, and the language chips and the ⋮ menu sit under the title. The chips always read "EN" (audio) and "EN" (subtitles); titles with a Filipino dub get an extra "FIL" chip.
+- Sort and Filter are now icons on the right of a title row that says "Popular" (or "New" / "Alphabetical"). The Filter icon turns blue while a filter is on.
+- New "New" list (Sort > Newest): titles with a new episode in the last 30 days, newest first, grouped under "Last 24 Hours", "Last 7 Days" and "Last 30 Days", with "15 hours ago" under each title.
+- Test build: not yet checked on a device.
+
 ## [1.0.67]
 
 - Browse page redone to match the reference: a "Browse" header with the search icon, tabs for All Anime, Simulcasts and Anime Genres, and a two-column poster grid. Each card shows the audio and subtitle language above the poster, the title below it, a ⋮ menu, and a blue bookmark corner when the title is in your Watchlist.

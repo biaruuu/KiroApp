@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -297,33 +298,48 @@ private fun BrowseTabsAndPages(
         )
     }
 
+    val newFeed by viewModel.newFeed.collectAsStateWithLifecycle()
+    val newMode = state.sort == SortOrder.RECENT && state.query.isBlank()
+    LaunchedEffect(newMode) { if (newMode) viewModel.loadNew() }
+    val headingSp = fitSp("Popular", 53.5f, CrBody, FontWeight.Normal)
+    val entries = remember(newMode, shown, newFeed.items, state.genre, state.format, state.language, actions.dubIds) {
+        if (newMode) buildNewEntries(newFeed.items, state, actions.dubIds) else shown.asCards()
+    }
+
     HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
         when (page) {
             0 -> FeedGrid(
-                items = shown,
-                loading = !dubMode && state.loading,
-                loadingMore = !dubMode && state.loadingMore,
-                error = if (dubMode) null else state.error,
-                loaded = dubMode || state.loaded,
+                entries = entries,
+                loading = if (newMode) newFeed.loading else !dubMode && state.loading,
+                loadingMore = if (newMode) newFeed.loadingMore else !dubMode && state.loadingMore,
+                error = if (newMode) newFeed.error else if (dubMode) null else state.error,
+                loaded = if (newMode) newFeed.loaded else dubMode || state.loaded,
                 gridState = gridState,
-                onLoadMore = { if (!dubMode) viewModel.loadMore() },
-                onRetry = viewModel::retry,
+                onLoadMore = { if (newMode) viewModel.loadMoreNew() else if (!dubMode) viewModel.loadMore() },
+                onRetry = { if (newMode) viewModel.loadNew(force = true) else viewModel.retry() },
                 actions = actions,
+                headingSp = headingSp,
                 header = {
-                    SortFilterRow(
-                        sortActive = state.sort != SortOrder.POPULARITY,
+                    ListHeaderRow(
+                        title = when (state.sort) {
+                            SortOrder.RECENT -> "New"
+                            SortOrder.ALPHABETICAL -> "Alphabetical"
+                            else -> "Popular"
+                        },
+                        titleSp = headingSp,
                         filterActive = state.format != 0 || state.language != 0,
                         genre = state.genre,
                         onClearGenre = { viewModel.setGenre(null) },
                         onSort = { onOpenRoute("bsort") },
                         onFilter = { onOpenRoute("bfilter") },
+                        bottomGap = if (newMode) 0.dp else 4.dp,
                     )
                 },
             )
             1 -> {
                 LaunchedEffect(Unit) { viewModel.loadSimulcasts() }
                 FeedGrid(
-                    items = sim.items, loading = sim.loading, loadingMore = sim.loadingMore, error = sim.error, loaded = sim.loaded,
+                    entries = remember(sim.items) { sim.items.asCards() }, loading = sim.loading, loadingMore = sim.loadingMore, error = sim.error, loaded = sim.loaded,
                     gridState = simGrid, onLoadMore = viewModel::loadMoreSimulcasts, onRetry = { viewModel.loadSimulcasts(force = true) },
                     actions = actions, header = null,
                 )
@@ -398,7 +414,7 @@ private fun ColumnScope.SearchMode(
             )
         } else {
             FeedGrid(
-                items = shown,
+                entries = remember(shown) { shown.asCards() },
                 loading = !dubMode && state.loading,
                 loadingMore = !dubMode && state.loadingMore,
                 error = if (dubMode) null else state.error,
@@ -417,13 +433,71 @@ private fun ColumnScope.SearchMode(
 // Grid + cards
 // ---------------------------------------------------------------------------------------------
 
+private sealed interface GridEntry {
+    val key: String
+
+    /** "Last 24 Hours" and friends in the New list. */
+    class Heading(val text: String, val first: Boolean) : GridEntry {
+        override val key = "h:$text"
+    }
+
+    /** One title; [col] is 0 or 1 within its group; [subtitle] is "15 hours ago" in the New list. */
+    class Card(val anime: Anime, val subtitle: String?, val col: Int) : GridEntry {
+        override val key = "a:${anime.id}"
+    }
+}
+
+private fun List<Anime>.asCards(): List<GridEntry> = mapIndexed { i, a -> GridEntry.Card(a, null, i % 2) }
+
+private fun groupOf(ageSec: Long): String = when {
+    ageSec < 24 * 3600L -> "Last 24 Hours"
+    ageSec < 7 * 24 * 3600L -> "Last 7 Days"
+    else -> "Last 30 Days"
+}
+
+private fun agoText(ageSec: Long): String {
+    val minutes = ageSec / 60
+    return when {
+        minutes < 1 -> "Just now"
+        minutes < 60 -> "$minutes ${if (minutes == 1L) "minute" else "minutes"} ago"
+        ageSec < 24 * 3600L -> (ageSec / 3600).let { "$it ${if (it == 1L) "hour" else "hours"} ago" }
+        ageSec < 14 * 24 * 3600L -> (ageSec / 86400).let { "$it ${if (it == 1L) "day" else "days"} ago" }
+        else -> "${ageSec / (7 * 86400)} weeks ago"
+    }
+}
+
+/** New episodes, newest first, split under age headings. Filters from the Filter page and the genre pill apply here. */
+private fun buildNewEntries(items: List<NewItem>, state: SearchUiState, dubIds: Set<Int>): List<GridEntry> {
+    val now = System.currentTimeMillis() / 1000L
+    val out = ArrayList<GridEntry>()
+    var lastGroup: String? = null
+    var col = 0
+    for (n in items) {
+        val a = n.anime
+        val genreOk = state.genre.let { g -> g == null || g in a.genres }
+        val formatOk = state.format == 0 || (state.format == 2) == (a.format == "MOVIE")
+        val languageOk = state.language != 2 || a.id in dubIds
+        if (!genreOk || !formatOk || !languageOk) continue
+        val age = (now - n.airedAtSec).coerceAtLeast(0L)
+        val group = groupOf(age)
+        if (group != lastGroup) {
+            out.add(GridEntry.Heading(group, first = lastGroup == null))
+            lastGroup = group
+            col = 0
+        }
+        out.add(GridEntry.Card(a, agoText(age), col))
+        col = 1 - col
+    }
+    return out
+}
+
 /**
- * Two columns, 16 dp side padding, 8 dp gap, 2:3 posters. Each card is 312.5 dp tall on a 360 dp phone:
- * chips row 40 + 4, poster 240, 7.5, title line 20, 1.
+ * Two columns, 16 dp side padding, 8 dp gap, 2:3 posters. A card is poster 240, 7.5, title 20, [subtitle 17.5], 1,
+ * chips row 40, 4: 312.5 dp tall on a 360 dp phone (330 dp with the "15 hours ago" line).
  */
 @Composable
 private fun FeedGrid(
-    items: List<Anime>,
+    entries: List<GridEntry>,
     loading: Boolean,
     loadingMore: Boolean,
     error: String?,
@@ -433,10 +507,11 @@ private fun FeedGrid(
     onRetry: () -> Unit,
     actions: CardActions,
     header: (@Composable () -> Unit)?,
+    headingSp: TextUnit = 16.sp,
 ) {
-    if (items.isEmpty()) {
+    if (entries.none { it is GridEntry.Card }) {
         Column(Modifier.fillMaxSize()) {
-            if (header != null) Box(Modifier.padding(horizontal = 16.dp)) { header() }
+            if (header != null) header()
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     loading || !loaded -> SearchSkeleton(columns = 2)
@@ -455,9 +530,10 @@ private fun FeedGrid(
             info.totalItemsCount > 0 && lastVisible >= info.totalItemsCount - 9
         }
     }
-    LaunchedEffect(nearEnd, items.size) { if (nearEnd) onLoadMore() }
+    LaunchedEffect(nearEnd, entries.size) { if (nearEnd) onLoadMore() }
 
-    val titleSp = fitSp("My Hero Academia", 122f, CrBody, FontWeight.Normal)
+    val titleSp = fitSp("Attack on Titan", 98f, CrBody, FontWeight.Normal)
+    val subSp = fitSp("15 hours ago", 68f, CrBody, FontWeight.Normal)
     val chipSp = fitSp("EN", 14.5f, CrBody, FontWeight.Normal)
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -468,24 +544,40 @@ private fun FeedGrid(
         val box1 = 16.dp + posterW + 8.dp + posterW - 30.dp
         val dx0 = -box0
         val dx1 = (screenW - 196.dp) - box1
+        // No grid padding: the header row reaches the screen edge, cards pad themselves (16 / 4 dp per column).
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             state = gridState,
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(0.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
             if (header != null) item(key = "header", span = { GridItemSpan(maxLineSpan) }) { header() }
-            itemsIndexed(items, key = { _, a -> a.id }) { index, a ->
-                BrowseCard(
-                    a = a,
-                    inList = a.id in actions.inList,
-                    dubbed = a.id in actions.dubIds,
-                    menuDx = if (index % 2 == 0) dx0 else dx1,
-                    actions = actions,
-                    titleSp = titleSp,
-                    chipSp = chipSp,
-                )
+            items(
+                entries, key = { it.key },
+                span = { e -> if (e is GridEntry.Heading) GridItemSpan(maxLineSpan) else GridItemSpan(1) },
+            ) { e ->
+                when (e) {
+                    is GridEntry.Heading -> Column(Modifier.fillMaxWidth().padding(start = 16.dp)) {
+                        Spacer(Modifier.height(if (e.first) 8.dp else 12.dp))
+                        Box(Modifier.fillMaxWidth().height(20.dp), contentAlignment = Alignment.CenterStart) {
+                            Text(e.text, color = Color.White, fontFamily = CrBody, fontSize = headingSp, maxLines = 1)
+                        }
+                        Spacer(Modifier.height(9.dp))
+                    }
+                    is GridEntry.Card -> BrowseCard(
+                        a = e.anime,
+                        subtitle = e.subtitle,
+                        col = e.col,
+                        inList = e.anime.id in actions.inList,
+                        dubbed = e.anime.id in actions.dubIds,
+                        menuDx = if (e.col == 0) dx0 else dx1,
+                        actions = actions,
+                        titleSp = titleSp,
+                        subSp = subSp,
+                        chipSp = chipSp,
+                    )
+                }
             }
             if (loadingMore) {
                 item(key = "more", span = { GridItemSpan(maxLineSpan) }) {
@@ -507,41 +599,18 @@ private fun FeedGrid(
 @Composable
 private fun BrowseCard(
     a: Anime,
+    subtitle: String?,
+    col: Int,
     inList: Boolean,
     dubbed: Boolean,
     menuDx: Dp,
     actions: CardActions,
     titleSp: TextUnit,
+    subSp: TextUnit,
     chipSp: TextUnit,
 ) {
     var menu by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth()) {
-        // Chips row: audio + subtitle language on the left, ⋮ on the right. Chip centre is 24 dp above the poster.
-        Box(Modifier.fillMaxWidth().height(40.dp)) {
-            Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
-                LangChip(if (dubbed) "FIL" else "JA", R.drawable.ic_mic_outline, chipSp, 16.dp)
-                Spacer(Modifier.width(9.dp))
-                LangChip("EN", R.drawable.ic_subtitles, chipSp, 17.dp)
-            }
-            Box(Modifier.align(Alignment.CenterEnd).offset(x = 10.dp, y = 3.5.dp).requiredSize(40.dp)) {
-                Box(
-                    Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { menu = true },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(painterResource(R.drawable.fluent_more_vertical_regular), "More", tint = ListMuted, modifier = Modifier.size(26.dp))
-                }
-                if (menu) {
-                    val completed = remember { actions.isCompleted(a) }
-                    KiroMenu(expanded = true, onDismiss = { menu = false }, offset = DpOffset(menuDx, (-12).dp)) {
-                        KiroMenuItem(if (inList) "Remove from Watchlist" else "Add to Watchlist") { menu = false; actions.toggleList(a) }
-                        KiroMenuItem("Watch Now") { menu = false; actions.watchNow(a) }
-                        KiroMenuItem("Share") { menu = false; actions.share(a) }
-                        KiroMenuItem(if (completed) "Mark as Unwatched" else "Mark as Watched") { menu = false; actions.mark(a, completed) }
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(4.dp))
+    Column(Modifier.fillMaxWidth().padding(start = if (col == 0) 16.dp else 4.dp, end = if (col == 0) 4.dp else 16.dp)) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(TileSurface)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { actions.open(a) },
@@ -572,7 +641,42 @@ private fun BrowseCard(
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
+        if (subtitle != null) {
+            Box(Modifier.fillMaxWidth().height(17.5.dp), contentAlignment = Alignment.CenterStart) {
+                Text(subtitle, color = ListMuted, fontFamily = CrBody, fontSize = subSp, maxLines = 1)
+            }
+        }
         Spacer(Modifier.height(1.dp))
+        // Chips row: always "EN mic" + "EN subtitles" like the reference, plus "FIL mic" for Filipino dubs.
+        Box(Modifier.fillMaxWidth().height(40.dp)) {
+            Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
+                LangChip("EN", R.drawable.ic_mic_outline, chipSp, 16.dp)
+                Spacer(Modifier.width(9.dp))
+                LangChip("EN", R.drawable.ic_subtitles, chipSp, 17.dp)
+                if (dubbed) {
+                    Spacer(Modifier.width(9.dp))
+                    LangChip("FIL", R.drawable.ic_mic_outline, chipSp, 16.dp)
+                }
+            }
+            Box(Modifier.align(Alignment.CenterEnd).offset(x = 10.dp, y = 3.75.dp).requiredSize(40.dp)) {
+                Box(
+                    Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { menu = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(painterResource(R.drawable.fluent_more_vertical_regular), "More", tint = ListMuted, modifier = Modifier.size(26.dp))
+                }
+                if (menu) {
+                    val completed = remember { actions.isCompleted(a) }
+                    KiroMenu(expanded = true, onDismiss = { menu = false }, offset = DpOffset(menuDx, (-12).dp)) {
+                        KiroMenuItem(if (inList) "Remove from Watchlist" else "Add to Watchlist") { menu = false; actions.toggleList(a) }
+                        KiroMenuItem("Watch Now") { menu = false; actions.watchNow(a) }
+                        KiroMenuItem("Share") { menu = false; actions.share(a) }
+                        KiroMenuItem(if (completed) "Mark as Unwatched" else "Mark as Watched") { menu = false; actions.mark(a, completed) }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
     }
 }
 
@@ -586,49 +690,52 @@ private fun LangChip(text: String, icon: Int, sp: TextUnit, iconSize: Dp) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Sort / Filter entry row and the Genres tab
+// Title row ("Popular" / "New" + sort and filter icons) and the Genres tab
 // ---------------------------------------------------------------------------------------------
 
+/** 48 dp row: title on the left, icon-only Sort and Filter on the right (centres 76 and 28 dp from the right edge). */
 @Composable
-private fun SortFilterRow(
-    sortActive: Boolean,
+private fun ListHeaderRow(
+    title: String,
+    titleSp: TextUnit,
     filterActive: Boolean,
     genre: String?,
     onClearGenre: () -> Unit,
     onSort: () -> Unit,
     onFilter: () -> Unit,
+    bottomGap: Dp,
 ) {
-    Row(
-        Modifier.fillMaxWidth().height(48.dp).horizontalScroll(rememberScrollState()),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        HeaderPill("Filter", R.drawable.ic_sliders, filterActive, onFilter)
-        HeaderPill("Sort", R.drawable.ic_sort_bars, sortActive, onSort)
-        if (genre != null) HeaderPill(genre, R.drawable.ic_close_x, false, onClearGenre, iconSize = 14.dp, iconAtEnd = true)
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                title, color = Color.White, fontFamily = CrBody, fontSize = titleSp, maxLines = 1,
+                modifier = Modifier.padding(start = 16.dp).weight(1f),
+            )
+            HeaderIcon(R.drawable.ic_sort_bars, "Sort", Color.White, onSort)
+            HeaderIcon(R.drawable.ic_sliders, "Filter", if (filterActive) KiroBlue else Color.White, onFilter)
+            Spacer(Modifier.width(4.dp))
+        }
+        if (genre != null) {
+            Row(Modifier.fillMaxWidth().height(40.dp).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                val shape = RoundedCornerShape(50)
+                Row(
+                    Modifier.height(32.dp).clip(shape).border(1.dp, ListOutline, shape).clickable(onClick = onClearGenre).padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(genre, color = Color.White, fontFamily = CrBody, fontWeight = FontWeight.Medium, fontSize = 14.sp, maxLines = 1)
+                    Spacer(Modifier.width(6.dp))
+                    Icon(painterResource(R.drawable.ic_close_x), "Clear genre", tint = Color.White, modifier = Modifier.size(14.dp))
+                }
+            }
+        }
+        Spacer(Modifier.height(bottomGap))
     }
 }
 
 @Composable
-private fun HeaderPill(label: String, icon: Int, active: Boolean, onClick: () -> Unit, iconSize: Dp = 18.dp, iconAtEnd: Boolean = false) {
-    val shape = RoundedCornerShape(50)
-    Row(
-        Modifier.height(32.dp).clip(shape).border(1.dp, ListOutline, shape).clickable(onClick = onClick).padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (!iconAtEnd) {
-            Icon(painterResource(icon), null, tint = Color.White, modifier = Modifier.size(iconSize))
-            Spacer(Modifier.width(6.dp))
-        }
-        Text(label, color = Color.White, fontFamily = CrBody, fontWeight = FontWeight.Medium, fontSize = 14.sp, maxLines = 1)
-        if (iconAtEnd) {
-            Spacer(Modifier.width(6.dp))
-            Icon(painterResource(icon), "Clear", tint = Color.White, modifier = Modifier.size(iconSize))
-        }
-        if (active) {
-            Spacer(Modifier.width(6.dp))
-            Box(Modifier.size(6.dp).clip(CircleShape).background(KiroBlue))
-        }
+private fun HeaderIcon(icon: Int, description: String, tint: Color, onClick: () -> Unit) {
+    Box(Modifier.size(48.dp).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(painterResource(icon), description, tint = tint, modifier = Modifier.size(24.dp))
     }
 }
 
