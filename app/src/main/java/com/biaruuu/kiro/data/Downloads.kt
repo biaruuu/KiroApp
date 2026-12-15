@@ -429,6 +429,26 @@ object Downloads {
     // ---- starting and removing ----
 
     /** Saves [source] for offline viewing. [maxHeight] limits the picture quality (0 = best). */
+    /** The languages of the audio tracks an HLS stream offers ("ja", "en"...), lower case. */
+    private fun audioLanguagesOf(helper: DownloadHelper): Set<String> {
+        val out = mutableSetOf<String>()
+        try {
+            val info = helper.getMappedTrackInfo(0)
+            for (r in 0 until info.rendererCount) {
+                if (info.getRendererType(r) != androidx.media3.common.C.TRACK_TYPE_AUDIO) continue
+                val groups = info.getTrackGroups(r)
+                for (g in 0 until groups.length) {
+                    val tg = groups.get(g)
+                    for (i in 0 until tg.length) {
+                        tg.getFormat(i).language?.lowercase()?.substringBefore('-')?.let { out.add(it) }
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+        return out
+    }
+
     fun start(
         context: Context,
         animeId: Int,
@@ -465,15 +485,30 @@ object Downloads {
             helper.prepare(object : DownloadHelper.Callback {
                 override fun onPrepared(helper: DownloadHelper) {
                     try {
-                        if (source.isHls && maxHeight > 0 && helper.periodCount > 0) {
-                            helper.clearTrackSelections(0)
-                            helper.addTrackSelection(
-                                0,
-                                DefaultTrackSelector.Parameters.Builder(app)
-                                    .setMaxVideoSize(Int.MAX_VALUE, maxHeight)
-                                    .setForceHighestSupportedBitrate(true)
-                                    .build(),
-                            )
+                        // A stream can carry both audios as separate tracks: save the one that was picked, or the one
+                        // that is really there (same "trust the sound" rule the player uses).
+                        var savedAudio = audio
+                        var preferredLanguage: String? = null
+                        if (source.isHls && helper.periodCount > 0) {
+                            val langs = audioLanguagesOf(helper)
+                            val hasJa = langs.any { it == "ja" || it == "jpn" }
+                            val hasEn = langs.any { it == "en" || it == "eng" }
+                            when (audio) {
+                                "Japanese" -> if (hasJa) preferredLanguage = "ja" else if (hasEn) savedAudio = "English"
+                                "English" -> if (hasEn) preferredLanguage = "en" else if (hasJa) savedAudio = "Japanese"
+                            }
+                            if (maxHeight > 0 || preferredLanguage != null) {
+                                val params = if (maxHeight > 0) {
+                                    DefaultTrackSelector.Parameters.Builder(app)
+                                        .setMaxVideoSize(Int.MAX_VALUE, maxHeight)
+                                        .setForceHighestSupportedBitrate(true)
+                                } else {
+                                    DownloadHelper.getDefaultTrackSelectorParameters(app).buildUpon()
+                                }
+                                if (preferredLanguage != null) params.setPreferredAudioLanguage(preferredLanguage)
+                                helper.clearTrackSelections(0)
+                                helper.addTrackSelection(0, params.build())
+                            }
                         }
                         val request = helper.getDownloadRequest(id, null)
                         helper.release()
@@ -483,7 +518,7 @@ object Downloads {
                             .put("thumb", thumbnail).put("overview", overview)
                             .put("url", source.url).put("hls", source.isHls)
                             .put("quality", source.qualityLabel)
-                            .put("audio", audio).put("at", addedAt)
+                            .put("audio", savedAudio).put("at", addedAt)
                             .put("headers", headersJson(source.headers)))
                         order(app).let { o -> if (id !in o) saveOrder(app, o + id) }
                         DownloadService.sendAddDownload(app, DownloadsService::class.java, request, true)

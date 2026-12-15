@@ -71,7 +71,7 @@ import com.biaruuu.kiro.ui.theme.CrBody
 import com.biaruuu.kiro.ui.theme.CrBrand
 
 private val HistoryRed = Color(0xFFE94529)
-private val HistoryTeal = Color(0xFF2BBDBC)
+internal val HistoryTeal = Color(0xFF2BBDBC)
 private val HistorySurface = Color(0xFF242529)
 
 /** The bar that replaces the bottom navigation while History is in Select mode. KiroApp draws it. */
@@ -115,7 +115,7 @@ private fun titleOf(e: WatchHistory.Entry): String? =
 /** "Tokyo Revengers Season 2 Part 2" -> "Tokyo Revengers" (display only; the saved title is untouched). */
 private val seasonTail = Regex("""\s*[:\-–]?\s*(?:(?:Season|Part|Cour)\s*\d+|\d+(?:st|nd|rd|th)\s+Season)\s*$""", RegexOption.IGNORE_CASE)
 
-private fun seriesName(t: String): String {
+internal fun seriesName(t: String): String {
     var s = t.trim()
     while (true) {
         val n = seasonTail.replace(s, "").trim()
@@ -264,89 +264,21 @@ private fun HistoryCard(
     onClick: () -> Unit, onSeriesInfo: () -> Unit, onShare: () -> Unit, onRemove: () -> Unit,
 ) {
     val context = LocalContext.current
-    var menu by remember { mutableStateOf(false) }
     val watched = remember(e) {
         e.progress() >= 0.93f || e.episode in WatchedStore.watchedEpisodes(context, e.animeId)
     }
-    val dim = selecting && !selected
-    val seriesSp = fitSp("Overgeared", 64.5f, CrBody, FontWeight.Normal)
-    val epSp = fitSp("Legendary Class", 105.5f, CrBody, FontWeight.Normal)
-    val lineSp = fitSp("E1 • Dub Italiano | Sub", 119.5f, CrBody, FontWeight.Normal)
-    val textAlpha = if (dim) 0.5f else 1f
     // What the viewer used: the audio language and whether subtitles were on. Older entries show what the series offers.
     val language = when {
         e.audio.isNotBlank() -> "Dub ${e.audio}" + if (e.subs == 1) " | Sub" else ""
         dubbed -> "Dub Filipino | Sub"
         else -> "Dub Japanese | Sub"
     }
-    Column(
-        Modifier.fillMaxWidth()
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
-    ) {
-        Box(Modifier.fillMaxWidth().height(90.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF1B1B20))) {
-            AsyncImage(
-                model = e.thumb ?: e.image, contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-            if (dim) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)))
-            if (watched) {
-                Box(
-                    Modifier.align(Alignment.BottomEnd).padding(end = 4.5.dp, bottom = 7.dp).height(17.5.dp)
-                        .clip(RoundedCornerShape(1.dp)).background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 5.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("Watched", color = Color.White, fontFamily = CrBody, fontWeight = FontWeight.Medium, fontSize = fitSp("Watched", 44.5f, CrBody, FontWeight.Medium), maxLines = 1)
-                }
-            } else if (e.progress() > 0f) {
-                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(e.progress()).height(3.dp).background(KiroBlue))
-            }
-            if (selecting) {
-                Box(
-                    Modifier.padding(start = 4.dp, top = 4.dp).size(20.dp)
-                        .background(if (selected) Color(0xFF001B1B) else Color.Black)
-                        .border(BorderStroke(2.dp, if (selected) HistoryTeal else Color.White)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (selected) Icon(painterResource(R.drawable.fluent_checkmark_regular), null, tint = HistoryTeal, modifier = Modifier.size(14.dp))
-                }
-            }
-        }
-        // Text block: series title, episode title (up to 2 lines, 20 dp apart), then the language line with the menu.
-        // One line of the episode title is the 167.5 dp card; a second line makes the card 20 dp taller.
-        Spacer(Modifier.height(4.dp))
-        Text(
-            seriesName(e.title), color = Color(0xFFA0A0A0).copy(alpha = textAlpha), fontFamily = CrBody, fontSize = seriesSp,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp, modifier = Modifier.fillMaxWidth().height(20.dp).wrapCenter(),
-        )
-        Spacer(Modifier.height(1.dp))
-        Text(
-            epName, color = Color.White.copy(alpha = textAlpha), fontFamily = CrBody, fontSize = epSp,
-            maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp, modifier = Modifier.fillMaxWidth().heightIn(min = 20.dp),
-        )
-        Box(Modifier.fillMaxWidth().height(20.dp).offset(y = (-1).dp)) {
-            Text(
-                "E${e.episode} • $language", color = Color(0xFFA0A0A0).copy(alpha = textAlpha), fontFamily = CrBody, fontSize = lineSp,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp,
-                modifier = Modifier.align(Alignment.CenterStart).widthIn(max = 138.dp),
-            )
-            Box(Modifier.align(Alignment.CenterEnd).offset(x = 10.dp).requiredSize(40.dp)) {
-                Box(
-                    Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                        if (!selecting) menu = true
-                    },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(painterResource(R.drawable.fluent_more_vertical_regular), "More", tint = Color(0xFFA0A0A0).copy(alpha = textAlpha), modifier = Modifier.size(26.dp))
-                }
-                KiroMenu(expanded = menu, onDismiss = { menu = false }, offset = DpOffset((-130).dp, 0.dp)) {
-                    KiroMenuItem("Series Info") { menu = false; onSeriesInfo() }
-                    KiroMenuItem("Share") { menu = false; onShare() }
-                    KiroMenuItem("Remove from History", HistoryRed) { menu = false; onRemove() }
-                }
-            }
-        }
-        Spacer(Modifier.height(12.5.dp))
+    EpisodeGridCard(
+        thumb = e.thumb ?: e.image, progress = e.progress(), watched = watched, seriesTitle = e.title, epName = epName,
+        language = "E${e.episode} • $language", selecting = selecting, selected = selected, onClick = onClick,
+    ) { close ->
+        KiroMenuItem("Series Info") { close(); onSeriesInfo() }
+        KiroMenuItem("Share") { close(); onShare() }
+        KiroMenuItem("Remove from History", HistoryRed) { close(); onRemove() }
     }
 }
-
-private fun Modifier.wrapCenter(): Modifier = this.then(Modifier.wrapContentHeight(Alignment.CenterVertically))

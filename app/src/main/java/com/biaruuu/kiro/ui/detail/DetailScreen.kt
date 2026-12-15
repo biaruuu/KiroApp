@@ -326,11 +326,17 @@ private fun DetailContent(
     var audioAsk by remember { mutableStateOf<Pair<List<String>, kotlinx.coroutines.CompletableDeferred<String?>>?>(null) }
     var replaceAsk by remember { mutableStateOf<Triple<String, String, kotlinx.coroutines.CompletableDeferred<Boolean>>?>(null) }
 
+    /** English Dub / Japanese Dub when the episode has them; a stream with neither (only the Filipino dub) is taken as it is. */
+    fun pickableAudios(found: List<com.biaruuu.kiro.data.stream.StreamSource>): List<String> {
+        val two = com.biaruuu.kiro.data.stream.DOWNLOAD_AUDIO_ORDER.filter { a -> found.any { it.audioName() == a } }
+        return if (two.isNotEmpty()) two else found.map { it.audioName() }.distinct().take(1)
+    }
+
     suspend fun resolveFor(episode: EpisodeInfo): List<com.biaruuu.kiro.data.stream.StreamSource> {
         val request = com.biaruuu.kiro.data.stream.StreamRequest(
             anime.id, episode.number, anime.displayTitle, anime.titleEnglish, anime.titleRomaji,
             anime.seasonYear, detail?.malId ?: 0, anime.episodes,
-        )
+        ).withWaitForDubs()
         return try {
             com.biaruuu.kiro.data.stream.StreamRepository.resolve(context, request)
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -348,7 +354,7 @@ private fun DetailContent(
         if (audios.size == 1) {
             if (pref != "Ask" && !quiet) {
                 com.biaruuu.kiro.ui.components.KiroToast.show(
-                    "${if (pref == "English") "English dub" else pref} isn't available. Downloading ${audios[0]}.",
+                    "${com.biaruuu.kiro.data.stream.audioLabel(pref)} isn't available. Downloading ${com.biaruuu.kiro.data.stream.audioLabel(audios[0])}.",
                     com.biaruuu.kiro.ui.components.KiroToast.Kind.Info,
                 )
             }
@@ -371,7 +377,7 @@ private fun DetailContent(
             return 1
         }
         val existing = downloads.firstOrNull { it.animeId == anime.id && it.episode == episode.number }
-        var audios = com.biaruuu.kiro.data.stream.DOWNLOAD_AUDIO_ORDER.filter { a -> found.any { it.audioName() == a } }
+        var audios = pickableAudios(found)
         if (changeAudio) {
             audios = audios.filter { it != existing?.audio }
             if (audios.isEmpty()) {
@@ -416,7 +422,7 @@ private fun DetailContent(
         downloadScope.launch {
             // One audio choice for the whole batch, based on what the first episode offers.
             val first = resolveFor(todo[0])
-            val audios = com.biaruuu.kiro.data.stream.DOWNLOAD_AUDIO_ORDER.filter { a -> first.any { it.audioName() == a } }
+            val audios = pickableAudios(first)
             val audio = chooseAudio(audios, quiet = false) ?: run {
                 if (audios.isEmpty()) com.biaruuu.kiro.ui.components.KiroToast.show("This episode isn't available to download right now.", com.biaruuu.kiro.ui.components.KiroToast.Kind.Error)
                 return@launch
@@ -428,7 +434,7 @@ private fun DetailContent(
                 if (r == 2) skipped++
             }
             if (skipped > 0) {
-                val name = if (audio == "English") "English dub" else audio
+                val name = com.biaruuu.kiro.data.stream.audioLabel(audio)
                 com.biaruuu.kiro.ui.components.KiroToast.show(
                     "$skipped episode${if (skipped == 1) " has" else "s have"} no $name and ${if (skipped == 1) "was" else "were"} skipped",
                     com.biaruuu.kiro.ui.components.KiroToast.Kind.Info,
@@ -1074,7 +1080,7 @@ private fun DetailContent(
     replaceAsk?.let { (old, new, answer) ->
         com.biaruuu.kiro.ui.components.KiroDialog(
             title = "Replace download?",
-            body = "Replace the $old download with $new?",
+            body = "Replace the ${com.biaruuu.kiro.data.stream.audioLabel(old)} download with ${com.biaruuu.kiro.data.stream.audioLabel(new)}?",
             confirmLabel = "Replace", confirmColor = KiroBlue,
             onCancel = { answer.complete(false); replaceAsk = null },
             onConfirm = { answer.complete(true); replaceAsk = null },

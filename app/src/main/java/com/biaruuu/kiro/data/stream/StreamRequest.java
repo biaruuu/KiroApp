@@ -14,6 +14,8 @@ public final class StreamRequest {
     private final int year;
     private final int malId;
     private final int totalEpisodes;
+    /** Downloads want both audios, so the lookup waits a little longer for a slower dub provider. */
+    private boolean waitForDubs;
 
     public StreamRequest(
             int animeId,
@@ -32,6 +34,16 @@ public final class StreamRequest {
         this.year = year;
         this.malId = malId;
         this.totalEpisodes = totalEpisodes;
+    }
+
+    public boolean isWaitForDubs() {
+        return waitForDubs;
+    }
+
+    @NonNull
+    public StreamRequest withWaitForDubs() {
+        this.waitForDubs = true;
+        return this;
     }
 
     public int getAnimeId() {

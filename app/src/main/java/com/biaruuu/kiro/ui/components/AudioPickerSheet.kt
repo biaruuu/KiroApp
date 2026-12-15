@@ -41,7 +41,7 @@ import com.biaruuu.kiro.ui.theme.KiroBlue
 import com.biaruuu.kiro.ui.theme.KiroSurface
 import kotlinx.coroutines.launch
 
-/** "Audio": pick Japanese, English or Filipino before an episode is downloaded. */
+/** "Audio": pick English Dub or Japanese Dub before an episode is downloaded. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AudioPickerSheet(options: List<String>, onPick: (String) -> Unit, onDismiss: () -> Unit) {
@@ -74,7 +74,7 @@ fun AudioPickerSheet(options: List<String>, onPick: (String) -> Unit, onDismiss:
                             Icon(painterResource(R.drawable.fluent_checkmark_regular), null, tint = KiroBlue, modifier = Modifier.size(26.dp))
                         }
                     }
-                    Text(name, color = Color.White, fontSize = 19.sp)
+                    Text(com.biaruuu.kiro.data.stream.audioLabel(name), color = Color.White, fontSize = 19.sp)
                 }
             }
             Spacer(Modifier.height(12.dp))

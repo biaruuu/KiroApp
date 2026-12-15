@@ -57,6 +57,7 @@ import com.biaruuu.kiro.ui.components.KiroToast
 import com.biaruuu.kiro.ui.components.fitSp
 import com.biaruuu.kiro.ui.theme.CrBody
 import com.biaruuu.kiro.ui.theme.CrBrand
+import com.biaruuu.kiro.ui.theme.KiroBlue
 
 private val DlRed = Color(0xFFE94529)
 private val DlDeleteRed = Color(0xFFEE4325)
@@ -109,31 +110,31 @@ internal fun DownloadsTab(
         if (series.isEmpty()) {
             ListsEmptyState(R.drawable.ic_empty_screen, "No downloads yet.", "Download episodes to watch offline.", null)
         } else {
-            // ---- Manage / Cancel row: 47 dp, same as History ----
-            Box(Modifier.fillMaxWidth().height(47.dp)) {
-                Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).width(80.dp).height(47.dp)) {
+            // ---- Manage block: 51.5 dp from the tab divider to the first poster, no second divider ----
+            // Manage ink: right edge 22.5 dp from the screen edge, vertical centre 27.5 dp below the tab divider.
+            Box(Modifier.fillMaxWidth().height(51.5.dp)) {
+                Box(Modifier.align(Alignment.TopEnd).padding(top = 17.5.dp, end = 21.5.dp).width(46.dp).height(20.dp)) {
                     Text(
-                        if (selecting) "Cancel" else "Manage", color = Color.White, fontFamily = CrBody, fontWeight = FontWeight.Bold,
-                        fontSize = fitSp("Manage", 47.5f, CrBody, FontWeight.Bold),
-                        modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)
+                        if (selecting) "Cancel" else "Manage", color = KiroBlue, fontFamily = CrBody, fontWeight = FontWeight.Bold,
+                        fontSize = fitSp("Manage", 42.5f, CrBody, FontWeight.Bold), lineHeight = 20.sp,
+                        modifier = Modifier.align(Alignment.CenterEnd)
                             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                                 if (selecting) leave() else manage = true
                             },
                     )
-                    KiroMenu(expanded = manage, onDismiss = { manage = false }, offset = DpOffset((-116).dp, (-11.5).dp)) {
+                    KiroMenu(expanded = manage, onDismiss = { manage = false }, offset = DpOffset((-150).dp, (-6).dp)) {
                         KiroMenuItem("Select") { manage = false; selecting = true }
                         KiroMenuItem("Delete All Downloads", DlRed) { manage = false; deleteIds = series.map { it.animeId } }
                     }
                 }
             }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(ListDivider))
 
-            val titleSp = fitSp("Jujutsu Kaisen", 89f, CrBody, FontWeight.Normal)
-            val subSp = fitSp("2 Episodes", 59f, CrBody, FontWeight.Normal)
+            val titleSp = fitSp("Jujutsu Kaisen", 94f, CrBody, FontWeight.Normal)
+            val subSp = fitSp("2 Episodes", 63.5f, CrBody, FontWeight.Normal)
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(0.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
@@ -181,8 +182,8 @@ private fun DownloadCard(
         Modifier.fillMaxWidth()
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
     ) {
-        // 160 x 237 dp poster (measured 242 x 357 px in the reference)
-        Box(Modifier.fillMaxWidth().aspectRatio(160f / 237f).clip(RoundedCornerShape(2.dp)).background(Color(0xFF1B1B20))) {
+        // 2:3 poster (reference 242 x 361 px at 1.379 px/dp)
+        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(2.dp)).background(Color(0xFF1B1B20))) {
             AsyncImage(model = s.poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             if (dim) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)))
             if (selecting) {
@@ -196,26 +197,26 @@ private fun DownloadCard(
                 }
             }
         }
-        Spacer(Modifier.height(11.dp))
+        Spacer(Modifier.height(9.dp))
         Text(
             s.title, color = Color.White.copy(alpha = alpha), fontFamily = CrBody, fontSize = titleSp, lineHeight = 20.sp,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().height(20.dp),
         )
-        Spacer(Modifier.height(2.5.dp))
+        Spacer(Modifier.height(5.5.dp))
         Box(Modifier.fillMaxWidth().height(20.dp)) {
             Text(
                 "${s.count} ${if (s.count == 1) "Episode" else "Episodes"}", color = DlMuted.copy(alpha = alpha), fontFamily = CrBody,
                 fontSize = subSp, lineHeight = 20.sp, maxLines = 1, modifier = Modifier.align(Alignment.CenterStart),
             )
-            // ⋮ centre is 14 dp from the card's right edge
-            Box(Modifier.align(Alignment.CenterEnd).offset(x = 6.dp).requiredSize(40.dp)) {
+            // ⋮ centre is 15.6 dp from the card's right edge
+            Box(Modifier.align(Alignment.CenterEnd).offset(x = 4.4.dp).requiredSize(40.dp)) {
                 Box(
                     Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                         if (!selecting) menu = true
                     },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(painterResource(R.drawable.fluent_more_vertical_regular), "More", tint = DlMuted.copy(alpha = alpha), modifier = Modifier.size(26.dp))
+                    Icon(painterResource(R.drawable.fluent_more_vertical_regular), "More", tint = DlMuted.copy(alpha = alpha), modifier = Modifier.size(23.dp))
                 }
                 KiroMenu(expanded = menu, onDismiss = { menu = false }, offset = DpOffset((-130).dp, 0.dp)) {
                     KiroMenuItem("Open") { menu = false; onOpen() }
@@ -223,6 +224,6 @@ private fun DownloadCard(
                 }
             }
         }
-        Spacer(Modifier.height(14.5.dp))
+        Spacer(Modifier.height(16.dp))
     }
 }

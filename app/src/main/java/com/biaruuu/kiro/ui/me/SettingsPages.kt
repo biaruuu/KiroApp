@@ -211,7 +211,7 @@ private fun DownloadPage() {
         com.biaruuu.kiro.data.Downloads.applyRequirements(context)
     }
     ChevronRow("Video quality", quality) { sheet = true }
-    ChevronRow("Download audio", if (audio == "Ask") "Ask every time" else audio) { audioSheet = true }
+    ChevronRow("Download audio", if (audio == "Ask") "Ask every time" else com.biaruuu.kiro.data.stream.audioLabel(audio)) { audioSheet = true }
     ChevronRow("Storage limit", if (limit == 0) "No limit" else "$limit GB") { limitSheet = true }
     Text(
         "Downloads use ${formatBytes(usedBytes)}" + if (limit > 0) " of $limit GB" else "",
@@ -257,7 +257,7 @@ private fun DownloadPage() {
                                 Icon(painterResource(R.drawable.fluent_checkmark_regular), null, tint = Color.White, modifier = Modifier.size(26.dp))
                             }
                         }
-                        Text(if (a == "Ask") "Ask every time" else a, color = KiroText, fontSize = 19.sp)
+                        Text(if (a == "Ask") "Ask every time" else com.biaruuu.kiro.data.stream.audioLabel(a), color = KiroText, fontSize = 19.sp)
                     }
                 }
             }

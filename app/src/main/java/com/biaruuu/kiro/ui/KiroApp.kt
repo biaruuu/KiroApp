@@ -407,6 +407,7 @@ private fun KiroScaffold() {
                     onContinue = { id, ep -> openRoute("p:$id:$ep") },
                     refreshKey = backStack.size,
                     onOpenDownloads = { backStack.add("dl:$it") },
+                    onOpenQueue = { backStack.add("dq") },
                     openDownloadsKey = openDownloadsKey,
                     onOpenRoute = { backStack.add(it) },
                     onSearch = { backStack.clear(); selectTab(TAB_SEARCH) },
@@ -444,6 +445,8 @@ private fun KiroScaffold() {
             com.biaruuu.kiro.ui.components.PageTopBar("", onBack = { popTop() })
             com.biaruuu.kiro.ui.schedule.ScheduleScreen(onAnimeClick = onAnimeClick, modifier = Modifier.weight(1f))
         }
+    } else if (top == "dq") {
+        com.biaruuu.kiro.ui.library.DownloadQueueScreen(onBack = { popTop() }, modifier = Modifier.fillMaxSize())
     } else if (top == "room") {
         com.biaruuu.kiro.ui.party.PartyRoomScreen(
             onBack = { popTop() },

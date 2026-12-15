@@ -34,6 +34,8 @@ public final class StreamResolver {
     private static final long PROVIDER_GRACE_MS = 2000L;
     /** ...and only this long when the first answer is already sharp (1080p+ and quick). */
     private static final long PROVIDER_GRACE_FAST_MS = 700L;
+    /** A download lookup waits this long after the first subbed stream for an English dub to show up. */
+    private static final long DUB_WAIT_MS = 12_000L;
     private static final int PROBE_TIMEOUT_S = 5;
     private static final long CACHE_TTL_MS = 4 * 60_000L;
 
@@ -64,9 +66,14 @@ public final class StreamResolver {
         return r.getAnimeId() + ":" + r.getEpisode();
     }
 
+    private static String thoroughKey(StreamRequest r) {
+        return key(r) + ":d";
+    }
+
     /** Throws away the saved answer for this episode (use before retrying a failed one). */
     public static void forget(int animeId, int episode) {
         CACHE.remove(animeId + ":" + episode);
+        CACHE.remove(animeId + ":" + episode + ":d");
     }
 
     private StreamResolver() {
@@ -81,7 +88,7 @@ public final class StreamResolver {
         final Context app = context.getApplicationContext();
         POOL.execute(() -> {
             try {
-                Cached hit = CACHE.get(key(request));
+                Cached hit = CACHE.get(request.isWaitForDubs() ? thoroughKey(request) : key(request));
                 if (hit != null && System.currentTimeMillis() - hit.at < CACHE_TTL_MS && filesStillThere(hit.sources)) {
                     if (!cancelled.get()) {
                         callback.onSuccess(hit.sources);
@@ -90,7 +97,11 @@ public final class StreamResolver {
                 }
                 List<StreamSource> ranked = run(app, request);
                 if (!ranked.isEmpty()) {
-                    CACHE.put(key(request), new Cached(System.currentTimeMillis(), ranked));
+                    Cached fresh = new Cached(System.currentTimeMillis(), ranked);
+                    CACHE.put(key(request), fresh);
+                    if (request.isWaitForDubs()) {
+                        CACHE.put(thoroughKey(request), fresh);
+                    }
                 }
                 if (!cancelled.get()) {
                     callback.onSuccess(ranked);
@@ -128,7 +139,8 @@ public final class StreamResolver {
             pending.add(done.submit(() -> p.resolve(request)));
         }
         List<StreamSource> candidates = new ArrayList<>();
-        long deadline = System.currentTimeMillis() + PROVIDER_TIMEOUT_S * 1000L;
+        final long startedAt = System.currentTimeMillis();
+        long deadline = startedAt + PROVIDER_TIMEOUT_S * 1000L;
         int remaining = pending.size();
         try {
             while (remaining > 0) {
@@ -152,6 +164,25 @@ public final class StreamResolver {
                         }
                     }
                     // (The instant Filipino dub does not start the clock: the subbed streams are the default.)
+                    if (request.isWaitForDubs()) {
+                        // Downloads: give a slower English dub time to arrive before cutting the others off.
+                        boolean anySub = false;
+                        boolean anyDub = false;
+                        for (StreamSource c : candidates) {
+                            if (!c.isDub()) {
+                                anySub = true;
+                            } else if (!c.getProviderName().startsWith("Filipino")) {
+                                anyDub = true;
+                            }
+                        }
+                        if (anySub && !anyDub) {
+                            deadline = Math.min(deadline, startedAt + DUB_WAIT_MS);
+                            continue;
+                        }
+                        if (anySub && anyDub) {
+                            deadline = Math.min(deadline, System.currentTimeMillis() + PROVIDER_GRACE_MS);
+                        }
+                    }
                     if (subbed) {
                         // Something playable is in: the others get a short chance to beat it, no more.
                         boolean sharp = false;

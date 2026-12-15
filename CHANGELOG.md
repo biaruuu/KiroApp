@@ -1,3 +1,11 @@
+## [1.0.65]
+
+- Downloads: you now pick English Dub or Japanese Dub (only the ones the episode has). Downloads are saved with the audio you picked, and the lookup waits a little longer so a slower English dub can show up.
+- Downloads tab: closer to the reference. Posters are 2:3 with a 10 dp gap, bigger titles, and "Manage" is in the accent colour.
+- Tapping a series in Downloads opens a page that looks like History: the same cards with the episode name, "E1 • Dub English | Sub", the Watched tag and progress, Manage > Select / Delete All Downloads, and a ⋮ menu (Series Info, Share, Delete Download).
+- The download queue is now its own page (instead of a pop-up sheet) with a strip on top of Downloads showing a progress ring, speed and time left. Rows show the episode, status and a ⋮ menu (Pause, Download First, Move Up/Down, Cancel Download, Retry). The queue design is a guess: no reference screenshot.
+- Test build: not yet checked on a device.
+
 ## [1.0.64]
 
 - My Lists > Downloads now shows your downloaded series as a two-column poster grid with "N Episodes" under each title, like the reference. Newest download first.

@@ -96,6 +96,7 @@ fun LibraryScreen(
     refreshKey: Int,
     modifier: Modifier = Modifier,
     onOpenDownloads: (Int) -> Unit = {},
+    onOpenQueue: () -> Unit = {},
     openDownloadsKey: Int = 0,
     onOpenRoute: (String) -> Unit = {},
     onSearch: () -> Unit = {},
@@ -107,7 +108,6 @@ fun LibraryScreen(
     LaunchedEffect(openDownloadsKey) { if (openDownloadsKey > 0) pager.scrollToPage(TAB_DOWNLOADS) }
     val scope = rememberCoroutineScope()
     var version by remember { mutableIntStateOf(0) }
-    var showQueue by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<Confirm?>(null) }
 
     val cloud by com.biaruuu.kiro.data.CloudSync.version.collectAsState()
@@ -315,14 +315,12 @@ fun LibraryScreen(
                 else -> DownloadsTab(
                     active = pager.currentPage == TAB_DOWNLOADS,
                     onOpenDownloads = onOpenDownloads,
-                    onOpenQueue = { showQueue = true },
+                    onOpenQueue = onOpenQueue,
                     onChanged = { version++ },
                 )
             }
         }
     }
-
-    if (showQueue) DownloadQueueSheet(onDismiss = { showQueue = false })
 
     confirm?.let { c ->
         com.biaruuu.kiro.ui.components.KiroDialog(
