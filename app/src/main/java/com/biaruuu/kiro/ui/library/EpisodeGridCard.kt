@@ -129,8 +129,8 @@ internal fun EpisodeGridCard(
                 }
             }
         }
-        // Text block: series title, episode title (up to 2 lines, 20 dp apart), then the language line with the menu.
-        // One line of the episode title is the 167.5 dp card; a second line makes the card 20 dp taller.
+        // Text block: series title, episode title (one line, 20 dp apart), then the language line with the menu.
+        // The episode title is always one line, so every card is the same height.
         Spacer(Modifier.height(4.dp))
         Text(
             seriesName(seriesTitle), color = Color(0xFFA0A0A0).copy(alpha = textAlpha), fontFamily = CrBody, fontSize = seriesSp,
@@ -139,7 +139,7 @@ internal fun EpisodeGridCard(
         Spacer(Modifier.height(1.dp))
         Text(
             epName, color = Color.White.copy(alpha = textAlpha), fontFamily = CrBody, fontSize = epSp,
-            maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp, modifier = Modifier.fillMaxWidth().heightIn(min = 20.dp),
+            maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp, modifier = Modifier.fillMaxWidth().height(20.dp).wrapCenter(),
         )
         Box(Modifier.fillMaxWidth().height(20.dp).offset(y = (-1).dp)) {
             Text(

@@ -199,24 +199,11 @@ internal fun HistoryTab(
     }
 
     Column(Modifier.fillMaxSize()) {
-        // ---- Manage / Cancel row: 47 dp between two #242529 dividers ----
-        Box(Modifier.fillMaxWidth().height(47.dp)) {
-            Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).width(80.dp).fillMaxHeight48()) {
-                Text(
-                    if (selecting) "Cancel" else "Manage", color = Color.White, fontFamily = CrBody, fontWeight = FontWeight.Bold,
-                    fontSize = fitSp("Manage", 47.5f, CrBody, FontWeight.Bold),
-                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                            if (selecting) leave() else manage = true
-                        },
-                )
-                KiroMenu(expanded = manage, onDismiss = { manage = false }, offset = DpOffset((-116).dp, (-11.5).dp)) {
-                    KiroMenuItem("Select") { manage = false; selecting = true }
-                    KiroMenuItem("Clear History", HistoryRed) { manage = false; confirmClear = true }
-                }
-            }
+        // ---- Manage / Cancel row: 47 dp between two #242529 dividers (shared row) ----
+        ManageRow(selecting, manage, { manage = it }, { leave() }) {
+            KiroMenuItem("Select") { manage = false; selecting = true }
+            KiroMenuItem("Clear History", HistoryRed) { manage = false; confirmClear = true }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(ListDivider))
 
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),

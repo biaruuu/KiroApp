@@ -110,30 +110,17 @@ internal fun DownloadsTab(
         if (series.isEmpty()) {
             ListsEmptyState(R.drawable.ic_empty_screen, "No downloads yet.", "Download episodes to watch offline.", null)
         } else {
-            // ---- Manage block: 51.5 dp from the tab divider to the first poster, no second divider ----
-            // Manage ink: right edge 22.5 dp from the screen edge, vertical centre 27.5 dp below the tab divider.
-            Box(Modifier.fillMaxWidth().height(51.5.dp)) {
-                Box(Modifier.align(Alignment.TopEnd).padding(top = 17.5.dp, end = 21.5.dp).width(46.dp).height(20.dp)) {
-                    Text(
-                        if (selecting) "Cancel" else "Manage", color = KiroBlue, fontFamily = CrBody, fontWeight = FontWeight.Bold,
-                        fontSize = fitSp("Manage", 42.5f, CrBody, FontWeight.Bold), lineHeight = 20.sp,
-                        modifier = Modifier.align(Alignment.CenterEnd)
-                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                                if (selecting) leave() else manage = true
-                            },
-                    )
-                    KiroMenu(expanded = manage, onDismiss = { manage = false }, offset = DpOffset((-150).dp, (-6).dp)) {
-                        KiroMenuItem("Select") { manage = false; selecting = true }
-                        KiroMenuItem("Delete All Downloads", DlRed) { manage = false; deleteIds = series.map { it.animeId } }
-                    }
-                }
+            // ---- Manage / Cancel row: shared with History (white, 47 dp, divider below) ----
+            ManageRow(selecting, manage, { manage = it }, { leave() }) {
+                KiroMenuItem("Select") { manage = false; selecting = true }
+                KiroMenuItem("Delete All Downloads", DlRed) { manage = false; deleteIds = series.map { it.animeId } }
             }
 
             val titleSp = fitSp("Jujutsu Kaisen", 94f, CrBody, FontWeight.Normal)
             val subSp = fitSp("2 Episodes", 63.5f, CrBody, FontWeight.Normal)
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(0.dp),
                 modifier = Modifier.fillMaxSize(),

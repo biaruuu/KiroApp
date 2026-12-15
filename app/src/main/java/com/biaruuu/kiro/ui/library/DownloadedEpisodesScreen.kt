@@ -92,24 +92,11 @@ fun DownloadedEpisodesScreen(
             Column(Modifier.weight(1f)) {
                 ListsPageHeader(title = title, back = true, onClose = { if (selecting) leave() else onBack() })
 
-                // ---- Manage / Cancel row: 47 dp, same as History ----
-                Box(Modifier.fillMaxWidth().height(47.dp)) {
-                    Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).width(80.dp).height(47.dp)) {
-                        Text(
-                            if (selecting) "Cancel" else "Manage", color = KiroBlue, fontFamily = CrBody, fontWeight = FontWeight.Bold,
-                            fontSize = fitSp("Manage", 47.5f, CrBody, FontWeight.Bold),
-                            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)
-                                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                                    if (selecting) leave() else manage = true
-                                },
-                        )
-                        KiroMenu(expanded = manage, onDismiss = { manage = false }, offset = DpOffset((-116).dp, (-11.5).dp)) {
-                            KiroMenuItem("Select") { manage = false; selecting = true }
-                            KiroMenuItem("Delete All Downloads", EpRed) { manage = false; deleteEps = episodes.map { it.episode } }
-                        }
-                    }
+                // ---- Manage / Cancel row: shared with History ----
+                ManageRow(selecting, manage, { manage = it }, { leave() }) {
+                    KiroMenuItem("Select") { manage = false; selecting = true }
+                    KiroMenuItem("Delete All Downloads", EpRed) { manage = false; deleteEps = episodes.map { it.episode } }
                 }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(ListDivider))
 
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),

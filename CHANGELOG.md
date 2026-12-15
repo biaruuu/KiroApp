@@ -1,3 +1,10 @@
+## [1.0.66]
+
+- Downloads tab: "Manage" is white like on History, and the divider line under it is back, so the posters start at the same height as History.
+- The Manage row is now one shared piece used by History, Downloads and the downloaded-episodes page, so they stay identical (the episodes page had a blue Manage too; it is white now).
+- Episode names on History and Downloads cards are always one line (cut with "..." when long), so every card is the same height and the grid fits.
+- Test build: not yet checked on a device.
+
 ## [1.0.65]
 
 - Downloads: you now pick English Dub or Japanese Dub (only the ones the episode has). Downloads are saved with the audio you picked, and the lookup waits a little longer so a slower English dub can show up.

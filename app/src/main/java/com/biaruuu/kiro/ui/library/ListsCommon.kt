@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,10 +40,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.biaruuu.kiro.R
+import com.biaruuu.kiro.ui.components.KiroMenu
 import com.biaruuu.kiro.ui.components.fitSp
 import com.biaruuu.kiro.ui.i18n.Text
 import com.biaruuu.kiro.ui.theme.CrBody
@@ -229,4 +233,27 @@ internal fun PosterRow(
         }
         DotsMenu(menu, Modifier.align(Alignment.TopEnd).padding(top = 53.dp, end = 20.dp))
     }
+}
+
+
+/**
+ * Manage / Cancel row shared by History, Downloads and the downloaded-episodes page:
+ * 47 dp row, white Bold text, then a 1 dp #242529 divider. Menu items go in [menu].
+ */
+@Composable
+internal fun ManageRow(selecting: Boolean, expanded: Boolean, onToggleMenu: (Boolean) -> Unit, onCancel: () -> Unit, menu: @Composable ColumnScope.() -> Unit) {
+    Box(Modifier.fillMaxWidth().height(47.dp)) {
+        Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).width(80.dp).height(47.dp)) {
+            Text(
+                if (selecting) "Cancel" else "Manage", color = Color.White, fontFamily = CrBody, fontWeight = FontWeight.Bold,
+                fontSize = fitSp("Manage", 47.5f, CrBody, FontWeight.Bold),
+                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                        if (selecting) onCancel() else onToggleMenu(true)
+                    },
+            )
+            KiroMenu(expanded = expanded, onDismiss = { onToggleMenu(false) }, offset = DpOffset((-116).dp, (-11.5).dp), content = menu)
+        }
+    }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(ListDivider))
 }
