@@ -46,6 +46,45 @@ data class FeedState(
     val loaded: Boolean = false,
 )
 
+/** One anime season, e.g. WINTER 2027. */
+data class SimSeason(val season: String, val year: Int) {
+    val label: String get() = season.lowercase().replaceFirstChar { it.uppercase() } + " " + year
+
+    /** The season after this one. */
+    fun next(): SimSeason = when (season) {
+        "WINTER" -> SimSeason("SPRING", year)
+        "SPRING" -> SimSeason("SUMMER", year)
+        "SUMMER" -> SimSeason("FALL", year)
+        else -> SimSeason("WINTER", year + 1)
+    }
+
+    fun previous(): SimSeason = when (season) {
+        "WINTER" -> SimSeason("FALL", year - 1)
+        "SPRING" -> SimSeason("WINTER", year)
+        "SUMMER" -> SimSeason("SPRING", year)
+        else -> SimSeason("SUMMER", year)
+    }
+
+    companion object {
+        /** The season that today falls in (Jan-Mar winter, Apr-Jun spring, Jul-Sep summer, Oct-Dec fall). */
+        fun current(today: java.time.LocalDate = java.time.LocalDate.now()): SimSeason = SimSeason(
+            when (today.monthValue) { in 1..3 -> "WINTER"; in 4..6 -> "SPRING"; in 7..9 -> "SUMMER"; else -> "FALL" },
+            today.year,
+        )
+
+        /** Next season first, then the current one and back to Winter 2020. */
+        fun options(today: java.time.LocalDate = java.time.LocalDate.now()): List<SimSeason> {
+            val out = ArrayList<SimSeason>()
+            var s = current(today).next()
+            while (s.year >= 2020) {
+                out.add(s)
+                s = s.previous()
+            }
+            return out
+        }
+    }
+}
+
 /** A title with a new episode: when it aired and which episode (the "New" list). */
 data class NewItem(val anime: Anime, val airedAtSec: Long, val episode: Int)
 
@@ -152,6 +191,19 @@ class SearchViewModel : ViewModel() {
     val simulcasts: StateFlow<FeedState> = _sim.asStateFlow()
     private var simJob: Job? = null
 
+    private val _simSeason = MutableStateFlow(SimSeason.current().next())
+    /** The season shown in the Simulcasts tab (the next season by default, like the reference). */
+    val simSeason: StateFlow<SimSeason> = _simSeason.asStateFlow()
+    private var simAutoFallbackDone = false
+
+    fun setSimSeason(s: SimSeason) {
+        simAutoFallbackDone = true
+        if (_simSeason.value == s) return
+        _simSeason.value = s
+        _sim.value = FeedState()
+        fetchSimulcasts(1)
+    }
+
     fun loadSimulcasts(force: Boolean = false) {
         val cur = _sim.value
         if (!force && (cur.loaded || cur.loading)) return
@@ -169,7 +221,17 @@ class SearchViewModel : ViewModel() {
         simJob = viewModelScope.launch {
             _sim.update { if (page == 1) it.copy(loading = true, error = null) else it.copy(loadingMore = true, error = null) }
             try {
-                val r = AniListRepository.search("", null, SortOrder.POPULARITY, page, null, listOf("RELEASING"))
+                val s = _simSeason.value
+                val r = AniListRepository.search(
+                    "", null, SortOrder.POPULARITY, page, listOf("TV", "TV_SHORT", "ONA"), null, s.season, s.year,
+                )
+                // The next season can still be empty: fall back to the current one once.
+                if (page == 1 && r.items.isEmpty() && !simAutoFallbackDone) {
+                    simAutoFallbackDone = true
+                    _simSeason.value = SimSeason.current()
+                    fetchSimulcasts(1)
+                    return@launch
+                }
                 _sim.update { cur ->
                     val seen = cur.items.mapTo(HashSet()) { it.id }
                     val merged = if (page == 1) r.items else cur.items + r.items.filter { it.id !in seen }

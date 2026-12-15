@@ -451,6 +451,8 @@ private fun KiroScaffold() {
         com.biaruuu.kiro.ui.library.DownloadQueueScreen(onBack = { popTop() }, modifier = Modifier.fillMaxSize())
     } else if (top == "bsort") {
         com.biaruuu.kiro.ui.library.BrowseSortPage(onBack = { popTop() })
+    } else if (top == "bseason") {
+        com.biaruuu.kiro.ui.library.BrowseSeasonsPage(onBack = { popTop() })
     } else if (top == "bfilter") {
         com.biaruuu.kiro.ui.library.BrowseFilterPage(onBack = { popTop() })
     } else if (top == "room") {

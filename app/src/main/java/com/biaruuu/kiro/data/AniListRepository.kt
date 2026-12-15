@@ -36,8 +36,9 @@ object AniListRepository {
     suspend fun search(
         query: String, genre: String?, sort: SortOrder, page: Int,
         formats: List<String>? = null, statuses: List<String>? = null,
+        season: String? = null, seasonYear: Int = 0,
     ): SearchResult =
-        await<SearchResult> { callback -> AniListApi.search(query, genre, sort, page, formats, statuses, callback) }
+        await<SearchResult> { callback -> AniListApi.search(query, genre, sort, page, formats, statuses, season, seasonYear, callback) }
 
     // Kept for the whole session: reopening an anime shows instantly, then refreshes.
     private val detailCache = java.util.concurrent.ConcurrentHashMap<Int, AnimeDetail>()

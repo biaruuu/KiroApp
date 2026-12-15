@@ -6,13 +6,14 @@ import androidx.annotation.Nullable;
 /** Title logo, score and age rating of an anime, from TMDB. Any part can be missing. */
 public final class TmdbMeta {
 
-    public static final TmdbMeta EMPTY = new TmdbMeta(null, 0.0, null, null, null);
+    public static final TmdbMeta EMPTY = new TmdbMeta(null, 0.0, null, null, null, null);
 
     @Nullable private final String logoUrl;
     private final double rating;
     @Nullable private final String certification;
     @Nullable private final String posterUrl;
     @Nullable private final String cardPosterUrl;
+    @Nullable private final String textlessCardUrl;
 
     public TmdbMeta(@Nullable String logoUrl, double rating, @Nullable String certification, @Nullable String posterUrl) {
         this(logoUrl, rating, certification, posterUrl, null);
@@ -20,6 +21,12 @@ public final class TmdbMeta {
 
     public TmdbMeta(@Nullable String logoUrl, double rating, @Nullable String certification,
                     @Nullable String posterUrl, @Nullable String cardPosterUrl) {
+        this(logoUrl, rating, certification, posterUrl, cardPosterUrl, null);
+    }
+
+    public TmdbMeta(@Nullable String logoUrl, double rating, @Nullable String certification,
+                    @Nullable String posterUrl, @Nullable String cardPosterUrl, @Nullable String textlessCardUrl) {
+        this.textlessCardUrl = textlessCardUrl;
         this.cardPosterUrl = cardPosterUrl;
         this.posterUrl = posterUrl;
         this.logoUrl = logoUrl;
@@ -43,6 +50,12 @@ public final class TmdbMeta {
     @Nullable
     public String getCardPosterUrl() {
         return cardPosterUrl;
+    }
+
+    /** Best poster with no title drawn in (medium size), to put the title logo over, or null. */
+    @Nullable
+    public String getTextlessCardUrl() {
+        return textlessCardUrl;
     }
 
     /** Community score out of 10 (0 when unknown). */

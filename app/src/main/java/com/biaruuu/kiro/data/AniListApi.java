@@ -124,11 +124,13 @@ public final class AniListApi {
 
     private static final String SEARCH_QUERY =
             "query Search($search: String, $genre: String, $page: Int, $perPage: Int,"
-                    + " $sort: [MediaSort], $statusIn: [MediaStatus], $formatIn: [MediaFormat]) {"
+                    + " $sort: [MediaSort], $statusIn: [MediaStatus], $formatIn: [MediaFormat],"
+                    + " $season: MediaSeason, $seasonYear: Int) {"
                     + " Page(page: $page, perPage: $perPage) {"
                     + " pageInfo { hasNextPage total }"
                     + " media(type: ANIME, search: $search, genre: $genre, sort: $sort,"
-                    + " status_in: $statusIn, format_in: $formatIn, isAdult: false) { ...M } } } "
+                    + " status_in: $statusIn, format_in: $formatIn, season: $season, seasonYear: $seasonYear,"
+                    + " isAdult: false) { ...M } } } "
                     + MEDIA_FIELDS;
 
     private static final java.util.concurrent.ExecutorService IO =
@@ -272,6 +274,21 @@ public final class AniListApi {
             @Nullable List<String> formats,
             @Nullable List<String> statuses,
             @NonNull Callback<SearchResult> callback) {
+        return search(query, genre, sort, page, formats, statuses, null, 0, callback);
+    }
+
+    /** Same again, limited to one anime season ([season] WINTER / SPRING / SUMMER / FALL, [seasonYear] its year). */
+    @NonNull
+    public static Cancelable search(
+            @NonNull String query,
+            @Nullable String genre,
+            @NonNull SortOrder sort,
+            int page,
+            @Nullable List<String> formats,
+            @Nullable List<String> statuses,
+            @Nullable String season,
+            int seasonYear,
+            @NonNull Callback<SearchResult> callback) {
         String text = query.trim();
         JSONObject variables = new JSONObject();
         try {
@@ -302,6 +319,10 @@ public final class AniListApi {
             }
             if (statuses != null && !statuses.isEmpty()) {
                 variables.put("statusIn", new JSONArray(statuses));
+            }
+            if (season != null && !season.isEmpty() && seasonYear > 0) {
+                variables.put("season", season);
+                variables.put("seasonYear", seasonYear);
             }
         } catch (JSONException e) {
             callback.onError(e);

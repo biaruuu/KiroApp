@@ -1,3 +1,9 @@
+## [1.0.70]
+
+- Posters in Browse and in your Watchlist (and Kirolists) now show the show's title logo from TMDB over the artwork. Shows TMDB has no logo for use TMDB's English poster, or the plain cover.
+- Simulcasts is now organised by season: a "Fall 2026" style header on top opens a Seasons list, and the tab shows that season's series.
+- Test build: not yet checked on a device.
+
 ## [1.0.69]
 
 - Browse posters now show the show's title artwork when TMDB has it: its English poster, or the title logo over the cover. Shows without a match keep the plain cover.

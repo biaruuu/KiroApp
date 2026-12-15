@@ -188,6 +188,7 @@ internal fun PosterRow(
     saved: Boolean? = null,
     onHeart: () -> Unit = {},
     onLongClick: (() -> Unit)? = null,
+    art: com.biaruuu.kiro.data.Anime? = null,
     onClick: () -> Unit,
 ) {
     Box(
@@ -197,7 +198,12 @@ internal fun PosterRow(
                 onClick = onClick, onLongClick = onLongClick,
             ),
     ) {
-        AsyncImage(
+        if (art != null) {
+            com.biaruuu.kiro.ui.components.TitleArtPoster(
+                art, Modifier.padding(start = 16.dp).size(width = 78.dp, height = 117.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF1C1C1E)),
+                contentDescription = title,
+            )
+        } else AsyncImage(
             model = poster.ifEmpty { null }, contentDescription = title, contentScale = ContentScale.Crop,
             modifier = Modifier.padding(start = 16.dp).size(width = 78.dp, height = 117.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF1C1C1E)),
         )

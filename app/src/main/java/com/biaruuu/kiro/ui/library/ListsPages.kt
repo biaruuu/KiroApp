@@ -516,6 +516,7 @@ fun KirolistPage(
                 items(list.items, key = { it.id }) { it ->
                     PosterRow(
                         title = it.title, poster = it.poster, subtitle = null, dubbed = null,
+                        art = com.biaruuu.kiro.data.Anime(it.id, it.title, it.title, null, it.poster, null, null, null, null, 0, 0, null, 0, emptyList(), null),
                         menu = listOf(
                             MenuAction("Remove from Kirolist") {
                                 KiroListStore.remove(context, list.id, it.id)
@@ -593,6 +594,37 @@ fun AddToKirolistSheet(animeId: Int, title: String, poster: String, onDismiss: (
                 Icon(painterResource(R.drawable.fluent_add_regular), null, tint = KiroBlue, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(16.dp))
                 Text("Create New List", color = KiroBlue, fontFamily = CrBrand, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            }
+        }
+    }
+}
+
+
+/** Browse > Simulcasts > season picker: the season list, newest first; the shown one is in blue. */
+@Composable
+fun BrowseSeasonsPage(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: com.biaruuu.kiro.ui.search.SearchViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
+) {
+    val current by viewModel.simSeason.collectAsState()
+    val options = remember { com.biaruuu.kiro.ui.search.SimSeason.options() }
+    val sp = fitSp("Winter 2027", 89.5f, CrBody, FontWeight.Normal)
+    var done by remember { mutableStateOf(false) }
+    val back = { if (!done) { done = true; onBack() } }
+    Column(modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding()) {
+        ListsPageHeader("Seasons", onClose = { back() }, divider = true, titleFit = "Seasons" to 79f)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            options.forEach { o ->
+                Box(
+                    Modifier.fillMaxWidth().height(49.dp).clickable {
+                        if (!done) viewModel.setSimSeason(o)
+                        back()
+                    }.padding(start = 16.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text(o.label, color = if (o == current) KiroBlue else Color.White, fontFamily = CrBody, fontSize = sp, maxLines = 1)
+                }
             }
         }
     }

@@ -272,6 +272,7 @@ fun LibraryScreen(
                                     PosterRow(
                                         modifier = Modifier.animateItem(),
                                         title = r.title, poster = r.poster, subtitle = r.subtitle,
+                                        art = com.biaruuu.kiro.data.Anime(r.id, r.title, r.title, null, r.poster, null, null, null, null, 0, 0, r.format.ifEmpty { null }, 0, emptyList(), null),
                                         dubbed = r.id in dubIds,
                                         saved = heart,
                                         onHeart = {

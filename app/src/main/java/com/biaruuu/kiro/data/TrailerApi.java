@@ -189,12 +189,14 @@ public final class TrailerApi {
         if (art == null && !d.optString("poster_path", "").isEmpty()) art = d.optString("poster_path");
         String cert = movie ? movieCertification(d) : tvCertification(d);
         String cardArt = images != null ? bestEnglish(images.optJSONArray("posters")) : null;
+        String plain = images != null ? firstTextless(images.optJSONArray("posters"), 0.0) : null;
         TmdbMeta meta = new TmdbMeta(
                 logo != null ? "https://image.tmdb.org/t/p/w500" + logo : null,
                 d.optDouble("vote_average", 0.0),
                 cert,
                 art == null ? null : "https://image.tmdb.org/t/p/original" + art,
-                cardArt == null ? null : "https://image.tmdb.org/t/p/w500" + cardArt);
+                cardArt == null ? null : "https://image.tmdb.org/t/p/w500" + cardArt,
+                plain == null ? null : "https://image.tmdb.org/t/p/w500" + plain);
         META.put(anime.getId(), meta);
         return meta;
     }

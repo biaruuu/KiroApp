@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
@@ -58,7 +57,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Path
@@ -81,7 +79,6 @@ import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.biaruuu.kiro.R
 import com.biaruuu.kiro.data.Anime
 import com.biaruuu.kiro.data.CloudSync
@@ -100,7 +97,7 @@ import com.biaruuu.kiro.ui.components.MarkWatched
 import com.biaruuu.kiro.ui.components.MessageState
 import com.biaruuu.kiro.ui.components.SearchSkeleton
 import com.biaruuu.kiro.ui.components.fitSp
-import com.biaruuu.kiro.ui.components.rememberTmdbMeta
+import com.biaruuu.kiro.ui.components.TitleArtPoster
 import com.biaruuu.kiro.ui.i18n.Text
 import com.biaruuu.kiro.ui.library.HistoryTeal
 import com.biaruuu.kiro.ui.library.ListDivider
@@ -303,6 +300,7 @@ private fun BrowseTabsAndPages(
         )
     }
 
+    val simSeason by viewModel.simSeason.collectAsStateWithLifecycle()
     val newFeed by viewModel.newFeed.collectAsStateWithLifecycle()
     val newMode = state.sort == SortOrder.RECENT && state.query.isBlank()
     LaunchedEffect(newMode) { if (newMode) viewModel.loadNew() }
@@ -349,7 +347,8 @@ private fun BrowseTabsAndPages(
                 FeedGrid(
                     entries = remember(sim.items) { sim.items.asCards() }, loading = sim.loading, loadingMore = sim.loadingMore, error = sim.error, loaded = sim.loaded,
                     gridState = simGrid, onLoadMore = viewModel::loadMoreSimulcasts, onRetry = { viewModel.loadSimulcasts(force = true) },
-                    actions = actions, header = null,
+                    actions = actions,
+                    header = { SeasonHeader(simSeason.label) { onOpenRoute("bseason") } },
                 )
             }
             else -> GenreTiles(onPick = { genre ->
@@ -623,29 +622,7 @@ private fun BrowseCard(
             Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(TileSurface)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { actions.open(a) },
         ) {
-            // Title artwork: the plain cover shows first; a TMDB English poster (title drawn in) fades in over it,
-            // or, when TMDB only has a logo, the logo sits on the cover above a bottom scrim.
-            val tmdb by rememberTmdbMeta(a)
-            val artUrl = tmdb?.cardPosterUrl
-            val logoUrl = tmdb?.logoUrl
-            AsyncImage(model = a.posterUrl, contentDescription = a.displayTitle, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            if (!artUrl.isNullOrEmpty()) {
-                AsyncImage(
-                    model = ImageRequest.Builder(LocalContext.current).data(artUrl).crossfade(true).build(),
-                    contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
-                )
-            } else if (!logoUrl.isNullOrEmpty()) {
-                Box(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.35f)
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f)))),
-                )
-                AsyncImage(
-                    model = ImageRequest.Builder(LocalContext.current).data(logoUrl).crossfade(true).build(),
-                    contentDescription = null, contentScale = ContentScale.Fit,
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)
-                        .fillMaxWidth(0.8f).heightIn(max = 56.dp),
-                )
-            }
+            TitleArtPoster(a, Modifier.fillMaxSize())
             if (inList) {
                 Canvas(Modifier.matchParentSize()) {
                     val d = density
@@ -777,6 +754,25 @@ private fun ListHeaderRow(
             }
         }
         Spacer(Modifier.height(bottomGap))
+    }
+}
+
+/** Simulcasts header: 48 dp row with a down triangle and the season ("Fall 2026"); opens the Seasons page. 8 dp below it. */
+@Composable
+private fun SeasonHeader(label: String, onClick: () -> Unit) {
+    val sp = fitSp("Winter 2027", 94.5f, CrBody, FontWeight.Bold)
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().height(48.dp).clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
+            Canvas(Modifier.padding(start = 19.5.dp).size(width = 9.dp, height = 4.5.dp)) {
+                val path = Path().apply {
+                    moveTo(0f, 0f); lineTo(size.width, 0f); lineTo(size.width / 2f, size.height); close()
+                }
+                drawPath(path, Color.White)
+            }
+            Spacer(Modifier.width(11.dp))
+            Text(label, color = Color.White, fontFamily = CrBody, fontWeight = FontWeight.Bold, fontSize = sp, maxLines = 1)
+        }
+        Spacer(Modifier.height(8.dp))
     }
 }
 

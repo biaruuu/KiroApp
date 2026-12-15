@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -133,4 +135,56 @@ fun HdArtwork(
         alignment = alignment,
         modifier = modifier,
     )
+}
+
+
+/** Put the TMDB title logo over the art (true), or show TMDB's English poster / the plain cover only (false). */
+private const val LOGO_FIRST = true
+
+/**
+ * A poster with the show's title artwork. The AniList cover shows first and TMDB images fade in over it:
+ * 1) TMDB title logo over TMDB's textless poster (or the cover), on a bottom scrim; 2) no logo: TMDB's English poster
+ * (its title is drawn in); 3) the plain cover. Sizes are proportional, so it suits any poster size. It fills its
+ * parent; the caller sets the 2:3 size and draws any corner badge on top.
+ */
+@Composable
+fun TitleArtPoster(anime: Anime, modifier: Modifier = Modifier, contentDescription: String? = anime.displayTitle) {
+    val meta by rememberTmdbMeta(anime)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val logo = meta?.logoUrl
+    val textless = meta?.textlessCardUrl
+    val english = meta?.cardPosterUrl
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+        val h = maxHeight
+        AsyncImage(
+            model = anime.posterUrl, contentDescription = contentDescription, contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        if (LOGO_FIRST && !logo.isNullOrEmpty()) {
+            if (!textless.isNullOrEmpty()) {
+                AsyncImage(
+                    model = coil.request.ImageRequest.Builder(context).data(textless).crossfade(true).build(),
+                    contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+                )
+            }
+            androidx.compose.foundation.layout.Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.35f).background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(androidx.compose.ui.graphics.Color.Transparent, androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f)),
+                    ),
+                ),
+            )
+            AsyncImage(
+                model = coil.request.ImageRequest.Builder(context).data(logo).crossfade(true).build(),
+                contentDescription = null, contentScale = ContentScale.Fit,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = h * 0.05f)
+                    .fillMaxWidth(0.8f).heightIn(max = h * 0.23f),
+            )
+        } else if (!english.isNullOrEmpty()) {
+            AsyncImage(
+                model = coil.request.ImageRequest.Builder(context).data(english).crossfade(true).build(),
+                contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
 }
