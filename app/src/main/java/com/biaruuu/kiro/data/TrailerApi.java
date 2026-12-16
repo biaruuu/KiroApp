@@ -179,17 +179,11 @@ public final class TrailerApi {
             }
             if (logo == null) logo = any;
         }
-        // Hero art: a textless poster first (no title drawn into it, the title shows as a logo), then a textless
-        // backdrop, then the ordinary poster.
-        String art = null;
-        if (images != null) {
-            art = firstTextless(images.optJSONArray("posters"), 0.0);
-            if (art == null) art = firstTextless(images.optJSONArray("backdrops"), 0.0);
-        }
-        if (art == null && !d.optString("poster_path", "").isEmpty()) art = d.optString("poster_path");
-        String cert = movie ? movieCertification(d) : tvCertification(d);
-        String cardArt = images != null ? bestEnglish(images.optJSONArray("posters")) : null;
         String plain = images != null ? firstTextless(images.optJSONArray("posters"), 0.0) : null;
+        String cardArt = images != null ? bestEnglish(images.optJSONArray("posters")) : null;
+        // Keep the full-resolution portrait separate from the lighter card images.
+        String art = plain != null ? plain : d.isNull("poster_path") ? null : d.optString("poster_path", null);
+        String cert = movie ? movieCertification(d) : tvCertification(d);
         TmdbMeta meta = new TmdbMeta(
                 logo != null ? "https://image.tmdb.org/t/p/w500" + logo : null,
                 d.optDouble("vote_average", 0.0),
@@ -393,58 +387,80 @@ public final class TrailerApi {
         }
         LocalDate start = parseStart(startDate);
 
-        // Which TMDB season is this? The last one that began on or before this anime started.
+        // A sequel without a reliable start date must not inherit season one's metadata.
+        if (start == null || startDate.length() < 7 || "OVA".equals(anime.getFormat())
+                || "SPECIAL".equals(anime.getFormat())) return out;
         JSONArray seasons = get(TMDB + "/tv/" + tvId, key).optJSONArray("seasons");
+        java.util.TreeMap<Integer, JSONObject> candidates = new java.util.TreeMap<>();
         int chosen = -1;
         LocalDate chosenDate = null;
         for (int i = 0; seasons != null && i < seasons.length(); i++) {
             JSONObject sn = seasons.optJSONObject(i);
-            if (sn == null || sn.optInt("season_number") <= 0) {
-                continue;
-            }
+            if (sn == null || sn.optInt("season_number") <= 0) continue;
             LocalDate air = parseIso(sn.optString("air_date", null));
-            if (chosen == -1) {
-                chosen = sn.optInt("season_number");
-                chosenDate = air;
-            }
-            if (start != null && air != null && !air.isAfter(start.plusDays(45))
-                    && (chosenDate == null || air.isAfter(chosenDate) || !chosenDate.isAfter(air))) {
-                chosen = sn.optInt("season_number");
+            if (air == null) continue;
+            int season = sn.optInt("season_number");
+            candidates.put(season, sn);
+            if (!air.isAfter(start.plusDays(14)) && (chosenDate == null || air.isAfter(chosenDate))) {
+                chosen = season;
                 chosenDate = air;
             }
         }
-        if (chosen < 0) {
-            return out;
-        }
+        if (chosen < 0 || cancelled.get()) return out;
 
-        JSONArray eps = get(TMDB + "/tv/" + tvId + "/season/" + chosen, key).optJSONArray("episodes");
-        int limit = anime.getEpisodes() > 0 ? anime.getEpisodes() : Integer.MAX_VALUE;
+        // Only combine consecutive provider seasons when their counts exactly partition a
+        // finished AniList entry. Never assume that another TMDB season belongs to this ID.
+        int total = anime.getEpisodes();
+        int last = chosen;
+        int sum = candidates.get(chosen).optInt("episode_count");
+        if ("FINISHED".equals(anime.getStatus()) && total > sum && sum > 0
+                && !chosenDate.isBefore(start.minusDays(14))) {
+            for (int n = chosen + 1; candidates.containsKey(n) && sum < total; n++) {
+                int count = candidates.get(n).optInt("episode_count");
+                if (count <= 0) break;
+                sum += count;
+                if (sum == total) last = n;
+            }
+        }
+        int limit = total > 0 ? total : Integer.MAX_VALUE;
         int number = 0;
-        for (int i = 0; eps != null && i < eps.length() && number < limit; i++) {
-            JSONObject e = eps.optJSONObject(i);
-            if (e == null) {
-                continue;
+        LocalDate previous = null;
+        for (int season = chosen; season <= last && number < limit; season++) {
+            if (cancelled.get()) return new ArrayList<>();
+            JSONArray eps = get(TMDB + "/tv/" + tvId + "/season/" + season, key).optJSONArray("episodes");
+            if (eps == null || (last != chosen && eps.length() != candidates.get(season).optInt("episode_count"))) {
+                return new ArrayList<>();
             }
-            LocalDate air = parseIso(e.optString("air_date", null));
-            // Split seasons ("Part 2") start part-way through the TMDB season.
-            if (start != null && air != null && air.isBefore(start.minusDays(14))) {
-                continue;
+            int firstNumber = 0;
+            int base = number;
+            for (int i = 0; i < eps.length() && number < limit; i++) {
+                JSONObject e = eps.optJSONObject(i);
+                if (e == null) continue;
+                int providerNumber = e.optInt("episode_number");
+                if (providerNumber < 1) continue;
+                LocalDate air = parseIso(e.optString("air_date", null));
+                if (last != chosen && (providerNumber != i + 1 || air == null ||
+                        (previous != null && air.isBefore(previous)))) return new ArrayList<>();
+                // A split cour may start part-way through the provider's season.
+                if (air != null && air.isBefore(start.minusDays(14))) continue;
+                if (firstNumber == 0) {
+                    if (season == chosen && (air == null || air.isAfter(start.plusDays(31)))) return new ArrayList<>();
+                    firstNumber = providerNumber;
+                }
+                if (air != null) previous = air;
+                number = base + providerNumber - firstNumber + 1;
+                if (number < 1 || number > limit) continue;
+                String name = e.isNull("name") ? "" : e.optString("name", "").trim();
+                if (name.matches("(?i)episode\\s*\\d+")) name = "";
+                String still = e.isNull("still_path") ? "" : e.optString("still_path", "");
+                String overview = e.isNull("overview") ? "" : e.optString("overview", "").trim();
+                out.add(new EpisodeInfo(number, name.isEmpty() ? null : name,
+                        still.isEmpty() ? null : "https://image.tmdb.org/t/p/w500" + still,
+                        e.isNull("runtime") ? 0 : e.optInt("runtime"),
+                        air == null ? null : String.format(Locale.US, "%04d.%02d.%02d",
+                                air.getYear(), air.getMonthValue(), air.getDayOfMonth()),
+                        overview.isEmpty() ? null : overview, season, e.optInt("id"), providerNumber));
             }
-            number++;
-            String name = e.optString("name", "").trim();
-            if (name.matches("(?i)episode\\s*\\d+")) {
-                name = "";
-            }
-            String still = e.isNull("still_path") ? "" : e.optString("still_path", "");
-            String overview = e.optString("overview", "").trim();
-            out.add(new EpisodeInfo(
-                    number,
-                    name.isEmpty() ? null : name,
-                    still.isEmpty() ? null : "https://image.tmdb.org/t/p/w300" + still,
-                    e.isNull("runtime") ? 0 : e.optInt("runtime"),
-                    air == null ? null : String.format(Locale.US, "%04d.%02d.%02d",
-                            air.getYear(), air.getMonthValue(), air.getDayOfMonth()),
-                    overview.isEmpty() ? null : overview));
         }
         return out;
     }

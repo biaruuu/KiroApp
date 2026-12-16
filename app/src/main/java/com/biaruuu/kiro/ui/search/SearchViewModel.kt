@@ -7,6 +7,7 @@ import com.biaruuu.kiro.data.AniListRepository
 import com.biaruuu.kiro.data.AnimeCache
 import com.biaruuu.kiro.data.Anime
 import com.biaruuu.kiro.data.ApiErrors
+import com.biaruuu.kiro.data.NewEpisode
 import com.biaruuu.kiro.data.SortOrder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -33,6 +34,17 @@ data class SearchUiState(
     val format: Int = 0,
     /** 0 = all, 1 = subtitled, 2 = dubbed (Filipino dub list). */
     val language: Int = 0,
+) {
+    val showingNew: Boolean get() = sort == SortOrder.RECENT && query.isBlank()
+}
+
+data class NewEpisodesState(
+    val items: List<NewEpisode> = emptyList(),
+    val page: Int = 0,
+    val hasNext: Boolean = false,
+    val loading: Boolean = false,
+    val error: String? = null,
+    val windowEndSec: Long = 0L,
 )
 
 /** A plain paged list (the Simulcasts tab: what is airing now, most popular first). */
@@ -85,24 +97,17 @@ data class SimSeason(val season: String, val year: Int) {
     }
 }
 
-/** A title with a new episode: when it aired and which episode (the "New" list). */
-data class NewItem(val anime: Anime, val airedAtSec: Long, val episode: Int)
+internal val SERIES_FORMATS = listOf("TV", "TV_SHORT", "ONA", "OVA", "SPECIAL")
+internal val MOVIE_FORMATS = listOf("MOVIE")
 
-data class NewFeedState(
-    val items: List<NewItem> = emptyList(),
-    val loading: Boolean = false,
-    val loadingMore: Boolean = false,
-    val hasNext: Boolean = false,
-    val page: Int = 1,
-    val error: String? = null,
-    val loaded: Boolean = false,
-    val loadedAt: Long = 0L,
-    val fromSec: Long = 0L,
-    val toSec: Long = 0L,
-)
-
-private val SERIES_FORMATS = listOf("TV", "TV_SHORT", "ONA", "OVA", "SPECIAL")
-private val MOVIE_FORMATS = listOf("MOVIE")
+internal fun SearchUiState.matchesEpisode(anime: Anime, dubIds: Set<Int>): Boolean =
+    (genre == null || genre in anime.genres) &&
+        (language != 2 || anime.id in dubIds) &&
+        when (format) {
+            1 -> anime.format.orEmpty() in SERIES_FORMATS
+            2 -> anime.format.orEmpty() in MOVIE_FORMATS
+            else -> true
+        }
 
 class SearchViewModel : ViewModel() {
 
@@ -141,48 +146,36 @@ class SearchViewModel : ViewModel() {
         if (refetch) schedule(debounce = false)
     }
 
-    private val _new = MutableStateFlow(NewFeedState())
-    val newFeed: StateFlow<NewFeedState> = _new.asStateFlow()
-    private var newJob: Job? = null
+    private val _newEpisodes = MutableStateFlow(NewEpisodesState())
+    val newEpisodes = _newEpisodes.asStateFlow()
 
-    /** The last 30 days of new episodes. Reloads when the list is older than 10 minutes. */
-    fun loadNew(force: Boolean = false) {
-        val cur = _new.value
-        val stale = System.currentTimeMillis() - cur.loadedAt > 10 * 60_000L
-        if (!force && cur.loading) return
-        if (!force && cur.loaded && cur.error == null && !stale) return
-        // Rounded down to 10 minutes so repeated requests can share the response cache.
-        val to = System.currentTimeMillis() / 1000L / 600L * 600L
-        _new.update { it.copy(fromSec = to - 30L * 24 * 3600, toSec = to) }
-        fetchNew(1)
+    fun loadNewEpisodes() {
+        val end = AniListRepository.episodeWindowEnd()
+        if (!_state.value.showingNew || _newEpisodes.value.windowEndSec == end) return
+        _newEpisodes.value = NewEpisodesState(windowEndSec = end)
+        loadMoreNewEpisodes()
     }
 
-    fun loadMoreNew() {
-        val cur = _new.value
-        if (cur.loading || cur.loadingMore || !cur.hasNext || cur.items.isEmpty()) return
-        fetchNew(cur.page + 1)
-    }
-
-    private fun fetchNew(page: Int) {
-        newJob?.cancel()
-        newJob = viewModelScope.launch {
-            _new.update { if (page == 1) it.copy(loading = true, error = null) else it.copy(loadingMore = true, error = null) }
+    fun loadMoreNewEpisodes() {
+        val current = _newEpisodes.value
+        if (!_state.value.showingNew || current.loading || (current.page > 0 && !current.hasNext)) return
+        val page = current.page + 1
+        _newEpisodes.value = current.copy(loading = true, error = null)
+        viewModelScope.launch {
             try {
-                val range = _new.value
-                val r = AniListRepository.newEpisodes(page, range.fromSec, range.toSec)
-                val fresh = r.items.mapIndexed { i, a -> NewItem(a, r.airedAtSec(i), r.episode(i)) }
-                _new.update { cur ->
-                    val seen = cur.items.mapTo(HashSet()) { it.anime.id }
-                    val merged = if (page == 1) fresh else cur.items + fresh.filter { it.anime.id !in seen }
-                    cur.copy(
-                        items = merged, hasNext = r.hasNext(), page = page, loading = false, loadingMore = false,
-                        loaded = true, loadedAt = System.currentTimeMillis(),
-                    )
+                val result = AniListRepository.newEpisodes(page, current.windowEndSec)
+                // TIME_DESC puts the latest episode first, including across page boundaries.
+                val seen = current.items.mapTo(HashSet()) { it.anime.id }
+                val merged = current.items + result.items.filter { seen.add(it.anime.id) }
+                if (_newEpisodes.value.windowEndSec == current.windowEndSec) {
+                    _newEpisodes.value = current.copy(items = merged, page = page, hasNext = result.hasNext, error = null)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _new.update { it.copy(loading = false, loadingMore = false, error = ApiErrors.userMessage(e), loaded = true) }
+                if (_newEpisodes.value.windowEndSec == current.windowEndSec) {
+                    _newEpisodes.value = current.copy(error = ApiErrors.userMessage(e))
+                }
             }
         }
     }
@@ -262,7 +255,7 @@ class SearchViewModel : ViewModel() {
 
     fun loadMore() {
         val current = _state.value
-        if (current.loading || current.loadingMore || !current.hasNext || current.results.isEmpty()) return
+        if (current.showingNew || current.loading || current.loadingMore || !current.hasNext || current.results.isEmpty()) return
         job?.cancel()
         job = viewModelScope.launch { fetch(current.page + 1) }
     }
@@ -289,6 +282,10 @@ class SearchViewModel : ViewModel() {
 
     private fun schedule(debounce: Boolean) {
         job?.cancel()
+        if (_state.value.showingNew) {
+            _state.update { it.copy(results = emptyList(), loading = false, loadingMore = false, hasNext = false, error = null, loaded = false) }
+            return
+        }
         job = viewModelScope.launch {
             if (debounce) delay(400)
             fetch(1)

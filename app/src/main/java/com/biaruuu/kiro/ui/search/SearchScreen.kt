@@ -106,12 +106,6 @@ private val DividerColor = com.biaruuu.kiro.ui.theme.KiroOutline
 private val MutedText = com.biaruuu.kiro.ui.theme.KiroOnSurfaceMuted
 private val SheetBackground = com.biaruuu.kiro.ui.theme.KiroSurface
 
-// These match AniList's genre names exactly. "All" is added in front and means "no genre".
-internal val GENRES = listOf(
-    "Action", "Romance", "Comedy", "Fantasy", "Adventure", "Drama", "Horror", "Mystery",
-    "Sci-Fi", "Slice of Life", "Sports", "Supernatural", "Thriller",
-)
-
 @Composable
 internal fun Divider() {
     Box(

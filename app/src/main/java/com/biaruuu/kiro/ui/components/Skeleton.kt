@@ -58,32 +58,33 @@ fun SkeletonBox(modifier: Modifier = Modifier, radius: Dp = 8.dp) {
 /** Home while it loads: hero, then a few poster rows. */
 @Composable
 fun HomeSkeleton(modifier: Modifier = Modifier) {
-    val dims = LocalDimens.current
+    val width = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
     Column(modifier = modifier.fillMaxSize()) {
-        SkeletonBox(Modifier.fillMaxWidth().height(380.dp), radius = 0.dp)
-        Spacer(Modifier.height(20.dp))
+        SkeletonBox(Modifier.fillMaxWidth().height((width * 1.5f).coerceIn(450.dp, 700.dp)), radius = 0.dp)
+        Spacer(Modifier.height(61.dp))
         repeat(2) {
-            SkeletonBox(Modifier.padding(horizontal = dims.gutter).width(150.dp).height(20.dp))
-            Spacer(Modifier.height(12.dp))
+            SkeletonBox(Modifier.padding(horizontal = 16.dp).width(230.dp).height(20.dp))
+            Spacer(Modifier.height(16.dp))
             PosterRowSkeleton()
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(35.dp))
         }
     }
 }
 
 @Composable
 fun PosterRowSkeleton(count: Int = 6) {
-    val dims = LocalDimens.current
     LazyRow(
-        contentPadding = PaddingValues(horizontal = dims.gutter),
-        horizontalArrangement = Arrangement.spacedBy(dims.cardSpacing),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         userScrollEnabled = false,
     ) {
         items((0 until count).toList()) {
-            Column(Modifier.width(dims.cardWidth)) {
-                SkeletonBox(Modifier.fillMaxWidth().aspectRatio(2f / 3f))
+            Column(Modifier.width(140.dp)) {
+                SkeletonBox(Modifier.fillMaxWidth().aspectRatio(2f / 3f), radius = 0.dp)
                 Spacer(Modifier.height(8.dp))
-                SkeletonBox(Modifier.fillMaxWidth(0.8f).height(12.dp), radius = 4.dp)
+                SkeletonBox(Modifier.fillMaxWidth(0.8f).height(20.dp), radius = 4.dp)
+                Spacer(Modifier.height(12.dp))
+                SkeletonBox(Modifier.width(72.dp).height(15.dp), radius = 4.dp)
             }
         }
     }
@@ -115,15 +116,15 @@ fun SearchSkeleton(columns: Int, modifier: Modifier = Modifier) {
 @Composable
 fun DetailSkeleton(modifier: Modifier = Modifier) {
     Column(modifier = modifier.fillMaxSize()) {
-        SkeletonBox(Modifier.fillMaxWidth().aspectRatio(16f / 9f), radius = 0.dp)
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+        SkeletonBox(Modifier.fillMaxWidth().aspectRatio(360f / 420f), radius = 0.dp)
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 16.dp)) {
             SkeletonBox(Modifier.fillMaxWidth(0.6f).height(26.dp))
             Spacer(Modifier.height(10.dp))
             SkeletonBox(Modifier.fillMaxWidth(0.4f).height(14.dp), radius = 4.dp)
             Spacer(Modifier.height(18.dp))
             SkeletonBox(Modifier.fillMaxWidth().height(46.dp))
             Spacer(Modifier.height(20.dp))
-            repeat(3) { EpisodeSkeletonRow(); Spacer(Modifier.height(14.dp)) }
+            repeat(3) { EpisodeSkeletonRow(); Spacer(Modifier.height(8.dp)) }
         }
     }
 }
@@ -132,7 +133,7 @@ fun DetailSkeleton(modifier: Modifier = Modifier) {
 @Composable
 fun EpisodeSkeletonRow(modifier: Modifier = Modifier) {
     Row(modifier = modifier.fillMaxWidth()) {
-        SkeletonBox(Modifier.width(132.dp).aspectRatio(16f / 9f), radius = 6.dp)
+        SkeletonBox(Modifier.width(160.dp).aspectRatio(16f / 9f), radius = 0.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             SkeletonBox(Modifier.fillMaxWidth(0.7f).height(14.dp), radius = 4.dp)

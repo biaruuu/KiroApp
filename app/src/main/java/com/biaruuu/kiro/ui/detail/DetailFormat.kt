@@ -73,9 +73,12 @@ fun shareText(anime: Anime): String =
 fun countdownLabel(secondsLeft: Long): String = NativeCore.countdown(secondsLeft)
 
 /** Episodes that have aired. The next, unaired one is shown as a countdown instead. */
-fun releasedEpisodes(episodes: List<EpisodeInfo>, nextEpisode: Int, status: String?): List<EpisodeInfo> =
-    when {
-        nextEpisode > 0 -> episodes.filter { it.number < nextEpisode }
-        status == "NOT_YET_RELEASED" -> emptyList()
-        else -> episodes
-    }
+fun releasedEpisodes(episodes: List<EpisodeInfo>, nextEpisode: Int, status: String?): List<EpisodeInfo> {
+    if (status == "NOT_YET_RELEASED") return emptyList()
+    val today = java.time.LocalDate.now().toString().replace('-', '.')
+    return episodes.filter { ep ->
+        val date = ep.airDate?.replace('-', '.')
+        ep.number > 0 && (nextEpisode <= 0 || ep.number < nextEpisode) &&
+            (date == null || date.length != 10 || date <= today)
+    }.distinctBy { it.number }
+}

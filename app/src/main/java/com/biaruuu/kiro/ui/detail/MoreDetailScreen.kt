@@ -28,7 +28,7 @@ import androidx.compose.ui.text.style.TextAlign
 import com.biaruuu.kiro.ui.theme.CrBody
 import com.biaruuu.kiro.ui.theme.CrBrand
 import com.biaruuu.kiro.ui.theme.CrunchyrollType
-import com.biaruuu.kiro.ui.components.ageFor
+import com.biaruuu.kiro.ui.components.ageLabel
 import com.biaruuu.kiro.ui.components.rememberTmdbMeta
 import androidx.compose.runtime.State
 import com.biaruuu.kiro.ui.i18n.Text
@@ -119,14 +119,15 @@ fun MoreDetailScreen(animeId: Int, onBack: () -> Unit, modifier: Modifier = Modi
                         if (anime.genres.any { it.equals("Ecchi", true) }) add("Suggestive Themes")
                         if (anime.genres.any { it.equals("Horror", true) }) add("Horror")
                     }
-                    Facet("Content Advisory", (listOf(ageFor(meta, anime)) + descriptors).joinToString(", "))
+                    val advisory = listOfNotNull(ageLabel(meta)) + descriptors
+                    if (advisory.isNotEmpty()) Facet("Content Advisory", advisory.joinToString(", "))
 
-                    val seasons = state.seasons
-                    val totalEps = if (seasons.size > 1) seasons.sumOf { it.episodes } else anime.episodes
-                    val duration = buildList {
-                        if (seasons.size > 1) add("${seasons.size} Seasons")
-                        if (totalEps > 0) add(if (totalEps == 1) "1 Episode" else "$totalEps Episodes")
-                    }.joinToString(", ")
+                    val totalEps = state.episodes.size
+                    val duration = when (totalEps) {
+                        0 -> ""
+                        1 -> "1 Episode"
+                        else -> "$totalEps Episodes"
+                    }
                     if (duration.isNotEmpty()) Facet("Duration", duration)
 
                     val dubShows by com.biaruuu.kiro.data.TagalogDub.shows.collectAsState()

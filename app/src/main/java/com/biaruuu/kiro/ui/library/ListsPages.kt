@@ -251,8 +251,16 @@ fun BrowseSortPage(
     viewModel: com.biaruuu.kiro.ui.search.SearchViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
 ) {
     val state by viewModel.state.collectAsState()
-    // An order that is no longer offered (Score, Oldest) counts as Popularity.
-    val saved = remember { if (BrowseSortOptions.any { it.second == state.sort }) state.sort else com.biaruuu.kiro.data.SortOrder.POPULARITY }
+    BrowseSortChoices(state.sort, viewModel::onSortChange, onBack, modifier)
+}
+
+@Composable
+internal fun BrowseSortChoices(
+    current: com.biaruuu.kiro.data.SortOrder,
+    apply: (com.biaruuu.kiro.data.SortOrder) -> Unit,
+    onBack: () -> Unit, modifier: Modifier = Modifier,
+) {
+    val saved = remember { if (BrowseSortOptions.any { it.second == current }) current else com.biaruuu.kiro.data.SortOrder.POPULARITY }
     var draft by remember { mutableStateOf(saved) }
     var done by remember { mutableStateOf(false) }
     val back = { if (!done) { done = true; onBack() } }
@@ -268,7 +276,7 @@ fun BrowseSortPage(
             "Update sorting", enabled = draft != saved, fit = "Update sorting" to 116.5f,
             modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.5.dp),
         ) {
-            if (!done) viewModel.onSortChange(draft)
+            if (!done) apply(draft)
             back()
         }
     }
@@ -281,8 +289,16 @@ fun BrowseFilterPage(
     viewModel: com.biaruuu.kiro.ui.search.SearchViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
 ) {
     val state by viewModel.state.collectAsState()
-    val savedFormat = remember { state.format }
-    val savedLanguage = remember { state.language }
+    BrowseFilterChoices(state.format, state.language, viewModel::applyFilters, onBack, modifier)
+}
+
+@Composable
+internal fun BrowseFilterChoices(
+    currentFormat: Int, currentLanguage: Int,
+    apply: (Int, Int) -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier,
+) {
+    val savedFormat = remember { currentFormat }
+    val savedLanguage = remember { currentLanguage }
     var format by remember { mutableIntStateOf(savedFormat) }
     var language by remember { mutableIntStateOf(savedLanguage) }
     var done by remember { mutableStateOf(false) }
@@ -305,7 +321,7 @@ fun BrowseFilterPage(
             "Update filters", enabled = format != savedFormat || language != savedLanguage, fit = "Update filters" to 106.5f,
             modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.5.dp),
         ) {
-            if (!done) viewModel.applyFilters(format, language)
+            if (!done) apply(format, language)
             back()
         }
     }

@@ -69,8 +69,8 @@ public final class FranchiseApi {
             for (int i = 0; i < frontier.size(); i++) {
                 q.append(" a").append(i).append(": Media(id: ").append(frontier.get(i))
                         .append(", type: ANIME) { id format title { romaji english }")
-                        .append(" episodes startDate { year month day }")
-                        .append(" relations { edges { relationType(version: 2) node { id type } } } }");
+                        .append(" episodes status isAdult nextAiringEpisode { episode } startDate { year month day }")
+                        .append(" relations { edges { relationType(version: 2) node { id type format } } } }");
             }
             q.append(" }");
             JSONObject data = post(q.toString()).optJSONObject("data");
@@ -82,11 +82,19 @@ public final class FranchiseApi {
                 }
                 int id = media.optInt("id");
                 String format = media.optString("format", "");
-                boolean wanted = id == startId || format.equals("TV") || format.equals("TV_SHORT")
+                if (media.optBoolean("isAdult")) continue;
+                boolean extra = "OVA".equals(format) || "SPECIAL".equals(format);
+                boolean wanted = id == startId || extra || format.equals("TV") || format.equals("TV_SHORT")
                         || format.equals("ONA") || format.equals("MOVIE");
-                if (wanted) {
-                    shown.put(id, new SeasonEntry(id, titleOf(media), sortKeyOf(media), media.optInt("episodes", 0)));
+                String status = media.optString("status");
+                if (wanted && (id == startId || !("NOT_YET_RELEASED".equals(status) || "CANCELLED".equals(status)))) {
+                    JSONObject nextAir = media.optJSONObject("nextAiringEpisode");
+                    int aired = nextAir != null ? Math.max(0, nextAir.optInt("episode") - 1)
+                            : "FINISHED".equals(status) ? media.optInt("episodes", 0) : 0;
+                    shown.put(id, new SeasonEntry(id, titleOf(media), sortKeyOf(media), aired, format));
                 }
+                // A side special belongs in the picker but must not pull in another franchise.
+                if (extra && id != startId) continue;
                 JSONObject relations = media.optJSONObject("relations");
                 JSONArray edges = relations != null ? relations.optJSONArray("edges") : null;
                 for (int e = 0; edges != null && e < edges.length(); e++) {
@@ -97,7 +105,10 @@ public final class FranchiseApi {
                     }
                     String type = edge.optString("relationType");
                     int nodeId = node.optInt("id");
-                    if (("PREQUEL".equals(type) || "SEQUEL".equals(type))
+                    String kind = node.optString("format");
+                    boolean special = "SIDE_STORY".equals(type) && ("OVA".equals(kind) || "SPECIAL".equals(kind));
+                    boolean parent = extra && id == startId && "PARENT".equals(type);
+                    if (("PREQUEL".equals(type) || "SEQUEL".equals(type) || special || parent)
                             && seen.size() < MAX_ENTRIES && seen.add(nodeId)) {
                         next.add(nodeId);
                     }
@@ -110,7 +121,7 @@ public final class FranchiseApi {
         Collections.sort(list, (a, b) -> {
             int ka = a.getSortKey() == 0 ? Integer.MAX_VALUE : a.getSortKey();
             int kb = b.getSortKey() == 0 ? Integer.MAX_VALUE : b.getSortKey();
-            return Integer.compare(ka, kb);
+            return ka == kb ? Integer.compare(a.getId(), b.getId()) : Integer.compare(ka, kb);
         });
         return list;
     }

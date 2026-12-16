@@ -16,6 +16,9 @@ import com.biaruuu.kiro.ui.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -33,7 +36,7 @@ import com.biaruuu.kiro.data.TmdbMeta
 
 /** Title logo, score and age rating for [anime]; null until TMDB answers (or when it has none). */
 @Composable
-fun rememberTmdbMeta(anime: Anime): State<TmdbMeta?> =
+fun rememberTmdbMeta(anime: Anime): State<TmdbMeta?> = androidx.compose.runtime.key(anime.id) {
     produceState<TmdbMeta?>(initialValue = AniListRepository.cachedMeta(anime.id), anime.id) {
         if (value == null) {
             value = try {
@@ -45,6 +48,33 @@ fun rememberTmdbMeta(anime: Anime): State<TmdbMeta?> =
             }
         }
     }
+}
+
+/** Trim transparent padding once on Coil's worker thread so Fit uses the logo's ink bounds. */
+private object TrimLogo : coil.transform.Transformation {
+    override val cacheKey = "kiro.title.trim.v1"
+
+    override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap {
+        if (!input.hasAlpha()) return input
+        var left = input.width
+        var top = input.height
+        var right = -1
+        var bottom = -1
+        val row = IntArray(input.width)
+        for (y in 0 until input.height) {
+            input.getPixels(row, 0, row.size, 0, y, row.size, 1)
+            for (x in row.indices) if ((row[x] ushr 24) > 10) {
+                left = minOf(left, x)
+                right = maxOf(right, x)
+                top = minOf(top, y)
+                bottom = y
+            }
+        }
+        return if (right < left) input else android.graphics.Bitmap.createBitmap(
+            input, left, top, right - left + 1, bottom - top + 1,
+        )
+    }
+}
 
 /**
  * The anime's own title artwork (transparent logo from TMDB). [fallback] is shown while it loads
@@ -59,12 +89,18 @@ fun TitleLogo(
     modifier: Modifier = Modifier,
     fallback: @Composable () -> Unit,
 ) {
-    if (logoUrl.isNullOrEmpty()) {
+    var failed by remember(logoUrl) { mutableStateOf(false) }
+    if (logoUrl.isNullOrEmpty() || failed) {
         fallback()
         return
     }
+    val context = LocalContext.current
     AsyncImage(
-        model = logoUrl,
+        model = remember(logoUrl, context) {
+            coil.request.ImageRequest.Builder(context).data(logoUrl).size(coil.size.Size.ORIGINAL)
+                .allowHardware(false).transformations(TrimLogo).build()
+        },
+        onError = { failed = true },
         contentDescription = contentDescription,
         contentScale = ContentScale.Fit,
         alignment = alignment,
@@ -126,17 +162,18 @@ fun HdArtwork(
     modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
     contentDescription: String? = null,
     alignment: androidx.compose.ui.Alignment = androidx.compose.ui.Alignment.Center,
+    metadata: TmdbMeta? = rememberTmdbMeta(anime).value,
 ) {
-    val meta by rememberTmdbMeta(anime)
+    var failed by remember(anime.id, metadata?.posterUrl) { mutableStateOf(false) }
     coil.compose.AsyncImage(
-        model = meta?.posterUrl ?: anime.heroUrl,
+        model = if (failed) anime.heroUrl else metadata?.posterUrl ?: anime.heroUrl,
+        onError = { failed = true },
         contentDescription = contentDescription,
         contentScale = androidx.compose.ui.layout.ContentScale.Crop,
         alignment = alignment,
         modifier = modifier,
     )
 }
-
 
 /** Put the TMDB title logo over the art (true), or show TMDB's English poster / the plain cover only (false). */
 private const val LOGO_FIRST = true

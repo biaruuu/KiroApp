@@ -162,14 +162,17 @@ object TagalogDub {
     @Volatile private var index: Map<String, Entry> = emptyMap()
     @Volatile private var live: com.google.firebase.firestore.ListenerRegistration? = null
     private val firstSnapshot = CountDownLatch(1)
+    private var configured = false
 
     fun init(c: android.content.Context) {
+        configured = com.biaruuu.kiro.data.auth.AuthRepository.isConfigured(c)
+        if (!configured) firstSnapshot.countDown()
         warm()
     }
 
     /** Starts the live listener (safe to call many times). */
     fun warm() {
-        if (live != null) return
+        if (!configured || live != null) return
         synchronized(this) {
             if (live != null) return
             live = FirebaseFirestore.getInstance().collection(COLLECTION).limit(2000)

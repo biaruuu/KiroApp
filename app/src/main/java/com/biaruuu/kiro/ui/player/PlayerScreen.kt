@@ -160,12 +160,15 @@ fun PlayerScreen(
 
     // Same view model the details page uses, so the episode list is already loaded.
     val vm: DetailViewModel = viewModel(key = "detail-$animeId", factory = DetailViewModel.Factory(animeId))
+    LaunchedEffect(vm) { vm.ensureLoaded() }
     val ui by vm.state.collectAsState()
-    val episodes = releasedEpisodes(
-        ui.episodes.ifEmpty { ui.detail?.episodes.orEmpty() },
-        ui.detail?.nextEpisode ?: 0,
-        ui.base?.status,
-    )
+    val episodes = remember(ui.episodes, ui.detail, ui.base) {
+        releasedEpisodes(
+            ui.episodes.ifEmpty { ui.detail?.episodes.orEmpty() },
+            ui.detail?.nextEpisode ?: 0,
+            ui.base?.status,
+        )
+    }
 
     var current by rememberSaveable { mutableIntStateOf(startEpisode) }
     val episode = episodes.firstOrNull { it.number == current }

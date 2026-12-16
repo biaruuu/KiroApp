@@ -5,6 +5,9 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
+data class NewEpisode(val anime: Anime, val airedAtSec: Long, val episode: Int, val tags: List<String>)
+data class NewEpisodesPage(val items: List<NewEpisode>, val hasNext: Boolean)
+
 /**
  * Coroutine adapter over the Java [AniListApi]. All networking and JSON parsing lives in Java;
  * this file only turns its callbacks into suspend functions for the Kotlin UI layer.
@@ -30,15 +33,32 @@ object AniListRepository {
         return out
     }
 
-    suspend fun newEpisodes(page: Int, fromSec: Long, toSec: Long): NewEpisodeResult =
-        await<NewEpisodeResult> { callback -> AniListApi.newEpisodes(page, 50, fromSec, toSec, callback) }
-
     suspend fun search(
         query: String, genre: String?, sort: SortOrder, page: Int,
         formats: List<String>? = null, statuses: List<String>? = null,
         season: String? = null, seasonYear: Int = 0,
     ): SearchResult =
         await<SearchResult> { callback -> AniListApi.search(query, genre, sort, page, formats, statuses, season, seasonYear, callback) }
+
+    suspend fun genrePage(
+        page: Int, genres: List<String>, tags: List<String>, sort: SortOrder,
+        formats: List<String>, ids: List<Int>,
+    ): SearchResult = await { callback ->
+        AniListApi.genrePage(page, genres, tags, sort, formats, ids, callback)
+    }
+
+    // Reuse the exact time bounds for the list cache lifetime. The POST body is the disk cache key.
+    private var lastWindowEnd = 0L
+
+    @Synchronized
+    fun episodeWindowEnd(): Long {
+        val now = System.currentTimeMillis() / 1000
+        if (now - lastWindowEnd !in 0L until AniListApi.LIST_TTL_MS / 1000) lastWindowEnd = now
+        return lastWindowEnd
+    }
+
+    suspend fun newEpisodes(page: Int, toEpochSec: Long): NewEpisodesPage =
+        await { callback -> AniListApi.newEpisodes(page, toEpochSec - 30 * 86400L, toEpochSec, callback) }
 
     // Kept for the whole session: reopening an anime shows instantly, then refreshes.
     private val detailCache = java.util.concurrent.ConcurrentHashMap<Int, AnimeDetail>()

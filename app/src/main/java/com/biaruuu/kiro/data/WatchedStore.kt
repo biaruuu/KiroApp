@@ -72,6 +72,17 @@ object WatchedStore {
     fun watchedEpisodes(c: Context, id: Int): Set<Int> =
         read(c).optJSONObject(id.toString())?.let { episodes(it) } ?: emptySet()
 
+    fun watchedByTitle(c: Context): Map<Int, Set<Int>> {
+        val all = read(c)
+        return buildMap {
+            for (key in all.keys()) {
+                val id = key.toIntOrNull() ?: continue
+                val seen = episodes(all.optJSONObject(key) ?: continue)
+                if (seen.isNotEmpty()) put(id, seen)
+            }
+        }
+    }
+
     /** Every episode ever finished, over all anime. */
     fun totalEpisodes(c: Context): Int {
         val all = read(c)

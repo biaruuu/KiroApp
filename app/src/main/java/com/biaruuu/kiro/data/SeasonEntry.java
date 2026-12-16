@@ -9,8 +9,10 @@ public final class SeasonEntry {
     private final String title;
     private final int sortKey;
     private final int episodes;
+    private final String format;
 
-    public SeasonEntry(int id, @NonNull String title, int sortKey, int episodes) {
+    public SeasonEntry(int id, @NonNull String title, int sortKey, int episodes, @NonNull String format) {
+        this.format = format;
         this.episodes = episodes;
         this.id = id;
         this.title = title;
@@ -31,7 +33,12 @@ public final class SeasonEntry {
         return sortKey;
     }
 
-    /** Number of episodes AniList lists, or 0 when unknown. */
+    @NonNull
+    public String getFormat() {
+        return format;
+    }
+
+    /** Aired episode count, or 0 when unknown. */
     public int getEpisodes() {
         return episodes;
     }

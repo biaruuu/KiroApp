@@ -75,8 +75,8 @@ public final class AniListApi {
 
     private static final String HOME_QUERY =
             "query Home($season: MediaSeason, $seasonYear: Int) { "
-                    + rowQuery("trending", TRENDING_COUNT, "sort: TRENDING_DESC")
-                    .replace("...M }", "...M tags { name rank isMediaSpoiler } }") + " "
+                    + rowQuery("trending", TRENDING_COUNT, "status_in: [RELEASING, FINISHED], sort: TRENDING_DESC")
+                    .replace("...M }", "...M nextAiringEpisode { episode } tags { name rank isMediaSpoiler } }") + " "
                     + rowQuery("season", ROW_SIZE,
                     "season: $season, seasonYear: $seasonYear, sort: POPULARITY_DESC") + " "
                     + rowQuery("popular", ROW_SIZE, "sort: POPULARITY_DESC") + " "
@@ -90,17 +90,9 @@ public final class AniListApi {
                     + " } "
                     + MEDIA_FIELDS;
 
-    private static final String NEW_EPISODES_QUERY =
-            "query NewEpisodes($page: Int, $perPage: Int, $from: Int, $to: Int) {"
-                    + " Page(page: $page, perPage: $perPage) {"
-                    + " pageInfo { hasNextPage }"
-                    + " airingSchedules(airingAt_greater: $from, airingAt_lesser: $to, sort: TIME_DESC) {"
-                    + " airingAt episode media { ...M isAdult } } } } "
-                    + MEDIA_FIELDS;
-
     private static final String HOME_MORE_A =
             "query HomeMoreA { "
-                    + rowQuery("latest", ROW_SIZE, "status: RELEASING, sort: START_DATE_DESC") + " "
+                    + rowQuery("fresh", ROW_SIZE, "status: RELEASING, sort: TRENDING_DESC") + " "
                     + rowQuery("binge", ROW_SIZE, "status: FINISHED, episodes_greater: 11, sort: SCORE_DESC") + " "
                     + rowQuery("action", ROW_SIZE, "genre: \"Action\", sort: TRENDING_DESC") + " "
                     + rowQuery("comedy", ROW_SIZE, "genre: \"Comedy\", sort: TRENDING_DESC") + " "
@@ -133,10 +125,27 @@ public final class AniListApi {
                     + " isAdult: false) { ...M } } } "
                     + MEDIA_FIELDS;
 
+    private static final String GENRE_QUERY =
+            "query Genre($page:Int,$genres:[String],$tags:[String],$sort:[MediaSort],"
+                    + " $formats:[MediaFormat],$ids:[Int]) { Page(page:$page,perPage:24) {"
+                    + " pageInfo { hasNextPage }"
+                    + " media(type:ANIME,isAdult:false,status_in:[RELEASING,FINISHED],"
+                    + " genre_in:$genres,tag_in:$tags,sort:$sort,format_in:$formats,id_in:$ids)"
+                    + " { ...M tags { name rank isMediaSpoiler } } } } "
+                    + MEDIA_FIELDS;
+
+    private static final String NEW_EPISODES_QUERY =
+            "query NewEpisodes($page: Int, $perPage: Int, $from: Int, $to: Int) {"
+                    + " Page(page: $page, perPage: $perPage) {"
+                    + " pageInfo { hasNextPage }"
+                    + " airingSchedules(airingAt_greater: $from, airingAt_lesser: $to, sort: TIME_DESC) {"
+                    + " airingAt episode media { ...M isAdult tags { name rank isMediaSpoiler } } } } } "
+                    + MEDIA_FIELDS;
+
     private static final java.util.concurrent.ExecutorService IO =
             java.util.concurrent.Executors.newFixedThreadPool(3);
     /** Lists (home, search) may be 10 minutes old; the details page, with its airing times, 2. */
-    private static final long LIST_TTL_MS = 10 * 60 * 1000L;
+    static final long LIST_TTL_MS = 10 * 60 * 1000L;
     private static final long DETAIL_TTL_MS = 2 * 60 * 1000L;
     private static final long STALE_TTL_MS = 7L * 24 * 60 * 60 * 1000L;
 
@@ -212,7 +221,17 @@ public final class AniListApi {
             if (hero.isEmpty() && sections.isEmpty()) {
                 throw new IOException("AniList returned no anime. Please try again.");
             }
-            return new HomeContent(hero, sections);
+            Map<Integer, Integer> aired = new HashMap<>();
+            JSONObject page = data.optJSONObject("trending");
+            JSONArray media = page != null ? page.optJSONArray("media") : null;
+            for (int i = 0; media != null && i < media.length(); i++) {
+                JSONObject entry = media.optJSONObject(i);
+                JSONObject next = entry != null ? entry.optJSONObject("nextAiringEpisode") : null;
+                if (next != null && next.optInt("episode") > 0) {
+                    aired.put(entry.optInt("id"), next.optInt("episode") - 1);
+                }
+            }
+            return new HomeContent(hero, sections, aired);
         }, callback);
     }
 
@@ -223,7 +242,7 @@ public final class AniListApi {
         return post(a ? HOME_MORE_A : HOME_MORE_B, new JSONObject(), data -> {
             List<HomeSection> out = new ArrayList<>();
             if (a) {
-                addSection(out, "Latest Releases", mediaList(data, "latest"));
+                addSection(out, "Start Something New", mediaList(data, "fresh"));
                 addSection(out, "Binge-worthy Anime", mediaList(data, "binge"));
                 addSection(out, "Action-Packed Battles", mediaList(data, "action"));
                 addSection(out, "Laugh Out Loud", mediaList(data, "comedy"));
@@ -342,57 +361,85 @@ public final class AniListApi {
         }, callback);
     }
 
+    private static List<String> tagNames(JSONObject media) {
+        List<String> names = new ArrayList<>();
+        JSONArray tags = media.optJSONArray("tags");
+        if (tags != null) {
+            for (int i = 0; i < tags.length(); i++) {
+                JSONObject tag = tags.optJSONObject(i);
+                if (tag != null) names.add(tag.optString("name"));
+            }
+        }
+        return names;
+    }
 
-    /**
-     * Episodes that aired between [fromSec] and [toSec] (unix seconds), newest first, 18+ titles skipped and each
-     * title listed once with its latest episode. Used by Browse's "New" list.
-     */
     @NonNull
-    public static Cancelable newEpisodes(
-            int page, int perPage, long fromSec, long toSec, @NonNull Callback<NewEpisodeResult> callback) {
+    public static Cancelable genrePage(
+            int page, List<String> genres, List<String> tags, SortOrder sort,
+            List<String> formats, List<Integer> ids, @NonNull Callback<SearchResult> callback) {
         JSONObject variables = new JSONObject();
         try {
             variables.put("page", page);
-            variables.put("perPage", perPage);
-            variables.put("from", fromSec);
-            variables.put("to", toSec);
+            variables.put("sort", new JSONArray().put(sort == SortOrder.ALPHABETICAL
+                    ? "TITLE_ROMAJI" : "POPULARITY_DESC"));
+            if (!genres.isEmpty()) variables.put("genres", new JSONArray(genres));
+            if (!tags.isEmpty()) variables.put("tags", new JSONArray(tags));
+            if (!formats.isEmpty()) variables.put("formats", new JSONArray(formats));
+            if (!ids.isEmpty()) variables.put("ids", new JSONArray(ids));
         } catch (JSONException e) {
             callback.onError(e);
             return () -> { };
         }
-        return post(NEW_EPISODES_QUERY, variables, data -> {
-            JSONObject pageObject = data.optJSONObject("Page");
-            if (pageObject == null) {
-                return new NewEpisodeResult(new ArrayList<>(), new long[0], new int[0], false);
-            }
-            JSONArray schedules = pageObject.optJSONArray("airingSchedules");
+        return post(GENRE_QUERY, variables, data -> {
+            JSONObject result = data.getJSONObject("Page");
+            JSONArray media = result.getJSONArray("media");
             List<Anime> items = new ArrayList<>();
-            List<Long> times = new ArrayList<>();
-            List<Integer> eps = new ArrayList<>();
-            java.util.Set<Integer> seen = new java.util.HashSet<>();
-            for (int i = 0; schedules != null && i < schedules.length(); i++) {
-                JSONObject row = schedules.optJSONObject(i);
-                JSONObject media = row == null ? null : row.optJSONObject("media");
-                if (media == null || media.optBoolean("isAdult", false)) {
-                    continue;
-                }
-                List<Anime> one = parseMedia(new JSONArray().put(media));
-                if (one.isEmpty() || !seen.add(one.get(0).getId())) {
-                    continue;
-                }
-                items.add(one.get(0));
-                times.add(row.optLong("airingAt", 0L));
-                eps.add(row.optInt("episode", 0));
+            for (int i = 0; i < media.length(); i++) {
+                JSONObject entry = media.optJSONObject(i);
+                if (entry == null || !tagNames(entry).containsAll(tags)) continue;
+                Anime anime = parseAnime(entry);
+                if (anime.getGenres().containsAll(genres)) items.add(anime);
             }
-            long[] t = new long[times.size()];
-            int[] e = new int[eps.size()];
-            for (int i = 0; i < t.length; i++) {
-                t[i] = times.get(i);
-                e[i] = eps.get(i);
+            return new SearchResult(items, result.getJSONObject("pageInfo").optBoolean("hasNextPage"), 0);
+        }, callback);
+    }
+
+    @NonNull
+    public static Cancelable newEpisodes(
+            int page, long fromEpochSec, long toEpochSec, @NonNull Callback<NewEpisodesPage> callback) {
+        return newEpisodes(page, 50, fromEpochSec, toEpochSec, callback);
+    }
+
+    @NonNull
+    public static Cancelable newEpisodes(
+            int page, int perPage, long fromEpochSec, long toEpochSec,
+            @NonNull Callback<NewEpisodesPage> callback) {
+        JSONObject variables = new JSONObject();
+        try {
+            variables.put("page", page);
+            variables.put("perPage", perPage);
+            variables.put("from", fromEpochSec);
+            variables.put("to", toEpochSec);
+        } catch (JSONException e) {
+            callback.onError(e);
+            return () -> { };
+        }
+
+        return post(NEW_EPISODES_QUERY, variables, data -> {
+            JSONObject result = data.getJSONObject("Page");
+            JSONArray schedules = result.getJSONArray("airingSchedules");
+            List<NewEpisode> items = new ArrayList<>();
+            for (int i = 0; i < schedules.length(); i++) {
+                JSONObject schedule = schedules.optJSONObject(i);
+                if (schedule == null) continue;
+                JSONObject media = schedule.optJSONObject("media");
+                long airedAt = schedule.optLong("airingAt");
+                if (media == null || media.optInt("id") <= 0 || media.optBoolean("isAdult")
+                        || airedAt <= fromEpochSec || airedAt >= toEpochSec) continue;
+                items.add(new NewEpisode(parseAnime(media), airedAt, schedule.optInt("episode"), tagNames(media)));
             }
-            JSONObject pageInfo = pageObject.optJSONObject("pageInfo");
-            boolean hasNext = pageInfo != null && pageInfo.optBoolean("hasNextPage", false);
-            return new NewEpisodeResult(items, t, e, hasNext);
+            JSONObject info = result.optJSONObject("pageInfo");
+            return new NewEpisodesPage(items, info != null && info.optBoolean("hasNextPage"));
         }, callback);
     }
 
@@ -812,7 +859,7 @@ public final class AniListApi {
             }
         }
 
-        // Top non-spoiler tags (only the trending row asks for them); the hero shows them after the genres.
+        // Only non-spoiler tags are displayed on the hero.
         JSONArray tagArray = o.optJSONArray("tags");
         if (tagArray != null) {
             List<String> tags = new ArrayList<>();

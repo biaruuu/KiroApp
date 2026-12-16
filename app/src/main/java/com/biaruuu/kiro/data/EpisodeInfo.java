@@ -12,6 +12,9 @@ public final class EpisodeInfo {
     private final int durationMinutes;
     private final String airDate;
     private final String overview;
+    private final int providerSeason;
+    private final int providerEpisodeId;
+    private final int providerNumber;
 
     public EpisodeInfo(
             int number,
@@ -29,6 +32,15 @@ public final class EpisodeInfo {
             int durationMinutes,
             @Nullable String airDate,
             @Nullable String overview) {
+        this(number, title, thumbnailUrl, durationMinutes, airDate, overview, 0, 0, number);
+    }
+
+    public EpisodeInfo(int number, @Nullable String title, @Nullable String thumbnailUrl,
+                       int durationMinutes, @Nullable String airDate, @Nullable String overview,
+                       int providerSeason, int providerEpisodeId, int providerNumber) {
+        this.providerSeason = providerSeason;
+        this.providerEpisodeId = providerEpisodeId;
+        this.providerNumber = providerNumber;
         this.overview = overview;
         this.number = number;
         this.title = title;
@@ -43,6 +55,11 @@ public final class EpisodeInfo {
         return overview;
     }
 
+    public int getProviderSeason() { return providerSeason; }
+    public int getProviderEpisodeId() { return providerEpisodeId; }
+    public int getProviderNumber() { return providerNumber; }
+
+    /** Absolute playback, progress and download number within this AniList media ID. */
     public int getNumber() {
         return number;
     }

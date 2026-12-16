@@ -61,6 +61,16 @@ public final class MyListStore {
         return context.getApplicationContext().getSharedPreferences(FILE, Context.MODE_PRIVATE);
     }
 
+    /** Keep the returned unsubscribe action alive as long as the screen observes the list. */
+    public static Runnable observe(Context context, Runnable onChange) {
+        SharedPreferences store = prefs(context);
+        SharedPreferences.OnSharedPreferenceChangeListener listener = (p, key) -> {
+            if (key == null || KEY_LIST.equals(key)) onChange.run();
+        };
+        store.registerOnSharedPreferenceChangeListener(listener);
+        return () -> store.unregisterOnSharedPreferenceChangeListener(listener);
+    }
+
     private static JSONObject read(SharedPreferences p, String key) {
         try {
             return new JSONObject(p.getString(key, "{}"));

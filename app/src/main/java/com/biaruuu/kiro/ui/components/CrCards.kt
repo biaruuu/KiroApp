@@ -52,15 +52,11 @@ import com.biaruuu.kiro.ui.theme.KiroSurface
 
 private val Muted = Color(0xFFA0A0A8)
 
-/** "14+" from TMDB's age rating ("U/A 13+", "TV-14", "R"...); null when there is none. */
+/** Show only provider certifications. Preserve regional codes without guessing an age. */
 fun ageLabel(meta: TmdbMeta?): String? {
-    val c = meta?.certification?.trim().orEmpty()
-    if (c.isEmpty()) return null
-    Regex("(\\d{1,2})\\s*\\+").find(c)?.let { return it.groupValues[1] + "+" }
-    Regex("(?i)tv-?(ma|14|pg|y7|y|g)").find(c)?.let {
-        return when (it.groupValues[1].lowercase()) { "ma" -> "17+"; "14" -> "14+"; "pg" -> "10+"; "y7" -> "7+"; else -> "All" }
-    }
-    return when (c.uppercase()) { "R" -> "17+"; "PG-13" -> "13+"; "PG" -> "10+"; "G", "U" -> "All"; else -> c }
+    val rating = meta?.certification?.trim().orEmpty()
+    if (rating.isBlank() || rating.equals("null", true) || rating == "NR") return null
+    return if (rating.equals("TV-14", true)) "14+" else rating
 }
 
 /**
@@ -92,7 +88,7 @@ fun AudioSubLine(
         if (enSubs) {
             if (!first) Spacer(Modifier.width(gap.dp))
             first = false
-            LangChip("EN", R.drawable.ic_subtitles, tint, size, iconSize, shadow)
+            LangChip("EN", R.drawable.ic_subtitles, tint, size, iconSize + 1, shadow)
         }
         if (dubbed) {
             if (!first) Spacer(Modifier.width(gap.dp))
@@ -120,17 +116,6 @@ private fun LangChip(label: String, icon: Int, color: Color, size: Int, iconSize
     }
 }
 
-/** The age to show: TMDB's certification, otherwise a guess from the genres (18+ ecchi, 16+ dark, else 13+). */
-fun ageFor(meta: TmdbMeta?, anime: Anime): String {
-    ageLabel(meta)?.let { return it }
-    val g = anime.genres
-    return when {
-        g.any { it.equals("Hentai", true) || it.equals("Ecchi", true) } -> "18+"
-        g.any { it.equals("Horror", true) || it.equals("Psychological", true) || it.equals("Thriller", true) } -> "16+"
-        else -> "13+"
-    }
-}
-
 /** Slanted age tile ("/" lean): 18 dp tall, at least 34 dp wide, dark gray, bold italic white text. */
 @Composable
 fun AgeTile(text: String, modifier: Modifier = Modifier, minWidth: androidx.compose.ui.unit.Dp = 34.dp) {
@@ -142,14 +127,14 @@ fun AgeTile(text: String, modifier: Modifier = Modifier, minWidth: androidx.comp
     }
     Box(
         modifier = modifier
-            .height(18.dp)
-            .widthIn(min = minWidth)
+            .height(17.dp)
+            .widthIn(min = minWidth, max = 64.dp)
             .clip(shape)
             .background(Color(0xFF3A3A3F))
             .padding(horizontal = if (minWidth < 34.dp) 4.dp else 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = Color.White, fontSize = 13.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, maxLines = 1, softWrap = false)
+        Text(text, color = Color.White, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, maxLines = 1, softWrap = false)
     }
 }
 

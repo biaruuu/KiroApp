@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.biaruuu.kiro.data.AniListRepository
 import com.biaruuu.kiro.data.HomeContent
+import com.biaruuu.kiro.data.Anime
 import com.biaruuu.kiro.data.ApiErrors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,6 +26,25 @@ class HomeViewModel : ViewModel() {
     /** Latest releases, binge-worthy picks and the genre rows; they arrive after the main rows. */
     private val _more = MutableStateFlow<List<com.biaruuu.kiro.data.HomeSection>>(emptyList())
     val more: StateFlow<List<com.biaruuu.kiro.data.HomeSection>> = _more.asStateFlow()
+    private val _latest = MutableStateFlow<List<Anime>>(emptyList())
+    val latest = _latest.asStateFlow()
+
+    private suspend fun refreshLatest() {
+        try {
+            val until = AniListRepository.episodeWindowEnd()
+            val newest = linkedMapOf<Int, Anime>()
+            var page = 1
+            do {
+                val batch = AniListRepository.newEpisodes(page++, until)
+                batch.items.forEach { newest.putIfAbsent(it.anime.id, it.anime) }
+            } while (batch.hasNext && newest.size < 16)
+            _latest.value = newest.values.take(16)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Retain the previous schedule on a transient failure.
+        }
+    }
 
     init {
         load()
@@ -35,6 +55,7 @@ class HomeViewModel : ViewModel() {
                 if (_state.value is HomeUiState.Success) {
                     try {
                         _state.value = HomeUiState.Success(AniListRepository.loadHome())
+                        refreshLatest()
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
@@ -60,6 +81,7 @@ class HomeViewModel : ViewModel() {
                 _state.value = HomeUiState.Error(ApiErrors.userMessage(e))
                 return@launch
             }
+            launch { refreshLatest() }
             val more = AniListRepository.loadHomeMore()
             if (more.isNotEmpty()) _more.value = more
         }

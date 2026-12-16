@@ -127,7 +127,18 @@ public final class AnimeDetail {
             count = nextEpisode - 1;
         }
         if (count <= 0) {
-            count = streamingEpisodes.size();
+            for (EpisodeInfo ep : streamingEpisodes) count = Math.max(count, ep.getNumber());
+            for (Map.Entry<Integer, Long> ep : airTimes.entrySet()) {
+                if (ep.getValue() > 0 && ep.getValue() <= System.currentTimeMillis() / 1000L) {
+                    count = Math.max(count, ep.getKey());
+                }
+            }
+        }
+        if ("NOT_YET_RELEASED".equals(anime.getStatus())) {
+            return Collections.emptyList();
+        }
+        if (nextEpisode > 0) {
+            count = Math.min(count, nextEpisode - 1);
         }
         count = Math.min(count, MAX_EPISODES);
 
@@ -142,7 +153,10 @@ public final class AnimeDetail {
                 }
             }
             Long airAt = airTimes.get(n);
-            String date = airAt != null ? format.format(new Date(airAt * 1000L)) : null;
+            if (airAt != null && airAt * 1000L > System.currentTimeMillis()) continue;
+            if (nextEpisode == 0 && !"FINISHED".equals(anime.getStatus()) && streaming == null
+                    && (airAt == null || airAt <= 0)) continue;
+            String date = airAt != null && airAt > 0 ? format.format(new Date(airAt * 1000L)) : null;
             list.add(new EpisodeInfo(
                     n,
                     streaming != null ? streaming.getTitle() : null,

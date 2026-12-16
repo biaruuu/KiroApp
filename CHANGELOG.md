@@ -1,3 +1,12 @@
+## [1.0.71]
+
+- Explore 16 illustrated Anime Genres. Open a genre for popular shows, recent episodes and related categories, then tap View All to sort or filter the results.
+- Browse new episodes by when they aired. Watchlist ribbons update across Home, Browse, genre pages and search.
+- Home has a darker header, a larger Kiro symbol and a featured carousel that can start or resume playback. Find Filipino dubs when available and recommendations based on your viewing history.
+- Anime Details keeps playback and watchlist controls in reach as you scroll through episode thumbnails, titles, runtimes and progress.
+- Tap the season name for a full-screen list of seasons, parts and specials. Episode numbering and Download All follow the selected season.
+- Test build pending device verification.
+
 ## [1.0.70]
 
 - Posters in Browse and in your Watchlist (and Kirolists) now show the show's title logo from TMDB over the artwork. Shows TMDB has no logo for use TMDB's English poster, or the plain cover.

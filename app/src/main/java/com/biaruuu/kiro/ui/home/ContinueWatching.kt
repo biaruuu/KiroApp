@@ -51,12 +51,12 @@ import com.biaruuu.kiro.ui.theme.LocalDimens
 
 /** What to show in the "Continue Watching" row; reloaded each time Home comes back to the front. */
 @Composable
-fun rememberWatchHistory(): List<WatchHistory.Entry> {
+fun rememberWatchHistory(visible: Boolean = true): List<WatchHistory.Entry> {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     var items by remember { mutableStateOf(WatchHistory.all(context)) }
     val cloud by com.biaruuu.kiro.data.CloudSync.version.collectAsState()
-    LaunchedEffect(cloud) { items = WatchHistory.all(context) }
+    LaunchedEffect(cloud, visible) { if (visible) items = WatchHistory.all(context) }
     DisposableEffect(owner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) items = WatchHistory.all(context)

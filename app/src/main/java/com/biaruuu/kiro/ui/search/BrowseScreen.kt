@@ -3,7 +3,6 @@ package com.biaruuu.kiro.ui.search
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -30,18 +29,17 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -50,19 +48,23 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -78,11 +80,14 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil.compose.AsyncImage
+import com.biaruuu.kiro.ui.components.TitleArtPoster
+import androidx.compose.ui.graphics.StrokeCap
+import com.biaruuu.kiro.ui.library.HistoryTeal
 import com.biaruuu.kiro.R
 import com.biaruuu.kiro.data.Anime
 import com.biaruuu.kiro.data.CloudSync
 import com.biaruuu.kiro.data.MyListStore
+import com.biaruuu.kiro.data.NewEpisode
 import com.biaruuu.kiro.data.SearchHistory
 import com.biaruuu.kiro.data.SortOrder
 import com.biaruuu.kiro.data.TagalogDub
@@ -97,9 +102,7 @@ import com.biaruuu.kiro.ui.components.MarkWatched
 import com.biaruuu.kiro.ui.components.MessageState
 import com.biaruuu.kiro.ui.components.SearchSkeleton
 import com.biaruuu.kiro.ui.components.fitSp
-import com.biaruuu.kiro.ui.components.TitleArtPoster
 import com.biaruuu.kiro.ui.i18n.Text
-import com.biaruuu.kiro.ui.library.HistoryTeal
 import com.biaruuu.kiro.ui.library.ListDivider
 import com.biaruuu.kiro.ui.library.ListMuted
 import com.biaruuu.kiro.ui.theme.CrBody
@@ -120,7 +123,7 @@ private val BrowseTabs = listOf("All Anime", "Simulcasts", "Anime Genres")
 private val TileSurface = Color(0xFF141519)
 
 /** What a card's ⋮ menu can do. */
-private class CardActions(
+internal class CardActions(
     val inList: Set<Int>,
     val dubIds: Set<Int>,
     val open: (Anime) -> Unit,
@@ -131,31 +134,22 @@ private class CardActions(
     val isCompleted: (Anime) -> Boolean,
 )
 
-/**
- * Browse: All Anime (2-column poster grid with Sort / Filter pages), Simulcasts (airing now) and Anime Genres.
- * The search icon opens the search field with recents and suggestions.
- */
 @Composable
-fun BrowseScreen(
-    gridState: LazyGridState,
+internal fun rememberCardActions(
     onAnimeClick: (Anime) -> Unit,
     onPlay: (Int, Int) -> Unit,
-    onOpenRoute: (String) -> Unit,
-    refreshKey: Int,
-    modifier: Modifier = Modifier,
-    viewModel: SearchViewModel = viewModel(),
-) {
+    dubIds: Set<Int>,
+    refreshKey: Int = 0,
+): CardActions {
     val context = LocalContext.current
-    val state by viewModel.state.collectAsStateWithLifecycle()
-    val sim by viewModel.simulcasts.collectAsStateWithLifecycle()
-    val dubAll by TagalogDub.shows.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { TagalogDub.warm() }
-    val dubIds = remember(dubAll) { dubAll.map { it.id }.toSet() }
-
     var listVersion by remember { mutableIntStateOf(0) }
+    DisposableEffect(context) {
+        val unsubscribe = MyListStore.observe(context) { listVersion++ }
+        onDispose { unsubscribe.run() }
+    }
     val inList = remember(refreshKey, listVersion) { MyListStore.all(context).map { it.id }.toSet() }
 
-    val actions = CardActions(
+    return CardActions(
         inList = inList,
         dubIds = dubIds,
         open = onAnimeClick,
@@ -165,7 +159,6 @@ fun BrowseScreen(
             } else {
                 val now = MyListStore.toggle(context, a)
                 KiroToast.show(if (now) "Added to Watchlist" else "Removed from Watchlist")
-                listVersion++
             }
         },
         watchNow = { a ->
@@ -188,9 +181,32 @@ fun BrowseScreen(
         },
         isCompleted = { a -> WatchedStore.isCompleted(context, a.id) },
     )
+}
+
+/**
+ * Browse: All Anime (2-column poster grid with Sort / Filter pages), Simulcasts (airing now) and Anime Genres.
+ * The search icon opens the search field with recents and suggestions.
+ */
+@Composable
+fun BrowseScreen(
+    gridState: LazyGridState,
+    onAnimeClick: (Anime) -> Unit,
+    onPlay: (Int, Int) -> Unit,
+    onOpenRoute: (String) -> Unit,
+    refreshKey: Int,
+    modifier: Modifier = Modifier,
+    viewModel: SearchViewModel = viewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val sim by viewModel.simulcasts.collectAsStateWithLifecycle()
+    val dubAll by TagalogDub.shows.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { TagalogDub.warm() }
+    val dubIds = remember(dubAll) { dubAll.map { it.id }.toSet() }
+
+    val actions = rememberCardActions(onAnimeClick, onPlay, dubIds, refreshKey)
 
     // "Dubbed" shows the Filipino dub list (already on the device) narrowed by the same genre/format/search.
-    val dubMode = state.language == 2
+    val dubMode = state.language == 2 && !state.showingNew
     val shown = remember(state.results, state.language, state.genre, state.format, state.query, state.sort, dubAll) {
         if (!dubMode) {
             state.results
@@ -210,7 +226,13 @@ fun BrowseScreen(
         }
     }
 
-    var searching by remember { mutableStateOf(false) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var genreName by rememberSaveable { mutableStateOf<String?>(null) }
+    var shelf by rememberSaveable { mutableStateOf<String?>(null) }
+    val selected = genreCatalog.firstOrNull { it.name == genreName }
+    val pages = rememberSaveableStateHolder()
+    val back: () -> Unit = { if (shelf != null) shelf = null else genreName = null }
+    BackHandler(enabled = !searching && selected != null && refreshKey == 0, onBack = back)
     val wantSearch by BrowseSignals.pendingSearch.collectAsState()
     LaunchedEffect(wantSearch) {
         if (wantSearch) {
@@ -223,13 +245,22 @@ fun BrowseScreen(
         if (searching) {
             SearchMode(
                 viewModel = viewModel, shown = shown, dubMode = dubMode, gridState = gridState,
-                actions = actions, onClose = { searching = false },
+                actions = actions, backEnabled = refreshKey == 0, onClose = { searching = false },
             )
+        } else if (selected != null) {
+            val section = shelf
+            pages.SaveableStateProvider("genre/${selected.name}/$section") {
+                GenreDestination(selected, section, actions, refreshKey == 0, back,
+                    onSearch = { searching = true }, onViewAll = { shelf = it })
+            }
         } else {
-            BrowseTabsAndPages(
-                viewModel = viewModel, shown = shown, dubMode = dubMode, gridState = gridState, sim = sim,
-                actions = actions, onSearch = { searching = true }, onOpenRoute = onOpenRoute,
-            )
+            pages.SaveableStateProvider("tabs") {
+                BrowseTabsAndPages(
+                    viewModel = viewModel, shown = shown, dubMode = dubMode, gridState = gridState, sim = sim,
+                    actions = actions, onSearch = { searching = true }, onOpenRoute = onOpenRoute,
+                    onPick = { genreName = it },
+                )
+            }
         }
     }
 }
@@ -244,11 +275,14 @@ private fun BrowseTabsAndPages(
     actions: CardActions,
     onSearch: () -> Unit,
     onOpenRoute: (String) -> Unit,
+    onPick: (String) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val pager = rememberPagerState(pageCount = { BrowseTabs.size })
     val scope = rememberCoroutineScope()
     val simGrid = rememberLazyGridState()
+    val simSeason by viewModel.simSeason.collectAsStateWithLifecycle()
+    LaunchedEffect(simSeason) { simGrid.requestScrollToItem(0) }
     val titleSp = fitSp("Browse", 67f, CrBrand, FontWeight.Bold)
     val tabSp = fitSp("Watchlist", 55f, CrBrand, FontWeight.Bold)
 
@@ -300,61 +334,30 @@ private fun BrowseTabsAndPages(
         )
     }
 
-    val simSeason by viewModel.simSeason.collectAsStateWithLifecycle()
-    val newFeed by viewModel.newFeed.collectAsStateWithLifecycle()
-    val newMode = state.sort == SortOrder.RECENT && state.query.isBlank()
-    LaunchedEffect(newMode) { if (newMode) viewModel.loadNew() }
-    val headingSp = fitSp("Popular", 53.5f, CrBody, FontWeight.Normal)
-    val entries = remember(newMode, shown, newFeed.items, state.genre, state.format, state.language, actions.dubIds) {
-        if (newMode) buildNewEntries(newFeed.items, state, actions.dubIds) else shown.asCards()
-    }
-
     HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
         when (page) {
-            0 -> FeedGrid(
-                entries = entries,
-                loading = if (newMode) newFeed.loading else !dubMode && state.loading,
-                loadingMore = if (newMode) newFeed.loadingMore else !dubMode && state.loadingMore,
-                error = if (newMode) newFeed.error else if (dubMode) null else state.error,
-                loaded = if (newMode) newFeed.loaded else dubMode || state.loaded,
-                gridState = gridState,
-                onLoadMore = { if (newMode) viewModel.loadMoreNew() else if (!dubMode) viewModel.loadMore() },
-                onRetry = { if (newMode) viewModel.loadNew(force = true) else viewModel.retry() },
-                actions = actions,
-                headingSp = headingSp,
-                header = {
-                    ListHeaderRow(
-                        title = when (state.sort) {
-                            SortOrder.RECENT -> "New"
-                            SortOrder.ALPHABETICAL -> "Alphabetical"
-                            else -> "Popular"
-                        },
-                        titleSp = headingSp,
-                        filterActive = state.format != 0 || state.language != 0,
-                        filteredBy = filteredByText(state.genre, state.format, state.language),
-                        onClearFilters = {
-                            viewModel.applyFilters(0, 0)
-                            viewModel.setGenre(null)
-                        },
-                        onSort = { onOpenRoute("bsort") },
-                        onFilter = { onOpenRoute("bfilter") },
-                        bottomGap = if (newMode) 0.dp else 4.dp,
-                    )
-                },
-            )
+            0 -> BrowseResults(viewModel, state, shown, dubMode, gridState, actions) {
+                BrowseListHeader(
+                    sort = state.sort,
+                    filteredBy = filteredByText(state.genre, state.format, state.language),
+                    onClearFilters = {
+                        viewModel.applyFilters(0, 0)
+                        viewModel.setGenre(null)
+                        gridState.requestScrollToItem(0)
+                    },
+                    onSort = { onOpenRoute("bsort") },
+                    onFilter = { onOpenRoute("bfilter") },
+                )
+            }
             1 -> {
                 LaunchedEffect(Unit) { viewModel.loadSimulcasts() }
                 FeedGrid(
-                    entries = remember(sim.items) { sim.items.asCards() }, loading = sim.loading, loadingMore = sim.loadingMore, error = sim.error, loaded = sim.loaded,
+                    sections = plainResults(sim.items), loading = sim.loading, loadingMore = sim.loadingMore, error = sim.error, loaded = sim.loaded,
                     gridState = simGrid, onLoadMore = viewModel::loadMoreSimulcasts, onRetry = { viewModel.loadSimulcasts(force = true) },
-                    actions = actions,
-                    header = { SeasonHeader(simSeason.label) { onOpenRoute("bseason") } },
+                    actions = actions, header = { SeasonHeader(simSeason.label) { onOpenRoute("bseason") } },
                 )
             }
-            else -> GenreTiles(onPick = { genre ->
-                viewModel.setGenre(genre)
-                scope.launch { pager.animateScrollToPage(0) }
-            })
+            else -> GenreTiles(onPick)
         }
     }
 }
@@ -367,6 +370,7 @@ private fun ColumnScope.SearchMode(
     dubMode: Boolean,
     gridState: LazyGridState,
     actions: CardActions,
+    backEnabled: Boolean,
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -381,7 +385,7 @@ private fun ColumnScope.SearchMode(
         focusManager.clearFocus()
         onClose()
     }
-    BackHandler { if (focused) focusManager.clearFocus() else close() }
+    BackHandler(enabled = backEnabled) { if (focused) focusManager.clearFocus() else close() }
     LaunchedEffect(Unit) {
         delay(60)
         try { requester.requestFocus() } catch (_: Exception) { }
@@ -420,18 +424,7 @@ private fun ColumnScope.SearchMode(
                 onClearAll = { recents = SearchHistory.clear(context) },
             )
         } else {
-            FeedGrid(
-                entries = remember(shown) { shown.asCards() },
-                loading = !dubMode && state.loading,
-                loadingMore = !dubMode && state.loadingMore,
-                error = if (dubMode) null else state.error,
-                loaded = dubMode || state.loaded,
-                gridState = gridState,
-                onLoadMore = { if (!dubMode) viewModel.loadMore() },
-                onRetry = viewModel::retry,
-                actions = actions,
-                header = null,
-            )
+            BrowseResults(viewModel, state, shown, dubMode, gridState, actions, header = null)
         }
     }
 }
@@ -440,71 +433,100 @@ private fun ColumnScope.SearchMode(
 // Grid + cards
 // ---------------------------------------------------------------------------------------------
 
-private sealed interface GridEntry {
-    val key: String
+internal data class FeedCard(val anime: Anime, val subtitle: String? = null)
+internal data class FeedSection(val title: String?, val cards: List<FeedCard>)
 
-    /** "Last 24 Hours" and friends in the New list. */
-    class Heading(val text: String, val first: Boolean) : GridEntry {
-        override val key = "h:$text"
-    }
-
-    /** One title; [col] is 0 or 1 within its group; [subtitle] is "15 hours ago" in the New list. */
-    class Card(val anime: Anime, val subtitle: String?, val col: Int) : GridEntry {
-        override val key = "a:${anime.id}"
-    }
-}
-
-private fun List<Anime>.asCards(): List<GridEntry> = mapIndexed { i, a -> GridEntry.Card(a, null, i % 2) }
-
-private fun groupOf(ageSec: Long): String = when {
-    ageSec < 24 * 3600L -> "Last 24 Hours"
-    ageSec < 7 * 24 * 3600L -> "Last 7 Days"
-    else -> "Last 30 Days"
-}
-
-private fun agoText(ageSec: Long): String {
-    val minutes = ageSec / 60
-    return when {
-        minutes < 1 -> "Just now"
-        minutes < 60 -> "$minutes ${if (minutes == 1L) "minute" else "minutes"} ago"
-        ageSec < 24 * 3600L -> (ageSec / 3600).let { "$it ${if (it == 1L) "hour" else "hours"} ago" }
-        ageSec < 14 * 24 * 3600L -> (ageSec / 86400).let { "$it ${if (it == 1L) "day" else "days"} ago" }
-        else -> "${ageSec / (7 * 86400)} weeks ago"
-    }
-}
-
-/** New episodes, newest first, split under age headings. Filters from the Filter page and the genre pill apply here. */
-private fun buildNewEntries(items: List<NewItem>, state: SearchUiState, dubIds: Set<Int>): List<GridEntry> {
-    val now = System.currentTimeMillis() / 1000L
-    val out = ArrayList<GridEntry>()
-    var lastGroup: String? = null
-    var col = 0
-    for (n in items) {
-        val a = n.anime
-        val genreOk = state.genre.let { g -> g == null || g in a.genres }
-        val formatOk = state.format == 0 || (state.format == 2) == (a.format == "MOVIE")
-        val languageOk = state.language != 2 || a.id in dubIds
-        if (!genreOk || !formatOk || !languageOk) continue
-        val age = (now - n.airedAtSec).coerceAtLeast(0L)
-        val group = groupOf(age)
-        if (group != lastGroup) {
-            out.add(GridEntry.Heading(group, first = lastGroup == null))
-            lastGroup = group
-            col = 0
-        }
-        out.add(GridEntry.Card(a, agoText(age), col))
-        col = 1 - col
-    }
-    return out
-}
-
-/**
- * Two columns, 16 dp side padding, 8 dp gap, 2:3 posters. A card is poster 240, 7.5, title 20, [subtitle 17.5], 1,
- * chips row 40, 4: 312.5 dp tall on a 360 dp phone (330 dp with the "15 hours ago" line).
- */
 @Composable
-private fun FeedGrid(
-    entries: List<GridEntry>,
+internal fun plainResults(items: List<Anime>) = remember(items) {
+    if (items.isEmpty()) emptyList() else listOf(FeedSection(null, items.distinctBy { it.id }.map { FeedCard(it) }))
+}
+
+private const val DAY_SEC = 86400L
+
+internal fun episodeAge(seconds: Long): String {
+    if (seconds < 60) return "Just now"
+    val (count, unit) = when {
+        seconds < 3600 -> seconds / 60 to "minute"
+        seconds < DAY_SEC -> seconds / 3600 to "hour"
+        seconds < 14 * DAY_SEC -> seconds / DAY_SEC to "day"
+        else -> seconds / (7 * DAY_SEC) to "week"
+    }
+    return "$count $unit${if (count == 1L) "" else "s"} ago"
+}
+
+internal fun episodeSections(
+    episodes: List<NewEpisode>, now: Long, matches: (Anime) -> Boolean = { true },
+): List<FeedSection> {
+    // groupBy preserves the order of the newest-first schedules and omits empty sections.
+    return episodes.asSequence()
+        .filter { matches(it.anime) && now - it.airedAtSec < 30 * DAY_SEC }
+        .groupBy { episode ->
+            when {
+                now - episode.airedAtSec < DAY_SEC -> "Last 24 Hours"
+                now - episode.airedAtSec < 7 * DAY_SEC -> "Last 7 Days"
+                else -> "Last 30 Days"
+            }
+        }.map { (title, entries) ->
+            FeedSection(title, entries.map { FeedCard(it.anime, episodeAge(now - it.airedAtSec)) })
+        }
+}
+
+@Composable
+private fun BrowseResults(
+    viewModel: SearchViewModel,
+    state: SearchUiState,
+    shown: List<Anime>,
+    dubMode: Boolean,
+    gridState: LazyGridState,
+    actions: CardActions,
+    header: (@Composable () -> Unit)?,
+) {
+    if (!state.showingNew) {
+        FeedGrid(
+            sections = plainResults(shown),
+            loading = !dubMode && state.loading,
+            loadingMore = !dubMode && state.loadingMore,
+            error = if (dubMode) null else state.error,
+            loaded = dubMode || state.loaded,
+            gridState = gridState,
+            onLoadMore = { if (!dubMode) viewModel.loadMore() },
+            onRetry = viewModel::retry,
+            actions = actions, header = header,
+        )
+        return
+    }
+
+    val feed by viewModel.newEpisodes.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { viewModel.loadNewEpisodes() }
+    val now by produceState(System.currentTimeMillis() / 1000) {
+        while (true) {
+            delay(60_000)
+            value = System.currentTimeMillis() / 1000
+        }
+    }
+    val sections = remember(feed.items, now, state.genre, state.format, state.language, actions.dubIds) {
+        episodeSections(feed.items, now) { state.matchesEpisode(it, actions.dubIds) }
+    }
+    // A page can contain only duplicates or no filter matches. Keep paging even without a grid.
+    val needsMore = sections.isEmpty() && feed.hasNext && feed.error == null &&
+        (state.language != 2 || actions.dubIds.isNotEmpty())
+    LaunchedEffect(needsMore, feed.page) {
+        if (needsMore) viewModel.loadMoreNewEpisodes()
+    }
+    FeedGrid(
+        sections = sections,
+        loading = sections.isEmpty() && (feed.loading || needsMore),
+        loadingMore = sections.isNotEmpty() && feed.loading,
+        error = feed.error, loaded = feed.page > 0 || feed.error != null,
+        gridState = gridState, actions = actions, header = header,
+        onLoadMore = viewModel::loadMoreNewEpisodes, onRetry = viewModel::loadMoreNewEpisodes,
+        page = feed.page,
+    )
+}
+
+@Composable
+internal fun FeedGrid(
+    sections: List<FeedSection>,
     loading: Boolean,
     loadingMore: Boolean,
     error: String?,
@@ -514,11 +536,11 @@ private fun FeedGrid(
     onRetry: () -> Unit,
     actions: CardActions,
     header: (@Composable () -> Unit)?,
-    headingSp: TextUnit = 16.sp,
+    page: Int = 0,
 ) {
-    if (entries.none { it is GridEntry.Card }) {
+    if (sections.isEmpty()) {
         Column(Modifier.fillMaxSize()) {
-            if (header != null) header()
+            if (header != null) Box(Modifier.padding(horizontal = 16.dp)) { header() }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     loading || !loaded -> SearchSkeleton(columns = 2)
@@ -537,52 +559,53 @@ private fun FeedGrid(
             info.totalItemsCount > 0 && lastVisible >= info.totalItemsCount - 9
         }
     }
-    LaunchedEffect(nearEnd, entries.size) { if (nearEnd) onLoadMore() }
+    LaunchedEffect(nearEnd, sections.sumOf { it.cards.size }, page) {
+        if (nearEnd && error == null) onLoadMore()
+    }
 
     val titleSp = fitSp("Attack on Titan", 98f, CrBody, FontWeight.Normal)
-    val subSp = fitSp("15 hours ago", 68f, CrBody, FontWeight.Normal)
+    val subtitleSp = fitSp("15 hours ago", 68f, CrBody, FontWeight.Normal)
+    val headingSp = fitSp("Last 24 Hours", 100f, CrBody, FontWeight.Normal)
     val chipSp = fitSp("EN", 14.5f, CrBody, FontWeight.Normal)
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val screenW = maxWidth
         val posterW = (screenW - 40.dp) / 2
-        // The ⋮ box is 40 dp wide with its centre 10 dp inside the poster's right edge.
-        val box0 = 16.dp + posterW - 30.dp
-        val box1 = 16.dp + posterW + 8.dp + posterW - 30.dp
-        val dx0 = -box0
-        val dx1 = (screenW - 196.dp) - box1
-        // No grid padding: the header row reaches the screen edge, cards pad themselves (16 / 4 dp per column).
+        // Align each 196 dp popup to its outer edge, relative to the 40 dp button's left.
+        // Use the same rounded offset as the button so the menu doesn't overshoot by a pixel.
+        val buttonInset = 40.dp - with(LocalDensity.current) { MoreOffsetX.roundToPx().toDp() }
+        val dx0 = -(16.dp + posterW - buttonInset)
+        val dx1 = (screenW - 196.dp) - (screenW - 16.dp - buttonInset)
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             state = gridState,
-            contentPadding = PaddingValues(bottom = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(0.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
             if (header != null) item(key = "header", span = { GridItemSpan(maxLineSpan) }) { header() }
-            items(
-                entries, key = { it.key },
-                span = { e -> if (e is GridEntry.Heading) GridItemSpan(maxLineSpan) else GridItemSpan(1) },
-            ) { e ->
-                when (e) {
-                    is GridEntry.Heading -> Column(Modifier.fillMaxWidth().padding(start = 16.dp)) {
-                        Spacer(Modifier.height(if (e.first) 8.dp else 12.dp))
-                        Box(Modifier.fillMaxWidth().height(20.dp), contentAlignment = Alignment.CenterStart) {
-                            Text(e.text, color = Color.White, fontFamily = CrBody, fontSize = headingSp, maxLines = 1)
+            sections.forEachIndexed { sectionIndex, section ->
+                if (section.title != null) {
+                    item(key = section.title, span = { GridItemSpan(maxLineSpan) }) {
+                        Box(
+                            Modifier.fillMaxWidth().padding(top = if (sectionIndex == 0) 8.dp else 12.dp, bottom = 9.dp)
+                                .height(20.dp),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            Text(section.title, color = Color.White, fontFamily = CrBody, fontWeight = FontWeight.Normal,
+                                fontSize = headingSp, lineHeight = 20.sp, maxLines = 1)
                         }
-                        Spacer(Modifier.height(9.dp))
                     }
-                    is GridEntry.Card -> BrowseCard(
-                        a = e.anime,
-                        subtitle = e.subtitle,
-                        col = e.col,
-                        inList = e.anime.id in actions.inList,
-                        dubbed = e.anime.id in actions.dubIds,
-                        menuDx = if (e.col == 0) dx0 else dx1,
+                }
+                // Each full-width heading restarts the columns, even after an odd-sized section.
+                itemsIndexed(section.cards, key = { _, card -> card.anime.id }) { index, card ->
+                    BrowseCard(
+                        a = card.anime, subtitle = card.subtitle,
+                        inList = card.anime.id in actions.inList,
+                        dubbed = card.anime.id in actions.dubIds,
+                        menuDx = if (index % 2 == 0) dx0 else dx1,
                         actions = actions,
-                        titleSp = titleSp,
-                        subSp = subSp,
-                        chipSp = chipSp,
+                        titleSp = titleSp, subtitleSp = subtitleSp, chipSp = chipSp,
                     )
                 }
             }
@@ -591,6 +614,10 @@ private fun FeedGrid(
                     Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = KiroBlue, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
                     }
+                }
+            } else if (error != null && page > 0) {
+                item(key = "retry", span = { GridItemSpan(maxLineSpan) }) {
+                    ErrorState(message = error, onRetry = onRetry)
                 }
             }
         }
@@ -603,69 +630,80 @@ private fun FeedGrid(
     }
 }
 
+private val MoreOffsetX = 9.75.dp
+
 @Composable
-private fun BrowseCard(
+private fun WatchlistRibbon(modifier: Modifier) {
+    Canvas(modifier) {
+        val d = density
+        val edge = size.width
+        drawPath(Path().apply {
+            moveTo(edge - 28 * d, 0f)
+            lineTo(edge, 0f)
+            lineTo(edge, 28 * d)
+            close()
+        }, Color.Black)
+        drawPath(Path().apply {
+            moveTo(edge - 10 * d, d)
+            quadraticBezierTo(edge - 10 * d, 0f, edge - 9 * d, 0f)
+            lineTo(edge - d, 0f)
+            quadraticBezierTo(edge, 0f, edge, d)
+            lineTo(edge, 12 * d)
+            lineTo(edge - 5 * d, 9.5f * d)
+            lineTo(edge - 10 * d, 12 * d)
+            close()
+        }, KiroBlue)
+    }
+}
+
+@Composable
+internal fun BrowseCard(
     a: Anime,
     subtitle: String?,
-    col: Int,
     inList: Boolean,
     dubbed: Boolean,
-    menuDx: Dp,
+    menuDx: Dp? = null,
     actions: CardActions,
     titleSp: TextUnit,
-    subSp: TextUnit,
+    subtitleSp: TextUnit,
     chipSp: TextUnit,
 ) {
     var menu by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(start = if (col == 0) 16.dp else 4.dp, end = if (col == 0) 4.dp else 16.dp)) {
+    val view = LocalView.current
+    val density = LocalDensity.current
+    var anchorX by remember { mutableFloatStateOf(0f) }
+    Column(Modifier.fillMaxWidth()) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(TileSurface)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { actions.open(a) },
         ) {
             TitleArtPoster(a, Modifier.fillMaxSize())
-            if (inList) {
-                Canvas(Modifier.matchParentSize()) {
-                    val d = density
-                    val corner = Path().apply {
-                        moveTo(size.width - 11f * d, 0f); lineTo(size.width, 0f); lineTo(size.width, 11f * d); close()
-                    }
-                    drawPath(corner, Color.Black)
-                    val w = 8.5f * d
-                    val h = 10.5f * d
-                    val x = size.width - 1f * d - w
-                    val y = 0.5f * d
-                    val ribbon = Path().apply {
-                        moveTo(x, y); lineTo(x + w, y); lineTo(x + w, y + h); lineTo(x + w / 2f, y + h - 3f * d); lineTo(x, y + h); close()
-                    }
-                    drawPath(ribbon, KiroBlue)
-                }
-            }
+            if (inList) WatchlistRibbon(Modifier.matchParentSize())
         }
         Spacer(Modifier.height(7.5.dp))
         Box(Modifier.fillMaxWidth().height(20.dp), contentAlignment = Alignment.CenterStart) {
             Text(
-                a.displayTitle, color = Color.White, fontFamily = CrBody, fontSize = titleSp,
+                a.displayTitle, color = Color.White, fontFamily = CrBody, fontWeight = FontWeight.Normal,
+                fontSize = titleSp, lineHeight = 20.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
         if (subtitle != null) {
             Box(Modifier.fillMaxWidth().height(17.5.dp), contentAlignment = Alignment.CenterStart) {
-                Text(subtitle, color = ListMuted, fontFamily = CrBody, fontSize = subSp, maxLines = 1)
+                Text(subtitle, color = ListMuted, fontFamily = CrBody, fontWeight = FontWeight.Normal,
+                    fontSize = subtitleSp, lineHeight = 17.5.sp, maxLines = 1)
             }
         }
         Spacer(Modifier.height(1.dp))
-        // Chips row: always "EN mic" + "EN subtitles" like the reference, plus "FIL mic" for Filipino dubs.
         Box(Modifier.fillMaxWidth().height(40.dp)) {
-            Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
-                LangChip("EN", R.drawable.ic_mic_outline, chipSp, 16.dp)
-                Spacer(Modifier.width(9.dp))
-                LangChip("EN", R.drawable.ic_subtitles, chipSp, 17.dp)
-                if (dubbed) {
-                    Spacer(Modifier.width(9.dp))
-                    LangChip("FIL", R.drawable.ic_mic_outline, chipSp, 16.dp)
-                }
+            Row(Modifier.align(Alignment.CenterStart).padding(end = 30.dp), horizontalArrangement = Arrangement.spacedBy(9.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                LangChip("EN", R.drawable.ic_mic_outline, chipSp, 16.dp, 10.dp)
+                LangChip("EN", R.drawable.ic_subtitles, chipSp, 17.dp, 14.dp)
+                if (dubbed) LangChip("FIL", R.drawable.ic_mic_outline, chipSp, 16.dp, 10.dp)
             }
-            Box(Modifier.align(Alignment.CenterEnd).offset(x = 10.dp, y = 3.75.dp).requiredSize(40.dp)) {
+            Box(Modifier.align(Alignment.CenterEnd).offset(x = MoreOffsetX, y = 3.75.dp).requiredSize(40.dp)
+                .onGloballyPositioned { if (menuDx == null) anchorX = it.positionInWindow().x }) {
                 Box(
                     Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { menu = true },
                     contentAlignment = Alignment.Center,
@@ -674,7 +712,13 @@ private fun BrowseCard(
                 }
                 if (menu) {
                     val completed = remember { actions.isCompleted(a) }
-                    KiroMenu(expanded = true, onDismiss = { menu = false }, offset = DpOffset(menuDx, (-12).dp)) {
+                    // DropdownMenu starts at the button bottom. Move it up 12 dp to centre + 8.
+                    val dx = menuDx ?: with(density) {
+                        val left = anchorX.toDp()
+                        val maxLeft = (view.rootView.width.toDp() - 196.dp).coerceAtLeast(0.dp)
+                        (left - 156.dp).coerceIn(0.dp, maxLeft) - left
+                    }
+                    KiroMenu(expanded = true, onDismiss = { menu = false }, offset = DpOffset(dx, (-12).dp)) {
                         KiroMenuItem(if (inList) "Remove from Watchlist" else "Add to Watchlist") { menu = false; actions.toggleList(a) }
                         KiroMenuItem("Watch Now") { menu = false; actions.watchNow(a) }
                         KiroMenuItem("Share") { menu = false; actions.share(a) }
@@ -688,57 +732,54 @@ private fun BrowseCard(
 }
 
 @Composable
-private fun LangChip(text: String, icon: Int, sp: TextUnit, iconSize: Dp) {
+private fun LangChip(text: String, icon: Int, sp: TextUnit, iconSize: Dp, inkWidth: Dp) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(text, color = ListMuted, fontFamily = CrBody, fontSize = sp, maxLines = 1)
+        Text(text, color = ListMuted, fontFamily = CrBody, fontWeight = FontWeight.Normal,
+            fontSize = sp, lineHeight = 17.sp, maxLines = 1)
         Spacer(Modifier.width(2.dp))
-        Icon(painterResource(icon), null, tint = ListMuted, modifier = Modifier.size(iconSize))
+        // Ignore transparent vector margins when spacing the chips.
+        Icon(painterResource(icon), null, tint = ListMuted, modifier = Modifier.width(inkWidth).requiredSize(iconSize))
     }
 }
 
 // ---------------------------------------------------------------------------------------------
-// Title row ("Popular" / "New" + sort and filter icons) and the Genres tab
+// Sort / Filter entry row
 // ---------------------------------------------------------------------------------------------
 
-/** "Filtered by: Action, Series, Dubbed" (genre, then format, then language), or null when nothing is applied. */
-private fun filteredByText(genre: String?, format: Int, language: Int): String? {
-    val parts = listOfNotNull(
-        genre,
-        when (format) { 1 -> "Series"; 2 -> "Movies"; else -> null },
-        when (language) { 1 -> "Subtitled"; 2 -> "Dubbed"; else -> null },
-    )
-    return if (parts.isEmpty()) null else "Filtered by: " + parts.joinToString(", ")
-}
-
-/**
- * 48 dp row: title on the left, icon-only Sort and Filter on the right (centres 76 and 28 dp from the right edge).
- * With a filter on, a 28 dp "Filtered by: ..." row (clear circle + text) sits under it.
- */
 @Composable
-private fun ListHeaderRow(
-    title: String,
-    titleSp: TextUnit,
-    filterActive: Boolean,
+internal fun BrowseListHeader(
+    sort: SortOrder,
     filteredBy: String?,
     onClearFilters: () -> Unit,
     onSort: () -> Unit,
     onFilter: () -> Unit,
-    bottomGap: Dp,
 ) {
-    val filteredSp = fitSp("Filtered by: Subtitled", 132f, CrBody, FontWeight.Normal)
+    val label = when (sort) {
+        SortOrder.RECENT -> "New"
+        SortOrder.ALPHABETICAL -> "Alphabetical"
+        else -> "Popular"
+    }
+    val titleSp = fitSp("Popular", 53.5f, CrBody, FontWeight.Normal)
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                title, color = Color.White, fontFamily = CrBody, fontSize = titleSp, maxLines = 1,
-                modifier = Modifier.padding(start = 16.dp).weight(1f),
-            )
-            HeaderIcon(R.drawable.ic_sort_bars, "Sort", Color.White, onSort)
-            HeaderIcon(R.drawable.ic_sliders, "Filter", if (filterActive) HistoryTeal else Color.White, onFilter)
-            Spacer(Modifier.width(4.dp))
+            Text(label, modifier = Modifier.weight(1f), color = Color.White, fontFamily = CrBody,
+                fontWeight = FontWeight.Normal, fontSize = titleSp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // The grid ends 16 dp from the edge. The icon centres are 76 and 28 dp from it.
+            Row(Modifier.offset(x = 12.dp)) {
+                Box(Modifier.size(48.dp).clickable(onClick = onSort), contentAlignment = Alignment.Center) {
+                    Icon(painterResource(R.drawable.ic_sort_bars), "Sort", tint = Color.White,
+                        modifier = Modifier.size(24.dp).graphicsLayer { scaleX = 19.5f / 20f })
+                }
+                Box(Modifier.size(48.dp).clickable(onClick = onFilter), contentAlignment = Alignment.Center) {
+                    Icon(painterResource(R.drawable.ic_sliders), "Filter", tint = if (filteredBy != null) HistoryTeal else Color.White,
+                        modifier = Modifier.size(24.dp).graphicsLayer { scaleX = -19.5f / 20f })
+                }
+            }
         }
+        val filteredSp = fitSp("Filtered by: Subtitled", 132f, CrBody, FontWeight.Normal)
         if (filteredBy != null) {
             Row(
-                Modifier.fillMaxWidth().height(28.dp).clickable(onClick = onClearFilters).padding(start = 15.dp),
+                Modifier.fillMaxWidth().height(28.dp).clickable(onClick = onClearFilters),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Canvas(Modifier.size(16.dp)) {
@@ -753,8 +794,18 @@ private fun ListHeaderRow(
                 Text(filteredBy, color = Color.White, fontFamily = CrBody, fontWeight = FontWeight.Normal, fontSize = filteredSp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        Spacer(Modifier.height(bottomGap))
+        if (sort != SortOrder.RECENT) Spacer(Modifier.height(4.dp))
     }
+}
+
+/** "Filtered by: Action, Series, Dubbed" (genre, then format, then language), or null when nothing is applied. */
+internal fun filteredByText(genre: String?, format: Int, language: Int): String? {
+    val parts = listOfNotNull(
+        genre,
+        when (format) { 1 -> "Series"; 2 -> "Movies"; else -> null },
+        when (language) { 1 -> "Subtitled"; 2 -> "Dubbed"; else -> null },
+    )
+    return if (parts.isEmpty()) null else "Filtered by: " + parts.joinToString(", ")
 }
 
 /** Simulcasts header: 48 dp row with a down triangle and the season ("Fall 2026"); opens the Seasons page. 8 dp below it. */
@@ -763,7 +814,7 @@ private fun SeasonHeader(label: String, onClick: () -> Unit) {
     val sp = fitSp("Winter 2027", 94.5f, CrBody, FontWeight.Bold)
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().height(48.dp).clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
-            Canvas(Modifier.padding(start = 19.5.dp).size(width = 9.dp, height = 4.5.dp)) {
+            Canvas(Modifier.padding(start = 3.5.dp).size(width = 9.dp, height = 4.5.dp)) {
                 val path = Path().apply {
                     moveTo(0f, 0f); lineTo(size.width, 0f); lineTo(size.width / 2f, size.height); close()
                 }
@@ -773,33 +824,5 @@ private fun SeasonHeader(label: String, onClick: () -> Unit) {
             Text(label, color = Color.White, fontFamily = CrBody, fontWeight = FontWeight.Bold, fontSize = sp, maxLines = 1)
         }
         Spacer(Modifier.height(8.dp))
-    }
-}
-
-@Composable
-private fun HeaderIcon(icon: Int, description: String, tint: Color, onClick: () -> Unit) {
-    Box(Modifier.size(48.dp).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(painterResource(icon), description, tint = tint, modifier = Modifier.size(24.dp))
-    }
-}
-
-@Composable
-private fun GenreTiles(onPick: (String) -> Unit) {
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
-        contentPadding = PaddingValues(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        itemsIndexed(GENRES, key = { _, g -> g }) { _, g ->
-            Box(
-                Modifier.fillMaxWidth().height(72.dp).clip(RoundedCornerShape(8.dp)).background(TileSurface)
-                    .clickable { onPick(g) }.padding(horizontal = 16.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Text(g, color = Color.White, fontFamily = CrBrand, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
     }
 }
