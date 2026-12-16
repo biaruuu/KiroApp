@@ -160,6 +160,9 @@ object TagalogDub {
     // ---- Live copy of the library. A realtime listener keeps it current (new and removed dubs arrive
     // the moment the developer saves them), so looking one up while a stream is resolved costs nothing.
     @Volatile private var index: Map<String, Entry> = emptyMap()
+    @Volatile private var episodesByTitle: Map<Int, Set<Int>> = emptyMap()
+    fun episodeNumbers(animeId: Int): Set<Int> = episodesByTitle[animeId].orEmpty()
+
     @Volatile private var live: com.google.firebase.firestore.ListenerRegistration? = null
     private val firstSnapshot = CountDownLatch(1)
     private var configured = false
@@ -181,6 +184,8 @@ object TagalogDub {
                         val m = HashMap<String, Entry>()
                         for (d in snap.documents) parse(d)?.let { m[d.id] = it }
                         index = m
+                        episodesByTitle = m.values.groupBy { it.anilistId }
+                            .mapValues { (_, items) -> items.mapTo(HashSet()) { it.episode } }
                         shows.value = toShows(m.values)
                         firstSnapshot.countDown()
                     } else if (err != null) {

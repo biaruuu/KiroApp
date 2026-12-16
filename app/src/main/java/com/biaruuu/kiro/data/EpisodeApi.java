@@ -34,6 +34,13 @@ public final class EpisodeApi {
     @NonNull
     public static AniListApi.Cancelable load(
             int malId, @NonNull AniListApi.Callback<List<EpisodeInfo>> callback) {
+        return load(malId, null, callback);
+    }
+
+    @NonNull
+    public static AniListApi.Cancelable load(int malId,
+            @Nullable java.util.function.Consumer<List<EpisodeInfo>> onFirstPage,
+            @NonNull AniListApi.Callback<List<EpisodeInfo>> callback) {
         final AtomicBoolean cancelled = new AtomicBoolean(false);
         POOL.execute(() -> {
             try {
@@ -41,10 +48,10 @@ public final class EpisodeApi {
                 final Map<Integer, String> thumbs = new HashMap<>();
                 Thread thumbThread = new Thread(() -> {
                     try {
-                        pages(malId + "/videos/episodes", 4, cancelled, item -> {
+                        pages(malId + "/videos/episodes", 4, cancelled, null, item -> {
                             JSONObject jpg = item.optJSONObject("images") != null
                                     ? item.optJSONObject("images").optJSONObject("jpg") : null;
-                            String url = jpg != null ? jpg.optString("image_url", "") : "";
+                            String url = jpg != null && !jpg.isNull("image_url") ? jpg.optString("image_url", "") : "";
                             if (!url.isEmpty()) {
                                 synchronized (thumbs) {
                                     thumbs.put(item.optInt("mal_id"), url);
@@ -57,28 +64,20 @@ public final class EpisodeApi {
                 });
                 thumbThread.start();
 
-                final List<EpisodeInfo> raw = new ArrayList<>();
-                final List<String> titles = new ArrayList<>();
-                final List<Integer> numbers = new ArrayList<>();
-                final List<String> dates = new ArrayList<>();
-                pages(malId + "/episodes", 20, cancelled, item -> {
-                    numbers.add(item.optInt("mal_id"));
-                    titles.add(item.isNull("title") ? null : item.optString("title", null));
-                    String aired = item.isNull("aired") ? "" : item.optString("aired", "");
-                    dates.add(aired.length() >= 10 ? aired.substring(0, 10).replace('-', '.') : null);
-                });
-                thumbThread.join(8000);
-
-                for (int i = 0; i < numbers.size(); i++) {
-                    String thumb;
-                    synchronized (thumbs) {
-                        thumb = thumbs.get(numbers.get(i));
+                List<EpisodeInfo> names = new ArrayList<>();
+                pages(malId + "/episodes", 20, cancelled, () -> {
+                    if (onFirstPage != null && !cancelled.get() && !names.isEmpty()) {
+                        onFirstPage.accept(withThumbnails(names, thumbs));
                     }
-                    raw.add(new EpisodeInfo(numbers.get(i), clean(titles.get(i)), thumb, 0, dates.get(i)));
-                }
-                if (!cancelled.get()) {
-                    callback.onSuccess(raw);
-                }
+                }, item -> {
+                    String aired = item.isNull("aired") ? "" : item.optString("aired", "");
+                    String date = aired.length() >= 10 ? aired.substring(0, 10).replace('-', '.') : null;
+                    String title = item.isNull("title") ? null : clean(item.optString("title", null));
+                    names.add(new EpisodeInfo(item.optInt("mal_id"), title, null, 0, date));
+                });
+                if (cancelled.get()) return;
+                thumbThread.join(8000);
+                if (!cancelled.get()) callback.onSuccess(withThumbnails(names, thumbs));
             } catch (Exception e) {
                 if (!cancelled.get()) {
                     callback.onError(e);
@@ -86,6 +85,16 @@ public final class EpisodeApi {
             }
         });
         return () -> cancelled.set(true);
+    }
+
+    private static List<EpisodeInfo> withThumbnails(List<EpisodeInfo> names, Map<Integer, String> thumbs) {
+        List<EpisodeInfo> result = new ArrayList<>(names.size());
+        synchronized (thumbs) {
+            for (EpisodeInfo ep : names) {
+                result.add(new EpisodeInfo(ep.getNumber(), ep.getTitle(), thumbs.get(ep.getNumber()), 0, ep.getAirDate()));
+            }
+        }
+        return result;
     }
 
     /** MAL uses "Episode 4" as a placeholder name; treat that as no name. */
@@ -102,10 +111,15 @@ public final class EpisodeApi {
         void accept(JSONObject item);
     }
 
-    private static void pages(String path, int maxPages, AtomicBoolean cancelled, ItemSink sink)
+    private static void pages(String path, int maxPages, AtomicBoolean cancelled, @Nullable Runnable firstPage, ItemSink sink)
             throws Exception {
         for (int page = 1; page <= maxPages && !cancelled.get(); page++) {
-            JSONObject root = fetch(BASE + path + "?page=" + page);
+            String url = BASE + path + "?page=" + page;
+            boolean later = page > 1;
+            JSONObject root = ApiDiskCache.metadata(url, 10 * 60_000L, () -> {
+                if (later) Thread.sleep(400); // Pace network calls only, never disk hits.
+                return fetch(url);
+            });
             JSONArray data = root.optJSONArray("data");
             for (int i = 0; data != null && i < data.length(); i++) {
                 JSONObject item = data.optJSONObject(i);
@@ -113,11 +127,11 @@ public final class EpisodeApi {
                     sink.accept(item);
                 }
             }
+            if (page == 1 && firstPage != null) firstPage.run();
             JSONObject pagination = root.optJSONObject("pagination");
             if (pagination == null || !pagination.optBoolean("has_next_page")) {
                 return;
             }
-            Thread.sleep(400); // Jikan allows about 3 requests per second
         }
     }
 

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.biaruuu.kiro.data.AniListRepository
 import com.biaruuu.kiro.data.HomeContent
+import com.biaruuu.kiro.data.HomeSection
 import com.biaruuu.kiro.data.Anime
 import com.biaruuu.kiro.data.ApiErrors
 import kotlinx.coroutines.CancellationException
@@ -23,7 +24,7 @@ class HomeViewModel : ViewModel() {
     private val _state = MutableStateFlow<HomeUiState>(HomeUiState.Loading)
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
 
-    /** Latest releases, binge-worthy picks and the genre rows; they arrive after the main rows. */
+    /** Each secondary group appears as soon as it loads, preserving the editorial order. */
     private val _more = MutableStateFlow<List<com.biaruuu.kiro.data.HomeSection>>(emptyList())
     val more: StateFlow<List<com.biaruuu.kiro.data.HomeSection>> = _more.asStateFlow()
     private val _latest = MutableStateFlow<List<Anime>>(emptyList())
@@ -73,17 +74,27 @@ class HomeViewModel : ViewModel() {
     fun load() {
         _state.value = HomeUiState.Loading
         viewModelScope.launch {
+            val releases = launch { refreshLatest() }
             try {
                 _state.value = HomeUiState.Success(AniListRepository.loadHome())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                releases.cancel()
                 _state.value = HomeUiState.Error(ApiErrors.userMessage(e))
                 return@launch
             }
-            launch { refreshLatest() }
-            val more = AniListRepository.loadHomeMore()
-            if (more.isNotEmpty()) _more.value = more
+            val groups = List(2) { emptyList<HomeSection>() }.toMutableList()
+            for (group in groups.indices) launch {
+                try {
+                    groups[group] = AniListRepository.loadHomeGroup(group)
+                    _more.value = groups.flatten()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Optional shelf groups fail independently.
+                }
+            }
         }
     }
 }

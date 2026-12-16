@@ -76,6 +76,10 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.biaruuu.kiro.data.WatchHistory
+import com.biaruuu.kiro.data.AnimeCache
+import com.biaruuu.kiro.data.LangFacts
+import com.biaruuu.kiro.data.isEnglish
+import com.biaruuu.kiro.data.stream.StreamRequest
 import com.biaruuu.kiro.ui.home.canResume
 import com.biaruuu.kiro.ui.home.watchTarget
 import androidx.compose.ui.Alignment
@@ -126,11 +130,9 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import com.biaruuu.kiro.ui.components.fitSp
-import kotlinx.coroutines.withContext
 
 private val Bg = Color(0xFF000000)
 private val MutedText = Color(0xFFA0A0A8)
@@ -356,6 +358,9 @@ private fun DetailContent(
     val nextEp = detail?.nextEpisode?.takeIf { selected.contains(it) } ?: 0
     val nextAt = detail?.nextAiringAt ?: 0L
     val downloads by com.biaruuu.kiro.data.Downloads.items.collectAsStateWithLifecycle()
+    val localEpisodes = remember(downloads, anime.id) {
+        downloads.asSequence().filter { it.animeId == anime.id }.associateBy { it.episode }
+    }
     val downloadScope = rememberCoroutineScope()
 
     // The audio picker and the "replace?" question are answered from dialogs; the download code waits on these.
@@ -459,7 +464,7 @@ private fun DetailContent(
     fun downloadAll() {
         if (batch?.isActive == true) return
         val todo = releasedAsc.filter { ep ->
-            ep.number !in pending && downloads.none { it.animeId == anime.id && it.episode == ep.number && !it.failed }
+            ep.number !in pending && localEpisodes[ep.number]?.failed != false
         }
         if (todo.isEmpty()) {
             com.biaruuu.kiro.ui.components.KiroToast.show("Everything is already downloaded", com.biaruuu.kiro.ui.components.KiroToast.Kind.Info)
@@ -507,13 +512,8 @@ private fun DetailContent(
     fun playEpisode(number: Int) {
         if (number in watchedEps) rewatch = number else onPlay(anime.id, number)
     }
-    // TagalogDub.lookup can wait on its first snapshot, so it never runs while the list is drawing.
-    val dubbedEpisodes by produceState(emptySet<Int>(), dubbed, released) {
-        value = if (!dubbed) emptySet() else withContext(kotlinx.coroutines.Dispatchers.IO) {
-            released.filter {
-                com.biaruuu.kiro.data.TagalogDub.lookup(anime.id, it.number, listOf(anime.displayTitle)) != null
-            }.map { it.number }.toSet()
-        }
+    val dubbedEpisodes = remember(dubShows, anime.id) {
+        if (dubbed) com.biaruuu.kiro.data.TagalogDub.episodeNumbers(anime.id) else emptySet()
     }
     val nowSeconds by produceState(System.currentTimeMillis() / 1000) {
         while (true) {
@@ -565,39 +565,15 @@ private fun DetailContent(
     val artVisible by remember { derivedStateOf { dim < 1f } }
     val hazeState = remember { HazeState() }
     val blurOn = remember { !com.biaruuu.kiro.data.CrashLog.blurDisabled(context.applicationContext) }
-    // Checks which audio / subtitle sources the visible episodes (plus the next 2) really have. It waits until
-    // scrolling has stopped for half a second, works one episode at a time in the background, and is cancelled as
-    // soon as scrolling starts again or the page closes.
-    LaunchedEffect(anime.id, ctaEpisode, showSeasons) {
-        if (showSeasons || ctaEpisode == null) return@LaunchedEffect
-        delay(500)
-        com.biaruuu.kiro.data.LangFacts.ensureEpisode(context,
-            com.biaruuu.kiro.data.stream.StreamRequest(
-                anime.id, ctaEpisode, anime.displayTitle, anime.titleEnglish, anime.titleRomaji,
-                anime.seasonYear, detail?.malId ?: 0, anime.episodes,
-            ))
-    }
-    LaunchedEffect(anime.id, released, episodeCols) {
-        androidx.compose.runtime.snapshotFlow {
-            if (listState.isScrollInProgress || showSeasons || tab != 0) emptyList()
-            else listState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? Int }
-        }.collectLatest { keys ->
-            if (keys.isEmpty()) return@collectLatest
-            delay(500)
-            val indices = released.indices.filter { released[it].number in keys }
-            if (indices.isEmpty()) return@collectLatest
-            val end = minOf(released.size, indices.last() + episodeCols + 2)
-            val numbers = released.subList(indices.first(), end).map { it.number }
-            for (n in numbers) {
-                com.biaruuu.kiro.data.LangFacts.ensureEpisode(
-                    context,
-                    com.biaruuu.kiro.data.stream.StreamRequest(
-                        anime.id, n, anime.displayTitle, anime.titleEnglish, anime.titleRomaji,
-                        anime.seasonYear, detail?.malId ?: 0, anime.episodes,
-                    ),
-                )
-            }
-        }
+    // When the catalog already identified this season, start beside the Details request.
+    // Only the verified aired list can enable playback or downloads.
+    val malId = detail?.malId ?: AnimeCache.malId(anime.id)
+    val initialEpisode = if (loadingMore && malId > 0) {
+        history.firstOrNull { selected.contains(it.episode) }?.episode
+            ?: selected.key.first.takeIf { anime.status == "FINISHED" || anime.status == "RELEASING" }
+    } else null
+    if (!showSeasons && tab == 0) {
+        EpisodeLanguageChecks(anime, malId, ctaEpisode ?: initialEpisode, listState, groups)
     }
     // Tab switching: fade the content out, swap it, and (when the page was scrolled past the tab bar) put the list back
     // where that tab was last left, or just under the header the first time. Then fade in.
@@ -733,12 +709,9 @@ private fun DetailContent(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     val genres = remember(anime, detail) { detailGenres(anime) }
-                    val factsVersion by com.biaruuu.kiro.data.LangFacts.version.collectAsStateWithLifecycle()
-                    val languages by produceState<com.biaruuu.kiro.data.EpFact?>(null, anime.id, factsVersion) {
-                        value = withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            com.biaruuu.kiro.data.LangFacts.summary(context, anime.id).second
-                        }
-                    }
+                    val summary by remember(anime.id) { LangFacts.title(anime.id) }.collectAsStateWithLifecycle()
+                    val languages = summary.second
+                    val saved = remember(localEpisodes) { localEpisodes.values.filter { it.completed } }
                     // Age tile and chips on the left, every genre and tag on the right over two centred lines.
                     Row(
                         modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp),
@@ -750,7 +723,8 @@ private fun DetailContent(
                             Spacer(Modifier.width(8.dp))
                         }
                         AudioSubLine(dubbed = dubbed, color = ChipText, size = 12, iconSize = 16, gap = 4,
-                            enAudio = languages?.enAudio == true, enSubs = languages?.enSubs == true)
+                            enAudio = languages.enAudio || saved.any { it.audio == "English" },
+                            enSubs = languages.enSubs || saved.any { it.subtitles.any { track -> track.isEnglish() } })
                         if (genres.isNotEmpty()) {
                             Spacer(Modifier.width(16.dp))
                             GenreBlock(genres, Modifier.weight(1f))
@@ -916,7 +890,9 @@ private fun DetailContent(
                     Row(fadeMod.widthIn(max = gridMax).fillMaxWidth().padding(horizontal = if (episodeCols > 1) 8.dp else 0.dp)) {
                         group.forEach { episode ->
                             Box(Modifier.weight(1f)) {
-                                val episodeDubbed = episode.number in dubbedEpisodes
+                                val download = localEpisodes[episode.number]
+                                val offline = download?.takeIf { it.completed }
+                                val episodeDubbed = episode.number in dubbedEpisodes || offline?.audio == "Filipino"
                                 val fact = com.biaruuu.kiro.ui.components.rememberEpisodeLangs(anime.id, episode.number)
                                 EpisodeRow(
                                     episode,
@@ -926,9 +902,9 @@ private fun DetailContent(
                                     thumbWidth = thumbWidth,
                                     runtimeMinutes = episode.durationMinutes.takeIf { it > 0 } ?: detail?.durationMinutes ?: 0,
                                     dubbed = episodeDubbed,
-                                    enAudio = fact?.enAudio == true,
-                                    enSubs = fact?.enSubs == true,
-                                    download = downloads.firstOrNull { it.animeId == anime.id && it.episode == episode.number },
+                                    enAudio = fact?.enAudio == true || offline?.audio == "English",
+                                    enSubs = fact?.enSubs == true || offline?.subtitles?.any { it.isEnglish() } == true,
+                                    download = download,
                                     onDownload = { startDownload(episode) },
                                     onChangeAudio = { startDownload(episode, changeAudio = true) },
                                     onRemoveDownload = { com.biaruuu.kiro.data.Downloads.remove(context, anime.id, episode.number) },
@@ -1299,6 +1275,45 @@ private fun CountdownRow(thumbWidth: androidx.compose.ui.unit.Dp, number: Int, l
             Text("Episode $number", color = Color.White, fontFamily = CrBody, fontSize = 14.sp, lineHeight = 21.sp)
             Spacer(Modifier.height(4.dp))
             Text(label, color = MutedText, fontFamily = CrBody, fontSize = 12.sp)
+        }
+    }
+}
+
+/** A changing thumbnail or runtime should not restart a language request.
+ * Keep overlapping visible rows alive and drop obsolete work after a scroll. */
+@Composable
+private fun EpisodeLanguageChecks(
+    anime: Anime, malId: Int, primary: Int?,
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    groups: List<List<EpisodeInfo>>,
+) {
+    val app = LocalContext.current.applicationContext
+    val numbersByKey = remember(groups) { groups.associate { row -> row.first().number to row.map { it.number } } }
+    var visible by remember { mutableStateOf(emptyList<Int>()) }
+    LaunchedEffect(listState) {
+        androidx.compose.runtime.snapshotFlow {
+            if (listState.isScrollInProgress) null
+            else listState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? Int }
+        }.collectLatest { keys ->
+            if (keys == null) {
+                delay(120)
+                visible = emptyList()
+            } else {
+                visible = keys
+            }
+        }
+    }
+    val targets = remember(primary, visible, numbersByKey) {
+        (listOfNotNull(primary) + visible.flatMap { numbersByKey[it].orEmpty() }).distinct()
+    }
+    targets.forEach { number ->
+        androidx.compose.runtime.key(anime.id, number) {
+            LaunchedEffect(Unit) {
+                LangFacts.ensureEpisode(app, StreamRequest(
+                    anime.id, number, anime.displayTitle, anime.titleEnglish, anime.titleRomaji,
+                    anime.seasonYear, malId, anime.episodes,
+                ))
+            }
         }
     }
 }

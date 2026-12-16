@@ -42,8 +42,10 @@ public final class StreamResolver {
     private static final class Cached {
         final long at;
         final List<StreamSource> sources;
+        final boolean captionsReady;
 
-        Cached(long at, List<StreamSource> sources) {
+        Cached(long at, List<StreamSource> sources, boolean captionsReady) {
+            this.captionsReady = captionsReady;
             this.at = at;
             this.sources = sources;
         }
@@ -83,39 +85,52 @@ public final class StreamResolver {
     public static AniListApi.Cancelable resolve(
             @NonNull Context context,
             @NonNull StreamRequest request,
+            boolean languagesOnly,
+            @NonNull java.util.function.Consumer<List<StreamSource>> onVerified,
             @NonNull AniListApi.Callback<List<StreamSource>> callback) {
         final AtomicBoolean cancelled = new AtomicBoolean(false);
         final Context app = context.getApplicationContext();
-        POOL.execute(() -> {
+        Future<?> task = POOL.submit(() -> {
             try {
-                Cached hit = CACHE.get(request.isWaitForDubs() ? thoroughKey(request) : key(request));
+                String cacheKey = request.isWaitForDubs() ? thoroughKey(request) : key(request);
+                Cached hit = CACHE.get(cacheKey);
                 if (hit != null && System.currentTimeMillis() - hit.at < CACHE_TTL_MS && filesStillThere(hit.sources)) {
-                    if (!cancelled.get()) {
-                        callback.onSuccess(hit.sources);
+                    if (!languagesOnly && !hit.captionsReady) {
+                        List<StreamSource> prepared = new ArrayList<>(hit.sources);
+                        prefetchSubtitles(app, prepared);
+                        Cached ready = new Cached(hit.at, prepared, true);
+                        CACHE.replace(cacheKey, hit, ready);
+                        hit = ready;
                     }
+                    if (!cancelled.get()) callback.onSuccess(hit.sources);
                     return;
                 }
-                List<StreamSource> ranked = run(app, request);
+                List<StreamSource> ranked = run(request, onVerified);
+                if (cancelled.get()) return;
                 if (!ranked.isEmpty()) {
-                    Cached fresh = new Cached(System.currentTimeMillis(), ranked);
-                    CACHE.put(key(request), fresh);
-                    if (request.isWaitForDubs()) {
-                        CACHE.put(thoroughKey(request), fresh);
-                    }
+                    // Details needs track metadata, not the contents of caption files.
+                    // Keep the ranked sources warm for playback, which still prepares captions.
+                    if (!languagesOnly) prefetchSubtitles(app, ranked);
+                    Cached fresh = new Cached(System.currentTimeMillis(), ranked, !languagesOnly);
+                    CACHE.compute(key(request), (k, prior) -> languagesOnly && prior != null &&
+                            prior.captionsReady && fresh.at - prior.at < CACHE_TTL_MS ? prior : fresh);
+                    if (request.isWaitForDubs()) CACHE.put(thoroughKey(request), fresh);
                 }
-                if (!cancelled.get()) {
-                    callback.onSuccess(ranked);
-                }
+                if (!cancelled.get()) callback.onSuccess(ranked);
             } catch (Exception e) {
                 if (!cancelled.get()) {
                     callback.onError(e);
                 }
             }
         });
-        return () -> cancelled.set(true);
+        return () -> {
+            cancelled.set(true);
+            if (languagesOnly) task.cancel(true);
+        };
     }
 
-    private static List<StreamSource> run(Context context, StreamRequest request) throws Exception {
+    private static List<StreamSource> run(StreamRequest request,
+            java.util.function.Consumer<List<StreamSource>> onVerified) throws Exception {
         // 1. All providers at once.
         List<StreamProvider> providers = new ArrayList<>();
         providers.add(new TagalogDubProvider());
@@ -156,6 +171,18 @@ public final class StreamResolver {
                 try {
                     List<StreamSource> got = f.get();
                     candidates.addAll(got);
+                    // Timed sources have already passed the provider's availability check.
+                    // Apply the player's caption rules before reporting them, while other
+                    // providers are still running. Untimed sources must pass probe() first.
+                    if (!got.isEmpty()) {
+                        List<StreamSource> verified = new ArrayList<>();
+                        for (StreamSource source : got) {
+                            if (source.getLatencyMs() >= 0) {
+                                verified.add(source.isDub() ? dubCaptions(source) : source);
+                            }
+                        }
+                        if (!verified.isEmpty()) onVerified.accept(verified);
+                    }
                     boolean subbed = false;
                     for (StreamSource c : got) {
                         if (!c.isDub()) {
@@ -246,7 +273,6 @@ public final class StreamResolver {
             }
         }
         ranked.addAll(dubs);
-        prefetchSubtitles(context, ranked);
         return ranked;
     }
 

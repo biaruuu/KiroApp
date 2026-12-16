@@ -55,7 +55,7 @@ public final class AniListApi {
 
     private static final String MEDIA_FIELDS =
             "fragment M on Media {"
-                    + " id"
+                    + " id idMal"
                     + " title { romaji english native }"
                     + " coverImage { extraLarge large color }"
                     + " bannerImage"
@@ -513,7 +513,7 @@ public final class AniListApi {
         final String key = ApiDiskCache.key(payload);
         final long ttl = query.equals(DETAIL_QUERY) ? DETAIL_TTL_MS : LIST_TTL_MS;
         final java.util.concurrent.atomic.AtomicBoolean cancelled = new java.util.concurrent.atomic.AtomicBoolean(false);
-        final Call[] live = new Call[1];
+        final java.util.concurrent.atomic.AtomicReference<Call> live = new java.util.concurrent.atomic.AtomicReference<>();
 
         Runnable network = () -> {
             if (cancelled.get()) {
@@ -525,7 +525,8 @@ public final class AniListApi {
                     .post(RequestBody.create(payload, JSON_TYPE))
                     .build();
             final Call call = HttpClientProvider.get().newCall(request);
-            live[0] = call;
+            live.set(call);
+            if (cancelled.get()) { call.cancel(); return; }
             call.enqueue(new okhttp3.Callback() {
                 @Override
                 public void onFailure(@NonNull Call c, @NonNull IOException e) {
@@ -568,25 +569,23 @@ public final class AniListApi {
             });
         };
 
-        // A recent copy on disk is used straight away: no request, no waiting.
-        final String fresh = ApiDiskCache.get(key, ttl);
-        if (fresh != null) {
-            IO.execute(() -> {
+        IO.execute(() -> {
+            if (cancelled.get()) return;
+            String fresh = ApiDiskCache.get(key, ttl);
+            if (fresh != null) {
                 try {
                     T result = parse(200, fresh, parser);
-                    if (!cancelled.get()) {
-                        callback.onSuccess(result);
-                    }
-                } catch (Exception e) {
-                    network.run(); // unreadable copy: ask the network
+                    if (!cancelled.get()) callback.onSuccess(result);
+                    return;
+                } catch (Exception ignored) {
+                    // Ignore unreadable cache entries.
                 }
-            });
-        } else {
+            }
             network.run();
-        }
+        });
         return () -> {
             cancelled.set(true);
-            Call c = live[0];
+            Call c = live.get();
             if (c != null) {
                 c.cancel();
             }
@@ -895,6 +894,7 @@ public final class AniListApi {
                 intOrZero(o, "seasonYear"),
                 genres,
                 str(o, "status"));
+        AnimeCache.rememberMalId(anime.getId(), intOrZero(o, "idMal"));
         AnimeCache.put(anime);
         return anime;
     }

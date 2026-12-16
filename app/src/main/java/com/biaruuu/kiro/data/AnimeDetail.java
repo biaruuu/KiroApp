@@ -144,16 +144,15 @@ public final class AnimeDetail {
 
         SimpleDateFormat format = new SimpleDateFormat("yyyy.MM.dd", Locale.US);
         List<EpisodeInfo> list = new ArrayList<>(count);
+        Map<Integer, EpisodeInfo> byNumber = new java.util.HashMap<>();
+        for (EpisodeInfo candidate : streamingEpisodes) {
+            byNumber.putIfAbsent(candidate.getNumber(), candidate);
+        }
+        long now = System.currentTimeMillis();
         for (int n = 1; n <= count; n++) {
-            EpisodeInfo streaming = null;
-            for (EpisodeInfo candidate : streamingEpisodes) {
-                if (candidate.getNumber() == n) {
-                    streaming = candidate;
-                    break;
-                }
-            }
+            EpisodeInfo streaming = byNumber.get(n);
             Long airAt = airTimes.get(n);
-            if (airAt != null && airAt * 1000L > System.currentTimeMillis()) continue;
+            if (airAt != null && airAt * 1000L > now) continue;
             if (nextEpisode == 0 && !"FINISHED".equals(anime.getStatus()) && streaming == null
                     && (airAt == null || airAt <= 0)) continue;
             String date = airAt != null && airAt > 0 ? format.format(new Date(airAt * 1000L)) : null;

@@ -18,6 +18,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.withContext
 
 /**
  * [base] is whatever we already knew from the list the user tapped on, so the page has a title and
@@ -58,6 +61,9 @@ class DetailViewModel(private val animeId: Int) : ViewModel() {
     internal var jumpToEpisodes = false
     private var interrupted = false
     private var jikanStarted = false
+    private var mergeJob: Job? = null
+    private var namesJob: Job? = null
+    private var namesId = 0
 
     internal fun resetPage() {
         selected = SeasonKey(animeId)
@@ -99,11 +105,23 @@ class DetailViewModel(private val animeId: Int) : ViewModel() {
      * names, air dates and thumbnails. Both are merged by episode number.
      */
     private fun publishEpisodes(detail: AnimeDetail) {
-        val base = detail.episodes
+        mergeJob?.cancel()
         if (mal.isEmpty() && tmdbEps.isEmpty()) {
-            _state.update { it.copy(episodes = base) }
+            _state.update { it.copy(episodes = detail.episodes) }
             return
         }
+        val names = mal
+        val stills = tmdbEps
+        mergeJob = viewModelScope.launch {
+            val episodes = withContext(Dispatchers.Default) { mergeEpisodes(detail, names, stills) }
+            _state.update { it.copy(episodes = episodes) }
+        }
+    }
+
+    private fun mergeEpisodes(
+        detail: AnimeDetail, mal: List<EpisodeInfo>, tmdbEps: List<EpisodeInfo>,
+    ): List<EpisodeInfo> {
+        val base = detail.episodes
         val malBy = mal.associateBy { it.number }
         val tmdbBy = tmdbEps.associateBy { it.number }
         val baseBy = base.associateBy { it.number }
@@ -127,14 +145,11 @@ class DetailViewModel(private val animeId: Int) : ViewModel() {
                 t?.overview, t?.providerSeason ?: 0, t?.providerEpisodeId ?: 0, t?.providerNumber ?: n,
             )
         }
-        _state.update { it.copy(episodes = releasedEpisodes(merged, detail.nextEpisode, detail.anime.status)) }
+        return releasedEpisodes(merged, detail.nextEpisode, detail.anime.status)
     }
 
     private fun loadTmdbEpisodes(detail: AnimeDetail) {
-        if (tmdbEps.isNotEmpty()) {
-            publishEpisodes(detail)
-            return
-        }
+        if (tmdbEps.isNotEmpty()) return
         viewModelScope.launch {
             try {
                 tmdbEps = AniListRepository.tmdbEpisodes(detail.anime, detail.startDate)
@@ -147,21 +162,22 @@ class DetailViewModel(private val animeId: Int) : ViewModel() {
         }
     }
 
-    private fun loadEpisodeNames(detail: AnimeDetail) {
-        if (detail.malId <= 0) return
-        AniListRepository.cachedEpisodes(detail.malId)?.let {
-            mal = it
-            publishEpisodes(detail)
-            return
-        }
-        viewModelScope.launch {
+    private fun loadEpisodeNames(malId: Int) {
+        if (malId <= 0 || (namesId == malId && namesJob?.isActive == true)) return
+        namesJob?.cancel()
+        namesId = malId
+        mal = AniListRepository.cachedEpisodes(malId).orEmpty()
+        if (mal.isNotEmpty()) return
+        namesJob = viewModelScope.launch {
             try {
-                mal = AniListRepository.episodes(detail.malId)
-                publishEpisodes(detail)
+                AniListRepository.episodeUpdates(malId).collect { names ->
+                    mal = names
+                    _state.value.detail?.takeIf { it.malId == malId }?.let(::publishEpisodes)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // Names are optional; the numbered list still works.
+                // Keep the first page if a later page or a thumbnail failed.
             }
         }
     }
@@ -202,8 +218,6 @@ class DetailViewModel(private val animeId: Int) : ViewModel() {
         val baseReady = CompletableDeferred<Anime?>()
         _state.value.base?.let { baseReady.complete(it) }
 
-        loadSeasons()
-        loadSimilar()
         viewModelScope.launch {
             try {
                 val detail = AniListRepository.loadDetail(animeId)
@@ -211,15 +225,15 @@ class DetailViewModel(private val animeId: Int) : ViewModel() {
                 _state.update { it.copy(base = detail.anime, detail = detail, loading = false) }
                 baseReady.complete(detail.anime)
                 publishTrailers()
+                loadEpisodeNames(detail.malId)
                 publishEpisodes(detail)
-                loadEpisodeNames(detail)
                 loadTmdbEpisodes(detail)
                 loadJikanIfNeeded(detail.malId)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 baseReady.complete(null)
-                _state.value.detail?.let { loadEpisodeNames(it); loadTmdbEpisodes(it) }
+                _state.value.detail?.let { loadEpisodeNames(it.malId); publishEpisodes(it); loadTmdbEpisodes(it) }
                 // Keep showing what we already have (cached page) instead of an error screen.
                 _state.update {
                     it.copy(loading = false, error = if (it.detail == null) ApiErrors.userMessage(e) else null)
@@ -227,6 +241,10 @@ class DetailViewModel(private val animeId: Int) : ViewModel() {
             }
         }
 
+        // Use the catalog's MAL ID to overlap the name lookup with the Details request.
+        loadEpisodeNames(_state.value.detail?.malId ?: AnimeCache.malId(animeId))
+        loadSeasons()
+        if (_state.value.similar.isEmpty()) loadSimilar()
         if (tmdb.isEmpty()) {
             viewModelScope.launch {
                 val anime = baseReady.await() ?: return@launch

@@ -597,16 +597,18 @@ public final class TrailerApi {
         Request.Builder rb = new Request.Builder().header("Accept", "application/json");
         // A v4 "read access token" is a long JWT; a v3 key is 32 hex characters.
         if (key.length() > 60) {
-            rb.url(url).header("Authorization", "Bearer " + key);
+            rb.url(url) .header("Authorization", "Bearer " + key);
         } else {
             rb.url(url + (url.contains("?") ? "&" : "?") + "api_key=" + key);
         }
-        return fetch(rb.build());
+        long ttl = url.contains("/season/") || url.matches(".*/tv/[0-9]+$")
+                ? 10 * 60_000L : 6 * 60 * 60_000L;
+        return ApiDiskCache.metadata(url, ttl, () -> fetch(rb.build()));
     }
 
     // ---------------------------------------------------------------------------------------
     // Jikan (MyAnimeList)
-    // ---------------------------------------------------------------------------------------
+    // --------------------------------------------------------------------------------------- n
 
     @Nullable
     private static String fromJikan(int malId) throws Exception {

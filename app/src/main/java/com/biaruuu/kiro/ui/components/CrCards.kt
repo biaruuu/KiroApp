@@ -27,7 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -101,7 +101,7 @@ fun AudioSubLine(
 @Composable
 fun rememberEpisodeLangs(animeId: Int, episode: Int): com.biaruuu.kiro.data.EpFact? {
     val flow = remember(animeId, episode) { com.biaruuu.kiro.data.LangFacts.flow(animeId, episode) }
-    val fact by flow.collectAsState()
+    val fact by flow.collectAsStateWithLifecycle()
     return fact
 }
 

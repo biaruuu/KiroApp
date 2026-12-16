@@ -144,6 +144,10 @@ public final class FranchiseApi {
     }
 
     private static JSONObject post(String query) throws Exception {
+        return ApiDiskCache.metadata("franchise:" + query, 10 * 60_000L, () -> fetch(query));
+    }
+
+    private static JSONObject fetch(String query) throws Exception {
         JSONObject body = new JSONObject();
         body.put("query", query);
         Request request = new Request.Builder()

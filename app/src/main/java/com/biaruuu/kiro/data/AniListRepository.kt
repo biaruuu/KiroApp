@@ -2,6 +2,9 @@ package com.biaruuu.kiro.data
 
 import com.biaruuu.kiro.core.NativeCore
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.Flow
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -19,19 +22,8 @@ object AniListRepository {
         return await<HomeContent> { callback -> AniListApi.loadHome(season, year, callback) }
     }
 
-    /** The extra genre rows; a group that fails is simply left out. */
-    suspend fun loadHomeMore(): List<HomeSection> {
-        val out = ArrayList<HomeSection>()
-        for (group in 0..1) {
-            try {
-                out.addAll(await<List<HomeSection>> { callback -> AniListApi.loadHomeMore(group, callback) })
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (_: Exception) {
-            }
-        }
-        return out
-    }
+    suspend fun loadHomeGroup(group: Int): List<HomeSection> =
+        await { callback -> AniListApi.loadHomeMore(group, callback) }
 
     suspend fun search(
         query: String, genre: String?, sort: SortOrder, page: Int,
@@ -87,6 +79,20 @@ object AniListRepository {
     suspend fun episodes(malId: Int): List<EpisodeInfo> =
         await<List<EpisodeInfo>> { callback -> EpisodeApi.load(malId, callback) }
             .also { if (it.isNotEmpty()) episodeCache[malId] = it }
+
+    /** Show the first page while the remaining names and artwork load. Only cache the final list. */
+    fun episodeUpdates(malId: Int): Flow<List<EpisodeInfo>> = callbackFlow {
+        val handle = EpisodeApi.load(malId, { trySend(it) }, object : AniListApi.Callback<List<EpisodeInfo>> {
+            override fun onSuccess(result: List<EpisodeInfo>) {
+                if (result.isNotEmpty()) episodeCache[malId] = result
+                trySend(result)
+                close()
+            }
+
+            override fun onError(error: Exception) { close(error) }
+        })
+        awaitClose { handle.cancel() }
+    }
 
     private val tmdbEpisodeCache = java.util.concurrent.ConcurrentHashMap<Int, List<EpisodeInfo>>()
 

@@ -12,6 +12,18 @@ public final class AnimeCache {
 
     private static final ConcurrentHashMap<Integer, Anime> CACHE = new ConcurrentHashMap<>();
 
+    // Save the season-specific cross-reference from catalog results so language checks can
+    // start without waiting for the larger Details response.
+    private static final ConcurrentHashMap<Integer, Integer> MAL_IDS = new ConcurrentHashMap<>();
+
+    static void rememberMalId(int id, int malId) {
+        if (malId > 0) MAL_IDS.put(id, malId);
+    }
+
+    public static int malId(int id) {
+        return MAL_IDS.getOrDefault(id, 0);
+    }
+
     private AnimeCache() {
     }
 

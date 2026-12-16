@@ -4,6 +4,8 @@ import android.content.Context
 import com.biaruuu.kiro.data.stream.StreamRepository
 import com.biaruuu.kiro.data.stream.StreamRequest
 import com.biaruuu.kiro.data.stream.StreamSource
+import com.biaruuu.kiro.data.stream.SubtitleTrack
+import com.biaruuu.kiro.data.stream.audioName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -16,158 +18,156 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
-/**
- * What the stream sources of one episode really offer, as seen by Kiro's own resolver (the one the player uses).
- *  - [enAudio]: a dub stream that is not from the Filipino library.
- *  - [enSubs]: a subtitle track tagged "en". Hard-subbed streams carry no track, so they are not counted.
- *  - [ja]: a non-dub (original audio) stream exists.
- * Facts are saved on the phone for 7 days; a resolve that found no sources at all is remembered for 1 day only.
- */
-data class EpFact(val enAudio: Boolean, val enSubs: Boolean, val ja: Boolean)
+/** Only report tracks identified by the same stream sources as the player. */
+data class EpFact(val enAudio: Boolean, val enSubs: Boolean, val ja: Boolean) {
+    fun union(other: EpFact) = EpFact(enAudio || other.enAudio, enSubs || other.enSubs, ja || other.ja)
+}
+
+internal fun SubtitleTrack.isEnglish(): Boolean {
+    val code = language.trim().lowercase().substringBefore('-').substringBefore('_')
+    return code == "en" || code == "eng" || label.trim().startsWith("English", ignoreCase = true)
+}
 
 object LangFacts {
     private const val PREFS = "lang_facts"
     private const val KEY = "episodes"
     private const val WEEK_MS = 7L * 24 * 3600 * 1000
-    private const val DAY_MS = 24L * 3600 * 1000
+    private const val MISS_MS = 5 * 60_000L
+    private val none = EpFact(false, false, false)
 
-    private class Entry(val savedAt: Long, val fact: EpFact, val empty: Boolean)
+    private data class Entry(val savedAt: Long, val fact: EpFact, val empty: Boolean, val partial: Boolean = false) {
+        fun fresh(now: Long) = now - savedAt in 0L until (if (empty || partial) MISS_MS else WEEK_MS)
+    }
 
-    private val entries = HashMap<String, Entry>()
-    private var loaded = false
-    private val inFlight = HashSet<String>()
-    private val gate = Semaphore(1)
-    private val flows = HashMap<String, MutableStateFlow<EpFact?>>()
+    // Group by title so a single new language never scans the entire library.
+    private val entries = HashMap<Int, MutableMap<Int, Entry>>()
+    private val flows = HashMap<Pair<Int, Int>, MutableStateFlow<EpFact?>>()
+    private val summaries = HashMap<Int, MutableStateFlow<Pair<Int, EpFact>>>()
+    private val inFlight = HashSet<Pair<Int, Int>>()
+    private val gate = Semaphore(2)
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var saveJob: Job? = null
-    /** Bumped on every change; only the More Details page reads it. Episode rows read their own [flow]. */
-    private val _version = MutableStateFlow(0)
-    val version: StateFlow<Int> = _version
+    private val diskLock = Any()
+    @Volatile private var loaded = false
 
-    private fun key(animeId: Int, episode: Int) = "$animeId:$episode"
+    fun warm(context: Context) {
+        val app = context.applicationContext
+        ioScope.launch { load(app) }
+    }
 
-    @Synchronized
+    // Disk I/O and parsing never hold the lock used by Compose to subscribe.
     private fun load(context: Context) {
         if (loaded) return
-        loaded = true
-        val raw = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet(KEY, emptySet()).orEmpty()
-        for (line in raw) {
-            // animeId:episode|savedAt|audio|subs|ja|empty
-            val p = line.split('|')
-            if (p.size != 6) continue
-            val at = p[1].toLongOrNull() ?: continue
-            entries[p[0]] = Entry(at, EpFact(p[2] == "1", p[3] == "1", p[4] == "1"), p[5] == "1")
-        }
-        val now = System.currentTimeMillis()
-        for ((k, f) in flows) {
-            val e = entries[k]
-            if (e != null && fresh(e, now)) f.value = e.fact
+        synchronized(diskLock) {
+            if (loaded) return
+            val raw = try {
+                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .getStringSet(KEY, emptySet()).orEmpty()
+            } catch (_: ClassCastException) {
+                emptySet<String>()
+            }
+            val saved = HashMap<Int, MutableMap<Int, Entry>>()
+            val now = System.currentTimeMillis()
+            for (line in raw) {
+                val p = line.split('|')
+                if (p.size != 6) continue
+                val id = p[0].substringBefore(':').toIntOrNull() ?: continue
+                val ep = p[0].substringAfter(':').toIntOrNull() ?: continue
+                val e = Entry(p[1].toLongOrNull() ?: continue, EpFact(p[2] == "1", p[3] == "1", p[4] == "1"), p[5] == "1")
+                if (e.fresh(now)) saved.getOrPut(id) { HashMap() }[ep] = e
+            }
+            synchronized(this) {
+                entries.putAll(saved)
+                loaded = true
+                for ((k, flow) in flows) flow.value = entries[k.first]?.get(k.second)?.fact
+                for ((id, flow) in summaries) flow.value = summarize(id, now)
+            }
         }
     }
 
-    /** Reads the saved facts; call it off the main thread before rows are shown. */
-    fun preload(context: Context) = load(context)
+    private fun summarize(id: Int, now: Long): Pair<Int, EpFact> {
+        var count = 0
+        var facts = none
+        for (entry in entries[id]?.values.orEmpty()) {
+            if (entry.empty || !entry.fresh(now)) continue
+            count++
+            facts = facts.union(entry.fact)
+        }
+        return count to facts
+    }
 
-    /** The fact of one episode as a flow, so only that row recomposes when it changes. Never blocks. */
+    @Synchronized
+    fun title(id: Int): StateFlow<Pair<Int, EpFact>> {
+        val current = summarize(id, System.currentTimeMillis())
+        return summaries.getOrPut(id) { MutableStateFlow(current) }.also { it.value = current }
+    }
+
     @Synchronized
     fun flow(animeId: Int, episode: Int): StateFlow<EpFact?> {
-        val k = key(animeId, episode)
-        return flows.getOrPut(k) {
-            val e = entries[k]
-            MutableStateFlow(if (loaded && e != null && fresh(e, System.currentTimeMillis())) e.fact else null)
-        }
+        val current = entries[animeId]?.get(episode)?.takeIf { it.fresh(System.currentTimeMillis()) }?.fact
+        return flows.getOrPut(animeId to episode) { MutableStateFlow(current) }.also { it.value = current }
     }
 
-    /** Saves the facts about a second after the last change, on a background thread. */
     private fun persist(context: Context) {
-        _version.value++
-        val app = context.applicationContext
         saveJob?.cancel()
         saveJob = ioScope.launch {
-            delay(1000)
-            val lines = synchronized(this@LangFacts) {
-                val now = System.currentTimeMillis()
-                entries.entries.filter { now - it.value.savedAt < WEEK_MS }.map {
-                    val e = it.value
-                    "${it.key}|${e.savedAt}|${if (e.fact.enAudio) 1 else 0}|${if (e.fact.enSubs) 1 else 0}|${if (e.fact.ja) 1 else 0}|${if (e.empty) 1 else 0}"
-                }.toSet()
-            }
-            app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putStringSet(KEY, lines).apply()
-        }
-    }
-
-    private fun fresh(e: Entry, now: Long) = now - e.savedAt < (if (e.empty) DAY_MS else WEEK_MS)
-
-    /** The saved fact for one episode, or null when unknown or expired. */
-    @Synchronized
-    fun episode(context: Context, animeId: Int, episode: Int): EpFact? {
-        load(context)
-        val e = entries[key(animeId, episode)] ?: return null
-        return if (fresh(e, System.currentTimeMillis())) e.fact else null
-    }
-
-    /** Everything proven so far for a title: how many episodes were checked and which languages were seen. */
-    @Synchronized
-    fun summary(context: Context, animeId: Int): Pair<Int, EpFact> {
-        load(context)
-        val now = System.currentTimeMillis()
-        var count = 0
-        var a = false
-        var s = false
-        var j = false
-        for ((k, e) in entries) {
-            if (!k.startsWith("$animeId:") || !fresh(e, now) || e.empty) continue
-            count++
-            a = a || e.fact.enAudio
-            s = s || e.fact.enSubs
-            j = j || e.fact.ja
-        }
-        return count to EpFact(a, s, j)
-    }
-
-    /** Records what one resolve call proved. Called for every resolve: the player, downloads and the details page. */
-    @Synchronized
-    fun record(context: Context, animeId: Int, episode: Int, sources: List<StreamSource>) {
-        load(context)
-        val fact = EpFact(
-            enAudio = sources.any { it.isDub && !it.providerName.contains("Filipino", ignoreCase = true) },
-            enSubs = sources.any { s -> s.subtitles.any { it.language == "en" } },
-            ja = sources.any { !it.isDub },
-        )
-        val now = System.currentTimeMillis()
-        // Nothing found can be a flaky provider, so it only counts for a day and never overwrites real proof.
-        val old = entries[key(animeId, episode)]
-        if (sources.isEmpty() && old != null && !old.empty && fresh(old, now)) return
-        entries[key(animeId, episode)] = Entry(now, fact, sources.isEmpty())
-        val f = flows[key(animeId, episode)]
-        if (f != null && f.value != fact) f.value = fact
-        persist(context)
-    }
-
-    /** Resolves one episode in the background unless a fresh fact exists. Network errors save nothing. At most 2 at a time. */
-    suspend fun ensureEpisode(context: Context, request: StreamRequest) {
-        val app = context.applicationContext
-        val k = key(request.animeId, request.episode)
-        withContext(Dispatchers.IO) { load(app) }
-        val go = synchronized(this) {
-            val e = entries[k]
-            !(e != null && fresh(e, System.currentTimeMillis())) && inFlight.add(k)
-        }
-        if (!go) return
-        try {
-            gate.withPermit {
-                withContext(Dispatchers.IO) {
-                    try {
-                        StreamRepository.resolve(app, request) // records the result itself
-                    } catch (e: kotlinx.coroutines.CancellationException) {
-                        throw e
-                    } catch (_: Throwable) {
-                        // A provider failure or low memory must never take the page down.
-                    }
+            delay(500)
+            val snapshot = synchronized(this@LangFacts) { entries.mapValues { it.value.toMap() } }
+            val now = System.currentTimeMillis()
+            val lines = buildSet<String> {
+                for ((id, episodes) in snapshot) for ((ep, entry) in episodes) {
+                    if (entry.partial || !entry.fresh(now)) continue
+                    val f = entry.fact
+                    add("$id:$ep|${entry.savedAt}|${if (f.enAudio) 1 else 0}|${if (f.enSubs) 1 else 0}|${if (f.ja) 1 else 0}|${if (entry.empty) 1 else 0}")
                 }
             }
-        } finally {
-            synchronized(this) { inFlight.remove(k) }
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putStringSet(KEY, lines).apply()
         }
+    }
+
+    /** Early provider results only add confirmed tracks. A complete lookup replaces the preview. */
+    fun record(context: Context, animeId: Int, episode: Int, sources: List<StreamSource>, partial: Boolean = false) {
+        val app = context.applicationContext
+        load(app)
+        val found = EpFact(
+            enAudio = sources.any { it.audioName() == "English" },
+            enSubs = sources.any { it.subtitles.any { track -> track.isEnglish() } },
+            ja = sources.any { !it.isDub },
+        )
+        if (partial && !found.enAudio && !found.enSubs) return
+        synchronized(this) {
+            val now = System.currentTimeMillis()
+            val episodes = entries.getOrPut(animeId) { HashMap() }
+            val old = episodes[episode]?.takeIf { it.fresh(now) && !it.empty }
+            if (sources.isEmpty() && old != null) return
+            val fact = if (partial && old != null) old.fact.union(found) else found
+            if (old != null && old.fact == fact && (partial || (!old.partial && now - old.savedAt < 60_000L))) return
+            episodes[episode] = Entry(now, fact, sources.isEmpty(), partial)
+            flows[animeId to episode]?.value = fact
+            summaries[animeId]?.value = summarize(animeId, now)
+            if (!partial) persist(app)
+        }
+    }
+
+    /** Queue only visible episodes. Recheck after waiting in case the player already provided the answer. */
+    suspend fun ensureEpisode(context: Context, request: StreamRequest): Unit = withContext(Dispatchers.IO) {
+        val app = context.applicationContext
+        load(app)
+        val k = request.animeId to request.episode
+        fun cached() = entries[k.first]?.get(k.second)?.let { !it.partial && it.fresh(System.currentTimeMillis()) } == true
+        if (!synchronized(this@LangFacts) { !cached() && inFlight.add(k) }) return@withContext
+        try {
+            gate.withPermit {
+                if (synchronized(this@LangFacts) { cached() }) return@withPermit
+                StreamRepository.resolve(app, request, languagesOnly = true)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // An unavailable source should leave other episodes free to load.
+        } finally {
+            synchronized(this@LangFacts) { inFlight.remove(k) }
+        }
+        Unit
     }
 }

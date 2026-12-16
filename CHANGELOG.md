@@ -1,3 +1,10 @@
+## [1.0.72]
+
+- Details shows saved English audio and caption information immediately. On a first visit, each icon can appear as soon as a source confirms it.
+- Episode titles can appear while thumbnails and later episodes are still loading. Returning to a show reuses cached artwork and season information.
+- Home loads recent episodes alongside the featured titles and shows additional rows as they arrive.
+- Test build pending device verification.
+
 ## [1.0.71]
 
 - Explore 16 illustrated Anime Genres. Open a genre for popular shows, recent episodes and related categories, then tap View All to sort or filter the results.
