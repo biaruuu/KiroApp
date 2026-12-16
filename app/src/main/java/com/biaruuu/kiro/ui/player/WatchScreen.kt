@@ -269,9 +269,15 @@ private fun EpisodeReactions(id: Int, ep: Int) {
     val uid = (auth as? AuthState.SignedIn)?.uid?.takeIf { it.isNotBlank() }
     val totals = remember(id, ep) { FirebaseFirestore.getInstance().document("episodeTotals/${id}_$ep") }
     var counts by remember(id, ep) { mutableStateOf<Pair<Long,Long>?>(null) }
-    val enabled by Household.backend.collectAsStateWithLifecycle()
+    var mode by remember { mutableStateOf("legacy") }
+    DisposableEffect(Unit) {
+        val listener = FirebaseFirestore.getInstance().document("kiroBackend/counters")
+            .addSnapshotListener { snapshot,_ -> if (snapshot!=null) mode=snapshot.getString("mode") ?: "legacy" }
+        onDispose { listener.remove() }
+    }
+    val enabled = mode == "atomic"
     DisposableEffect(totals, enabled, uid) {
-        val sub = if (enabled || uid == null) totals.addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { snap, error ->
+        val sub = if (enabled) totals.addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { snap, error ->
             counts = when {
                 error != null || snap == null -> null
                 !snap.exists() && snap.metadata.isFromCache -> counts
@@ -300,15 +306,30 @@ private fun EpisodeReactions(id: Int, ep: Int) {
             return
         }
         val now = android.os.SystemClock.elapsedRealtime()
-        if (!available || now - lastTap < 250L) return
+        if (!available || mode=="migrating") {
+            KiroToast.show("Reactions are temporarily unavailable.")
+            return
+        }
+        if (now - lastTap < 250L) return
         lastTap = now
         // Local Firestore snapshots apply immediately, queue offline and roll back rejected writes.
-        val task = if (value == choice) document.delete() else document.set(mapOf(
-            "vote" to value, "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+        val next = if (value == choice) "none" else value
+        val stamp = com.google.firebase.firestore.FieldValue.serverTimestamp()
+        val data = mapOf("vote" to next, "updatedAt" to stamp)
+        val task = if (enabled) {
+            fun delta(kind:String) = (if(next==kind) 1L else 0L) - (if(choice==kind) 1L else 0L)
+            FirebaseFirestore.getInstance().batch()
+                .set(document, data)
+                .set(totals, mapOf(
+                    "likes" to com.google.firebase.firestore.FieldValue.increment(delta("up")),
+                    "dislikes" to com.google.firebase.firestore.FieldValue.increment(delta("down")),
+                    "updatedAt" to stamp,
+                ), com.google.firebase.firestore.SetOptions.merge()).commit()
+        } else if(next=="none") document.delete() else document.set(data)
         task.addOnFailureListener { KiroToast.show("Couldn’t save reaction", KiroToast.Kind.Error) }
     }
-    Reaction(R.drawable.ic_thumb_up, "Like", counts?.first, choice == "up") { vote("up") }
-    Reaction(R.drawable.ic_thumb_down, "Dislike", counts?.second, choice == "down") { vote("down") }
+    Reaction(R.drawable.ic_thumb_up, "Like", counts?.first?.takeIf { enabled }, choice == "up") { vote("up") }
+    Reaction(R.drawable.ic_thumb_down, "Dislike", counts?.second?.takeIf { enabled }, choice == "down") { vote("down") }
 }
 
 @Composable

@@ -46,8 +46,7 @@ internal val AccountLine = Color(0xFF242529)
 internal val AccountModal = Color(0xFF141519)
 
 @Composable
-fun MeScreen(onOpen: (String) -> Unit, modifier: Modifier = Modifier, hasUnread: Boolean = false,
-             communityUnread: Boolean = false, onCommunity: () -> Unit = {}) {
+fun MeScreen(onOpen: (String) -> Unit, modifier: Modifier = Modifier, hasUnread: Boolean = false) {
     val auth by AuthRepository.state.collectAsStateWithLifecycle()
     val signed = auth as? AuthState.SignedIn
     val viewer by Household.active.collectAsStateWithLifecycle()
@@ -55,12 +54,17 @@ fun MeScreen(onOpen: (String) -> Unit, modifier: Modifier = Modifier, hasUnread:
     val account by ProfileRepository.profile.collectAsStateWithLifecycle()
     val v = viewer.withIdentity(account)
     var page by remember { mutableStateOf("") }
+    val pages=androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     var returnToDelete by remember { mutableStateOf(false) }
+    var contactFrom by remember { mutableStateOf("") }
     var modal by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<Viewer?>(null) }
     val scroll = rememberScrollState()
     val context = LocalContext.current
-    val back = { page = if(returnToDelete) "Delete My Account" else ""; returnToDelete=false }
+    val back:()->Unit = {
+        if(page=="Contact Us" && contactFrom.isNotEmpty()) { page=contactFrom;contactFrom="" }
+        else { page=if(returnToDelete) "Delete My Account" else ""; returnToDelete=false }
+    }
     BackHandler(page.isNotEmpty()) { back() }
     fun change(field: String, value: Boolean) {
         Household.save(viewer.id,mapOf(field to value)) { error ->
@@ -94,12 +98,14 @@ fun MeScreen(onOpen: (String) -> Unit, modifier: Modifier = Modifier, hasUnread:
                         SectionName("App Experience")
                         AccountRow("Stream Using Cellular",checked=v.cellular) { change("cellular",!v.cellular) }
                         AccountRow("Connected Apps") { page="Connected Apps" }
+                        AccountRow("Watch Party") { page="Watch Party" }
                         SectionName("Privacy")
                         AccountRow("Privacy Preferences") { page="Privacy Preferences" }
                         AccountRow("Delete My Account") { page="Delete My Account" }
                     } else AccountRow("Log In") { AuthRepository.requestLogin() }
                     SectionName("Support")
                     AccountRow("Need Help?") { page="Need Help?" }
+                    AccountRow("Contact Us") { page="Contact Us" }
                     if (Admin.isAdmin(auth)) AccountRow("Admin panel") { onOpen("admin") }
                     if (signed != null) {
                         Spacer(Modifier.height(24.dp))
@@ -122,13 +128,12 @@ fun MeScreen(onOpen: (String) -> Unit, modifier: Modifier = Modifier, hasUnread:
             } else Column(Modifier.fillMaxSize().background(Color.Black)) {
                 AccountBar(screen,back)
                 when(screen) {
-                    "Terms of Service","Privacy Policy" -> com.biaruuu.kiro.ui.legal.LegalContent(screen=="Terms of Service")
-                    "Need Help?" -> {
-                        AccountRow("Contact us") { onOpen("contact") }
-                        AccountRow("Watch Party") { onOpen("party") }
-                        AccountRow("Community") { onCommunity() }
-                        HelpPage()
+                    "Terms of Service","Privacy Policy" -> pages.SaveableStateProvider(screen) {
+                        com.biaruuu.kiro.ui.legal.LegalContent(screen=="Terms of Service",onContact={contactFrom=screen;page="Contact Us"})
                     }
+                    "Need Help?" -> HelpPage()
+                    "Watch Party" -> PartyPage()
+                    "Contact Us" -> ContactPage(back)
                     "Content Restrictions" -> Ratings(viewer)
                     "Audio Descriptions" -> AudioDescription(viewer.ad) { change("ad",!viewer.ad) }
                     "Privacy Preferences" -> {
@@ -221,8 +226,5 @@ internal fun Pill(label:String, enabled:Boolean=true, outlined:Boolean=false, ac
 
 @Composable
 internal fun ConfirmLogout(close:()->Unit) {
-    AlertDialog(onDismissRequest=close,containerColor=AccountLine,title={Body("Log out of Kiro?")},
-        text={Body("Your synced profiles and library will stay in your account.")},
-        confirmButton={TextButton(onClick={close();AuthRepository.signOut()}) { Text("Log Out",color=KiroBlue) }},
-        dismissButton={TextButton(onClick=close) { Text("Cancel",color=Color.White) }})
+    com.biaruuu.kiro.ui.components.KiroDialog("Log out of Kiro?", "Your synced profiles and library will stay in your account.", "Log Out", KiroBlue, close, {close();AuthRepository.signOut()})
 }

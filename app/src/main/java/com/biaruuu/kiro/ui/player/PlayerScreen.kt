@@ -400,6 +400,7 @@ private fun PlaybackSession(
             onNo = { rewatchEp = null },
             onYes = {
                 rewatchEp = null
+                com.biaruuu.kiro.ui.components.ReplayRequest.start(animeId,n)
                 playEpisode(n)
                 panel = null
             },
@@ -602,7 +603,7 @@ private fun PlaybackSession(
         sourceIndex = 0
         if (retry > 0) com.biaruuu.kiro.data.stream.StreamResolver.forget(animeId, current)
         if (!watch) delay(350)
-        pendingSeek = WatchHistory.positionFor(context, animeId, current)
+        pendingSeek = if (com.biaruuu.kiro.ui.components.ReplayRequest.consume(animeId,current)) 0L else WatchHistory.positionFor(context, animeId, current)
         val request = StreamRequest(
             animeId,
             current,
@@ -2263,18 +2264,17 @@ private fun TracksDialog(
             .fillMaxSize()
             .background(Color.Black.copy(alpha = 0.7f))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose),
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.BottomCenter,
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth(0.86f)
-                .widthIn(max = 780.dp)
+                .widthIn(max = 780.dp).fillMaxWidth()
                 .fillMaxHeight(0.88f)
-                .clip(RoundedCornerShape(20.dp))
-                .background(Color(0xFF0B0B0D))
+                .clip(RoundedCornerShape(topStart=16.dp,topEnd=16.dp))
+                .background(Color(0xFF242529))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { },
         ) {
-            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp)) {
+            Column(modifier = Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 16.dp)) {
                 Row(modifier = Modifier.weight(1f)) {
                     if (twoLanguages) {
                         TrackColumn("Audio", languages, pickLanguage, { pickLanguage = it }, Modifier.weight(1f))
@@ -2309,7 +2309,7 @@ private fun TracksDialog(
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier
                             .clip(RoundedCornerShape(24.dp))
-                            .background(Color.White)
+                            .background(KiroBlue)
                             .clickable {
                                 if (twoLanguages && languages.getOrNull(pickLanguage) != currentLanguage) {
                                     onPickLanguage(languages[pickLanguage])
@@ -2368,16 +2368,8 @@ private fun TrackColumn(title: String, labels: List<String>, picked: Int, onPick
                     modifier = Modifier.fillMaxWidth().height(46.dp).clickable { onPick(i) },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(modifier = Modifier.width(40.dp)) {
-                        if (selected) {
-                            Icon(
-                                painter = painterResource(R.drawable.fluent_checkmark_regular),
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
-                    }
+                    androidx.compose.material3.RadioButton(selected,null,Modifier.width(32.dp),
+                        colors=androidx.compose.material3.RadioButtonDefaults.colors(selectedColor=KiroBlue,unselectedColor=Color.LightGray))
                     Text(
                         labels[i],
                         color = if (selected) Color.White else Color(0xFF9A9AA2),

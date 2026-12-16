@@ -280,7 +280,7 @@ fun PartyChatPane(modifier: Modifier = Modifier, onInvite: (() -> Unit)? = null)
                                 verticalAlignment = Alignment.Top,
                             ) {
                                 Box(Modifier.width(50.dp), contentAlignment = Alignment.TopStart) {
-                                    if (first) DecoratedAvatar(m.avatar, m.name, 36.dp, m.decoration, Modifier.padding(start = 3.dp, top = 2.dp))
+                                    if (first) com.biaruuu.kiro.ui.auth.Avatar(m.avatar, m.name, 36.dp, Modifier.padding(start = 3.dp, top = 2.dp))
                                 }
                                 Column(Modifier.weight(1f)) {
                                     if (first) {
@@ -288,10 +288,7 @@ fun PartyChatPane(modifier: Modifier = Modifier, onInvite: (() -> Unit)? = null)
                                             Text(m.name, color = KiroText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                                             if (m.uid == hostUid) {
                                                 Spacer(Modifier.width(5.dp))
-                                                androidx.compose.material3.Icon(
-                                                    painterResource(com.biaruuu.kiro.R.drawable.fluent_crown_filled), contentDescription = "Host",
-                                                    tint = Color.Unspecified, modifier = Modifier.size(14.dp),
-                                                )
+                                                Text("Host",color=PtBlue,fontSize=12.sp,fontWeight=FontWeight.Bold)
                                             }
                                             Spacer(Modifier.width(8.dp))
                                             Text(timeFormat.format(Date(m.at)), color = PtFaint, fontSize = 11.sp, maxLines = 1)
@@ -438,7 +435,7 @@ fun PartyChatPane(modifier: Modifier = Modifier, onInvite: (() -> Unit)? = null)
                 }
                 androidx.compose.animation.AnimatedVisibility(visible = ready, enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(), exit = androidx.compose.animation.fadeOut()) {
                     Box(
-                        Modifier.padding(end = 6.dp).size(32.dp).clip(CircleShape).background(Color.White).clickable { send() },
+                        Modifier.padding(end = 6.dp).size(32.dp).clip(CircleShape).background(PtBlue).clickable { send() },
                         contentAlignment = Alignment.Center,
                     ) {
                         androidx.compose.material3.Icon(

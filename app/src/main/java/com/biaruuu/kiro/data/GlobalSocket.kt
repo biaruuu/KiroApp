@@ -99,7 +99,6 @@ object GlobalSocket {
     }
 
     fun start(context: Context) {
-        CommunityChat.attach(context)
         voterId(context)
         synchronized(lock) {
             wanted = true
@@ -133,7 +132,6 @@ object GlobalSocket {
                 webSocket.send(JSONObject().put("type", "global_join").toString())
                 lastPresence?.let { webSocket.send(it.toString()) }
                 watchToken?.let { webSocket.send(JSONObject().put("type", "admin_watch").put("token", it).toString()) }
-                CommunityChat.onConnected()
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
@@ -180,7 +178,6 @@ object GlobalSocket {
             }
             "announcement_end" -> if (current.value?.id == m.optString("id")) current.value = null
             "announce_ok" -> pending?.invoke(null).also { pending = null }
-            "chat_msg", "chat_mention", "chat_typing", "chat_deleted", "chat_new" -> CommunityChat.onSocket(m.optString("type"), m)
             "presence_list" -> {
                 val arr = m.optJSONArray("users")
                 val list = ArrayList<Peer>()

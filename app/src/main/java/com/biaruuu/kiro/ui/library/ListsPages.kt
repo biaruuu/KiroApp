@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -73,7 +74,7 @@ import com.biaruuu.kiro.ui.theme.KiroBlue
 
 private val FormSurface = Color(0xFF0E0E0E)
 private val CardSurface = Color(0xFF141519)
-private val SheetSurface = Color(0xFF26262B)
+private val SheetSurface = Color(0xFF242529)
 
 private fun updatedText(ms: Long): String =
     java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.US).format(java.util.Date(ms))
@@ -254,6 +255,18 @@ fun BrowseSortPage(
     BrowseSortChoices(state.sort, viewModel::onSortChange, onBack, modifier)
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun BrowseSheet(title:String,modifier:Modifier,back:()->Unit,content:@Composable androidx.compose.foundation.layout.ColumnScope.()->Unit) {
+    ModalBottomSheet(onDismissRequest=back,sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),
+        containerColor=SheetSurface,shape=RoundedCornerShape(topStart=16.dp,topEnd=16.dp)) {
+        Column(modifier.fillMaxWidth().fillMaxHeight(.82f).navigationBarsPadding()) {
+            com.biaruuu.kiro.ui.me.AccountBar(title,back,true,SheetSurface)
+            content()
+        }
+    }
+}
+
 @Composable
 internal fun BrowseSortChoices(
     current: com.biaruuu.kiro.data.SortOrder,
@@ -264,8 +277,7 @@ internal fun BrowseSortChoices(
     var draft by remember { mutableStateOf(saved) }
     var done by remember { mutableStateOf(false) }
     val back = { if (!done) { done = true; onBack() } }
-    Column(modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding()) {
-        ListsPageHeader("Sort", onClose = { back() }, divider = false, titleFit = "Filter" to 47f)
+    BrowseSheet("Sort",modifier,back) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Spacer(Modifier.height(18.5.dp))
             SectionLabel("SORT BY")
@@ -303,8 +315,7 @@ internal fun BrowseFilterChoices(
     var language by remember { mutableIntStateOf(savedLanguage) }
     var done by remember { mutableStateOf(false) }
     val back = { if (!done) { done = true; onBack() } }
-    Column(modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding()) {
-        ListsPageHeader("Filter", onClose = { back() }, divider = false, titleFit = "Filter" to 47f)
+    BrowseSheet("Filter",modifier,back) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Spacer(Modifier.height(18.5.dp))
             SectionLabel("SHOW ME")

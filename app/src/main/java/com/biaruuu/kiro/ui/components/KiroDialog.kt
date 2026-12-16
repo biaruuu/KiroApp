@@ -1,6 +1,16 @@
 package com.biaruuu.kiro.ui.components
 
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextAlign
+import com.biaruuu.kiro.ui.theme.KiroBlue
+import androidx.compose.material3.*
+import androidx.compose.ui.res.painterResource
+import com.biaruuu.kiro.R
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -28,10 +38,6 @@ import androidx.compose.ui.window.DialogProperties
 import com.biaruuu.kiro.ui.theme.CrBody
 import com.biaruuu.kiro.ui.theme.CrBrand
 
-/**
- * The confirm dialog used all through My Lists (measured on the reference): 294 dp wide, #242529, 4 dp corners,
- * Atyp title, DM Sans body, two bold text buttons on the right. [confirmColor] is the right-hand button's colour.
- */
 @Composable
 fun KiroDialog(
     title: String,
@@ -41,37 +47,54 @@ fun KiroDialog(
     onCancel: () -> Unit,
     onConfirm: () -> Unit,
     cancelLabel: String = "Cancel",
+    extraLabel:String? = null,
+    onExtra:()->Unit = {},
 ) {
-    val titleSp = fitSp("Delete Crunchylist", 177.5f, CrBrand, FontWeight.Bold)
-    val bodySp = fitSp("Are you sure you'd like to delete", 234f, CrBody, FontWeight.Normal)
-    val btnSp = fitSp("Delete List", 70.5f, CrBody, FontWeight.Bold)
-    // Both buttons close the dialog at once; a second tap does nothing.
     var used by remember { mutableStateOf(false) }
-    Dialog(
-        onDismissRequest = { if (!used) { used = true; onCancel() } },
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Column(Modifier.width(294.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF242529)).padding(top = 24.dp, bottom = 10.dp)) {
-            Text(
-                com.biaruuu.kiro.ui.i18n.I18n.tr(title), color = Color.White, fontFamily = CrBrand, fontWeight = FontWeight.Bold,
-                fontSize = titleSp, lineHeight = 23.sp, modifier = Modifier.padding(horizontal = 24.dp),
-            )
-            Spacer(Modifier.height(16.dp))
-            Text(
-                com.biaruuu.kiro.ui.i18n.I18n.tr(body), color = Color.White, fontFamily = CrBody, fontSize = bodySp,
-                lineHeight = 23.sp, modifier = Modifier.padding(horizontal = 24.dp),
-            )
-            Spacer(Modifier.height(26.dp))
-            Row(Modifier.fillMaxWidth().padding(end = 9.dp), horizontalArrangement = Arrangement.End) {
-                Text(
-                    com.biaruuu.kiro.ui.i18n.I18n.tr(cancelLabel), color = Color.White, fontFamily = CrBody, fontWeight = FontWeight.Bold, fontSize = btnSp,
-                    modifier = Modifier.clickable { if (!used) { used = true; onCancel() } }.padding(8.dp),
-                )
-                Spacer(Modifier.width(11.dp))
-                Text(
-                    com.biaruuu.kiro.ui.i18n.I18n.tr(confirmLabel), color = confirmColor, fontFamily = CrBody, fontWeight = FontWeight.Bold, fontSize = btnSp,
-                    modifier = Modifier.clickable { if (!used) { used = true; onConfirm() } }.padding(8.dp),
-                )
+    fun once(action:()->Unit) { if(!used) { used=true;action() } }
+    Dialog(onDismissRequest={once(onCancel)},properties=DialogProperties(usePlatformDefaultWidth=false)) {
+        val progress=remember { androidx.compose.animation.core.Animatable(0f) }
+        val view=androidx.compose.ui.platform.LocalView.current
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.setDimAmount(.60f)
+            progress.animateTo(1f,androidx.compose.animation.core.tween(180))
+        }
+        Box(Modifier.fillMaxWidth().padding(horizontal=28.dp),contentAlignment=Alignment.Center) {
+            Column(Modifier.widthIn(max=400.dp).fillMaxWidth().graphicsLayer {
+                alpha=progress.value
+                scaleX=.94f+.06f*progress.value
+                scaleY=scaleX
+            }.clip(RoundedCornerShape(16.dp)).background(Color(0xFF242529)).verticalScroll(rememberScrollState())
+                .padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                Text(com.biaruuu.kiro.ui.i18n.I18n.tr(title),color=Color.White,fontFamily=CrBrand,
+                    fontWeight=FontWeight.Bold,fontSize=20.sp,lineHeight=24.sp,textAlign=TextAlign.Center)
+                Text(com.biaruuu.kiro.ui.i18n.I18n.tr(body),Modifier.padding(top=12.dp,bottom=22.dp),
+                    color=Color(0xFFDADADA),fontFamily=CrBody,fontSize=14.sp,lineHeight=21.sp,textAlign=TextAlign.Center)
+                com.biaruuu.kiro.ui.me.Pill(com.biaruuu.kiro.ui.i18n.I18n.tr(confirmLabel),!used) { once(onConfirm) }
+                if(extraLabel!=null) TextButton(onClick={once(onExtra)}) {Text(extraLabel,color=KiroBlue,fontFamily=CrBrand)}
+                TextButton(onClick={once(onCancel)}) {
+                    Text(com.biaruuu.kiro.ui.i18n.I18n.tr(cancelLabel),color=Color.White,fontSize=15.sp,fontFamily=CrBrand,fontWeight=FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ChoiceSheet(title:String,options:List<String>,selected:String,close:()->Unit,choose:(String)->Unit) {
+    val surface=Color(0xFF242529)
+    ModalBottomSheet(onDismissRequest=close,sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),
+        containerColor=surface,shape=RoundedCornerShape(topStart=16.dp,topEnd=16.dp)) {
+        com.biaruuu.kiro.ui.me.AccountBar(title,close,true,surface)
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom=12.dp)) {
+            options.forEach { option ->
+                Row(Modifier.fillMaxWidth().clickable { choose(option) }.heightIn(min=50.dp).padding(horizontal=8.dp),
+                    verticalAlignment=Alignment.CenterVertically) {
+                    RadioButton(option==selected,null,Modifier.padding(12.dp),
+                        colors=RadioButtonDefaults.colors(selectedColor=KiroBlue,unselectedColor=Color.LightGray))
+                    Text(option,Modifier.padding(start=12.dp),fontFamily=CrBody,color=Color.White,fontSize=16.sp)
+                }
             }
         }
     }

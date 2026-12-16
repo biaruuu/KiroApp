@@ -2,6 +2,11 @@ package com.biaruuu.kiro.ui.legal
 
 import com.biaruuu.kiro.ui.theme.KiroText
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.selection.SelectionContainer
+import com.biaruuu.kiro.ui.theme.CrBrand
+import com.biaruuu.kiro.ui.theme.CrBody
+import com.biaruuu.kiro.ui.theme.KiroBlue
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -17,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private const val UPDATED = "Last updated: November 16, 2026"
-private const val CONTACT = "Questions? Use Contact us in the Me tab."
+
 
 private val TermsSections = listOf(
     "1. Welcome to Kiro" to "These Terms of Use apply to your use of the Kiro app. By creating an account or using Kiro you agree to them. If you do not agree, please do not use the app.",
@@ -28,7 +33,7 @@ private val TermsSections = listOf(
     "6. Your profile" to "Your username, bio and profile photo are part of your account. Do not use names, text or pictures that are unlawful, hateful, harassing, sexually explicit, or that pretend to be someone else. We may ask you to change them or remove them.",
     "7. Acceptable use" to "Do not misuse Kiro. That includes trying to break or overload it, bypass its limits or security, scrape or copy its data in bulk, interfere with other people's accounts, or use it for anything unlawful.",
     "8. Intellectual property" to "Kiro's name, logo and design belong to its owner. Anime titles, artwork, trailers and other media belong to their respective owners and are shown for the purpose of identifying and describing the shows.",
-    "9. Ending your use" to "You can stop using Kiro at any time. To delete your account and its saved data, open Me, Account Setting, then Delete account. We may suspend or remove accounts that break these terms.",
+    "9. Ending your use" to "You can stop using Kiro at any time. To delete your account and its saved data, open Account, then Delete My Account. We may suspend or remove accounts that break these terms.",
     "10. No warranty" to "Kiro is provided \"as is\" and \"as available\", without promises that it will always work, be error-free, or that any episode or trailer will be available.",
     "11. Limit of liability" to "To the extent the law allows, Kiro and its contributors are not liable for indirect or consequential losses, or for loss of data, arising from your use of the app.",
     "12. Changes" to "We may update these terms as Kiro changes. The date above shows the latest version. Using Kiro after a change means you accept the new terms.",
@@ -41,7 +46,7 @@ private val PrivacySections = listOf(
     "4. Where it is stored" to "Account sign-in uses Firebase Authentication and your profile and library are stored in Cloud Firestore, both provided by Google. Data is stored under your account and the security rules only let you read and write your own data.",
     "5. Services Kiro connects to" to "To show anime information, Kiro requests data from AniList and TMDB. Trailers play through YouTube, and episodes are loaded from third-party streaming sources. These services receive normal connection details such as your IP address and are covered by their own privacy policies. Kiro does not include advertising or analytics tools.",
     "6. Guests" to "If you continue as a guest, your library is not saved and nothing about your viewing is sent to your account.",
-    "7. Keeping and deleting data" to "We keep your profile and library while your account exists. When you choose Delete account in Account Setting, your profile and library are deleted and your sign-in is removed. Logging out clears the library from that device.",
+    "7. Keeping and deleting data" to "We keep your profile and library while your account exists. When you complete account deletion, your profile and library are deleted and your sign-in is removed. Logging out clears the library from that device.",
     "8. Your choices" to "You can change your username, bio and photo at any time in Account Setting, turn off autoplay previews and Wi-Fi-only downloads in settings, clear recent searches, and delete your account.",
     "9. Security" to "Data is sent over encrypted connections and protected by Firebase security rules. No method is perfectly secure, so please use a strong, unique password.",
     "10. Children" to "Kiro is not meant for children under 13, and we do not knowingly collect their information. If you believe a child has made an account, contact us and we will remove it.",
@@ -50,19 +55,26 @@ private val PrivacySections = listOf(
 
 /** A scrolling legal page: a short intro, then numbered sections. */
 @Composable
-fun LegalContent(terms: Boolean, modifier: Modifier = Modifier) {
+fun LegalContent(terms: Boolean, modifier: Modifier = Modifier, onContact:(()->Unit)?=null) {
     val sections = if (terms) TermsSections else PrivacySections
-    Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-        Spacer(Modifier.height(20.dp))
-        Text(UPDATED, color = Color(0xFF8E8E93), fontSize = 12.sp)
-        for ((heading, body) in sections) {
-            Spacer(Modifier.height(22.dp))
-            Text(heading, color = KiroText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(8.dp))
-            Text(body, color = Color(0xFFB4B4BA), fontSize = 13.sp, lineHeight = 20.sp)
+    SelectionContainer {
+        Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=16.dp)) {
+            Text(if(terms) "Terms of Service" else "Privacy Policy",Modifier.padding(top=20.dp),
+                color=Color.White,fontSize=23.sp,fontFamily=CrBrand,fontWeight=FontWeight.Bold)
+            Text(UPDATED,Modifier.padding(top=6.dp),color=Color(0xFFA1A1A1),fontSize=13.sp,fontFamily=CrBody)
+            sections.forEach { (heading, body) ->
+                Spacer(Modifier.height(26.dp))
+                androidx.compose.material3.HorizontalDivider(color=Color(0xFF242529))
+                Text(heading,Modifier.padding(top=20.dp),color=Color.White,fontFamily=CrBrand,
+                    fontSize=18.sp,lineHeight=23.sp,fontWeight=FontWeight.Bold)
+                body.split("\n\n").forEach {
+                    Text(it,Modifier.padding(top=12.dp),color=Color(0xFFDADADA),fontFamily=CrBody,fontSize=15.sp,lineHeight=22.sp)
+                }
+            }
+            if(onContact!=null) Text("Contact Us", Modifier.clickable(onClick=onContact).padding(vertical=24.dp),
+                color=KiroBlue,fontFamily=CrBrand,fontWeight=FontWeight.Bold,fontSize=16.sp)
+            else Text("Questions? Open Account and choose Contact Us.",Modifier.padding(vertical=24.dp),color=Color.LightGray,fontSize=14.sp)
+            Spacer(Modifier.height(32.dp))
         }
-        Spacer(Modifier.height(26.dp))
-        Text(CONTACT, color = Color(0xFF8E8E93), fontSize = 12.sp, lineHeight = 18.sp)
-        Spacer(Modifier.height(32.dp))
     }
 }

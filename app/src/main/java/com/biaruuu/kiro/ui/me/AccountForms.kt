@@ -283,13 +283,12 @@ internal fun DeletePage(enabled:Boolean,privacy:()->Unit) {
         }
     }
     if(stage==2) VerifyAccount({stage=0}) {stage=3}
-    if(stage==3) AlertDialog(onDismissRequest={stage=0},containerColor=AccountModal,
-        title={Body("Permanently delete your Kiro account?")},text={Body("This affects every profile and cannot be undone.")},
-        confirmButton={TextButton(onClick={
+    if(stage==3) com.biaruuu.kiro.ui.components.KiroDialog(
+        "Permanently delete your Kiro account?", "This affects every profile and cannot be undone.",
+        "Delete permanently",KiroBlue,{stage=0},{
             if(stage==3 && checked) {
                 stage=4
                 AuthRepository.deleteAccount(reason) {stage=0;error=it.orEmpty()}
             }
-        }) { Text("Delete permanently",color=Color(0xFFFF695A)) }},
-        dismissButton={TextButton(onClick={stage=0}) {Text("Cancel",color=Color.White)}})
+        })
 }

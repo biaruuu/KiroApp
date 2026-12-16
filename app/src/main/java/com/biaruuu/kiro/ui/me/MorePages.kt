@@ -21,6 +21,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import com.biaruuu.kiro.ui.i18n.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.biaruuu.kiro.ui.theme.CrBody
+import com.biaruuu.kiro.ui.theme.CrBrand
+import com.biaruuu.kiro.ui.theme.KiroBlue
 import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
@@ -206,122 +210,68 @@ fun HelpPage() {
 /** Send the developer a message. It lands in the admin panel's Letters tab with your username. */
 @Composable
 fun ContactPage(onDone: () -> Unit) {
-    val context = LocalContext.current
-    val state by AuthRepository.state.collectAsState()
+    val auth by AuthRepository.state.collectAsState()
+    val account=auth as? AuthState.SignedIn
     val profile by com.biaruuu.kiro.data.ProfileRepository.profile.collectAsState()
-    val signedIn = state as? AuthState.SignedIn
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val topics = listOf("Bug", "Suggestion", "Question", "Other")
-    var topic by remember { mutableStateOf(0) }
-    var message by remember { mutableStateOf("") }
+    val topics=listOf("Playback issue","Subtitle issue","Missing episode","Incorrect anime information",
+        "Download issue","Account issue","Watch Party issue","Bug report","Feature suggestion","Other")
+    var topic by rememberSaveable { mutableStateOf("") }
+    var subject by rememberSaveable { mutableStateOf("") }
+    var message by rememberSaveable { mutableStateOf("") }
+    var showing by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
     var sent by remember { mutableStateOf(false) }
-
-    if (sent) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
-        ) {
-            Box(Modifier.size(64.dp).clip(CircleShape).background(KiroAccent), contentAlignment = Alignment.Center) {
-                androidx.compose.material3.Icon(
-                    painter = androidx.compose.ui.res.painterResource(com.biaruuu.kiro.R.drawable.fluent_checkmark_regular),
-                    contentDescription = null, tint = Color.Black, modifier = Modifier.size(34.dp),
-                )
-            }
-            Spacer(Modifier.height(18.dp))
-            Text("Message sent", color = KiroText, fontSize = 20.sp, fontWeight = FontWeight.Medium)
-            Spacer(Modifier.height(8.dp))
-            Text("Thanks! The developer reads every message.", color = Body, fontSize = 14.sp)
-            Spacer(Modifier.height(28.dp))
-            PrimaryButton(label = "Done", enabled = true, busy = false, onClick = onDone)
+    var error by remember { mutableStateOf("") }
+    val valid=topic.isNotEmpty() && subject.isNotBlank() && message.isNotBlank()
+    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Text(if(sent) "Message sent" else "How can we help?",fontFamily=CrBrand,color=Color.White,
+            fontWeight=FontWeight.Bold,fontSize=22.sp)
+        Spacer(Modifier.height(8.dp))
+        if(sent) {
+            Body("Your message was received by Kiro support.")
+            Spacer(Modifier.height(24.dp))
+            Pill("Done",action=onDone)
+            return@Column
         }
-        return
+        Body("Tell us what happened and how to reproduce it. Leave out passwords and private links.",color=AccountGray)
+        Spacer(Modifier.height(24.dp))
+        Body("Topic",color=AccountGray)
+        AccountRow(topic.ifBlank { "Select a topic" }) { if(!sending) showing=true }
+        Spacer(Modifier.height(20.dp))
+        AccountField("Subject",subject,{subject=it.take(100)},enabled=!sending)
+        Spacer(Modifier.height(16.dp))
+        androidx.compose.material3.TextField(
+            value=message,onValueChange={message=it.take(1000)},enabled=!sending,
+            modifier=Modifier.fillMaxWidth().heightIn(min=156.dp),minLines=5,
+            label={Text("Message",fontFamily=CrBody,color=AccountGray)},
+            placeholder={Text("Describe your issue…",color=AccountGray,fontFamily=CrBody)},
+            colors=androidx.compose.material3.TextFieldDefaults.colors(focusedContainerColor=AccountLine,
+                unfocusedContainerColor=AccountLine,focusedIndicatorColor=KiroBlue,cursorColor=KiroBlue,
+                focusedTextColor=Color.White,unfocusedTextColor=Color.White))
+        Text("${message.length}/1000",Modifier.align(Alignment.End).padding(vertical=8.dp),color=AccountGray,fontSize=12.sp)
+        if(error.isNotEmpty()) Body(error,color=Color(0xFFFF7979))
+        Spacer(Modifier.height(16.dp))
+        Pill(if(account==null) "Log In to Contact Us" else if(sending) "Waiting for confirmation…" else "Send Message",
+            !sending && (account==null || valid)) {
+            if(account==null) AuthRepository.requestLogin()
+            else if(!sending && valid) {
+                sending=true
+                error=""
+                FirebaseFirestore.getInstance().collection("feedback").document().set(mapOf(
+                    "uid" to account.uid,"username" to profile.username.ifBlank { account.name },
+                    "topic" to topic,"subject" to subject.trim(),"message" to message.trim(),
+                    "version" to BuildConfig.VERSION_NAME,"createdAt" to System.currentTimeMillis(),
+                    "submittedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                )).addOnCompleteListener { task ->
+                    sending=false
+                    sent=task.isSuccessful
+                    if(!sent) error="Couldn’t send your message. Your draft is still here."
+                }
+            }
+        }
+        if(sending) Body("If you’re offline, this message will be sent when you reconnect.",Modifier.padding(top=12.dp))
     }
-
-    Column(modifier = Modifier.fillMaxSize().imePadding().padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 16.dp)) {
-        Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            if (signedIn == null) {
-                Text("Log in to send the developer a message.", color = Body, fontSize = 14.sp)
-            } else {
-                Text("What's it about?", color = KiroText, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                Spacer(Modifier.height(10.dp))
-                val hints = listOf("Something isn't working", "An idea to make Kiro better", "Ask the developer anything", "Anything else")
-                Column(
-                    Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).background(com.biaruuu.kiro.ui.theme.KiroSurface),
-                ) {
-                    topics.forEachIndexed { i, label ->
-                        val on = topic == i
-                        Row(
-                            Modifier.fillMaxWidth().clickable { topic = i }.padding(horizontal = 16.dp, vertical = 13.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(label, color = KiroText, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                                Text(hints[i], color = Muted, fontSize = 12.sp)
-                            }
-                            Box(
-                                Modifier.size(20.dp).clip(CircleShape)
-                                    .background(if (on) KiroAccent else Color.Transparent)
-                                    .border(1.5.dp, if (on) KiroAccent else Color(0xFF55555B), CircleShape),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (on) Box(Modifier.size(7.dp).clip(CircleShape).background(Color.Black))
-                            }
-                        }
-                        if (i < topics.lastIndex) Box(Modifier.fillMaxWidth().padding(start = 16.dp).height(1.dp).background(com.biaruuu.kiro.ui.theme.KiroOutline))
-                    }
-                }
-                Spacer(Modifier.height(20.dp))
-                com.biaruuu.kiro.ui.auth.UnderlineField(
-                    value = message,
-                    onChange = { if (it.length <= 1000) message = it },
-                    hint = "Your message",
-                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Text,
-                    imeAction = androidx.compose.ui.text.input.ImeAction.Default,
-                    onImeAction = {},
-                    singleLine = false,
-                    autoFocus = false,
-                    minHeight = 160.dp,
-                )
-                Spacer(Modifier.height(8.dp))
-                Row(Modifier.fillMaxWidth()) {
-                    Text("Sending as ${profile.username.ifBlank { signedIn.name }}", color = Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                    Text("${message.length} / 1000", color = Muted, fontSize = 12.sp)
-                }
-            }
-        }
-        PrimaryButton(
-            label = if (signedIn == null) "Log in" else "Send",
-            enabled = signedIn == null || (message.isNotBlank() && !sending),
-            busy = sending,
-            onClick = {
-                if (signedIn == null) {
-                    AuthRepository.requestLogin()
-                } else {
-                    sending = true
-                    FirebaseFirestore.getInstance().collection("feedback").add(
-                        hashMapOf(
-                            "uid" to signedIn.uid,
-                            "username" to profile.username.ifBlank { signedIn.name },
-                            "topic" to topics[topic],
-                            "message" to message.trim(),
-                            "version" to BuildConfig.VERSION_NAME,
-                            "createdAt" to System.currentTimeMillis(),
-                        ),
-                    ).addOnCompleteListener { t ->
-                        if (!sending) return@addOnCompleteListener
-                        sending = false
-                        if (t.isSuccessful) sent = true
-                        else com.biaruuu.kiro.ui.components.KiroToast.show("Couldn't send. Check your connection and try again.", com.biaruuu.kiro.ui.components.KiroToast.Kind.Error)
-                    }
-                    // Offline, the message is kept and sent later; don't leave the person waiting.
-                    scope.launch {
-                        kotlinx.coroutines.delay(8_000L)
-                        if (sending) { sending = false; sent = true }
-                    }
-                }
-            },
-        )
+    if(showing) com.biaruuu.kiro.ui.components.ChoiceSheet("Select a topic",topics,topic,{showing=false}) {
+        topic=it;showing=false
     }
 }

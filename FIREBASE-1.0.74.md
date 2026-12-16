@@ -1,33 +1,26 @@
-# Kiro account services, 1.0.74
+# Kiro backend status and deployment for 1.0.75
 
-The Android prerelease workflow does not deploy Firebase. Only select the Firebase project that owns the Android app com.biaruuu.kiro used by the release workflow. Never commit credentials. Use an authorized CLI login and Application Default Credentials for the migration. Functions require a billing-enabled project, Firestore Native mode and a service identity with access to the default database and Firebase Auth user deletion. Default region is us-central1.
+This supersedes the initial 1.0.74 plan. The Kiro project is kiro-4428a. Billing is off. Do not enable billing, enable paid services, or deploy functions without owner approval.
 
-## Before rollout
+## Atomic votes on the existing plan
 
-1. Compare the live rules with firestore.rules. Merge any unrelated production differences first. Export a backup of the default database. Check existing documents under users for unexpected branches and oversized image data. Confirm no other service uses the new collection names.
-2. Review account deletion with the operator. This worker deletes private data, hosted rooms, identifiable activity in Firestore and the Auth account. It retains a minimal server-only UID tombstone and anonymous reason counts. It does not delete external service logs. Check event retry alerts and capacity, especially if there are many parties. Use a staging project for validation and do not invoke kiroDelete on a real account during verification.
-3. In PowerShell from the production checkout, supply the verified project ID and deploy only this codebase. Use Node 22. Ensure npm dependencies and deploy tools are available.
+firestore.rules was deployed and compared to the live release. The private vote collection remains authoritative. No user identifier is included in episodeTotals. Before migration, users can keep their legacy private votes. When kiroBackend/counters.mode is atomic, owner-only writes require a matching total delta in the same batch, validated from both sides with getAfter. Removing a vote records none. Concurrent writes from one account based on stale state are rejected and roll back to the authoritative snapshot. Old clients cannot vote after cutover, so update them before enabling the feature.
 
-```powershell
-$env:GOOGLE_CLOUD_PROJECT = Read-Host "Kiro Firebase project ID"
-npx -y firebase-tools@latest apps:list ANDROID --project $env:GOOGLE_CLOUD_PROJECT
-npm --prefix functions install --ignore-scripts
-npx -y firebase-tools@latest deploy --only firestore:rules --project $env:GOOGLE_CLOUD_PROJECT
-npx -y firebase-tools@latest deploy --only functions:kiro-account --project $env:GOOGLE_CLOUD_PROJECT
-npx -y firebase-tools@latest functions:list --project $env:GOOGLE_CLOUD_PROJECT
-```
-
-4. Verify kiroVote, kiroProfile, kiroDelete and kiroCleanup are active and confirm Firestore event delivery. Verify rule denials for client writes to totals, ledger and guards, cross-account private data, invalid votes and invalid viewer fields. With controlled test accounts, inspect an actual private vote and its server total. Exercise PIN verification and throttling. No composite indexes are needed. Check that the worker identity can read collection groups and run single-field queries.
-5. With Application Default Credentials for the same project, run the following once. This operation reads all existing votes and server ledger entries. It uses the same idempotent transactions as kiroVote. It can be restarted after failure. The last step enables the Android account controls and public counter reads. Check function logs and compare private document counts with aggregates before promoting.
+Production returned HTTP 429 during inventory. The migration stops before locking any documents on a failed preflight. After quota recovery, use PowerShell with the authorized Firebase CLI account and Node 22, from this checkout. Keep credentials outside the repository.
 
 ```powershell
-node functions/migrate.js $env:GOOGLE_CLOUD_PROJECT
+npx -y firebase-tools@15.40.0 login:list
+$cli = Get-ChildItem "$env:LOCALAPPDATA\npm-cache\_npx\*\node_modules\firebase-tools\package.json" | Where-Object { (Get-Content $_ -Raw | ConvertFrom-Json).version -eq "15.40.0" } | Select-Object -First 1
+$env:NODE_PATH = $cli.Directory.Parent.FullName
+node functions/migrate.js
 ```
 
-## Data boundaries
+Review available quota, check the inventory and ensure no old server aggregation trigger exists. If successful run `node functions/migrate.js --apply`. This takes a short write lock, inventories votes again and commits all totals and the atomic flag together. No votes are removed. Existing counters, malformed votes or more than 450 totals require operator review. A failed commit tries to restore legacy mode with a version precondition. If interrupted while migrating, inspect totals and the lock before recovery. Verify listener results on two signed-in clients before promoting. Never set the flag manually in place of a successful migration.
 
-- The original library stays at users/{uid}/data/library. Other profiles use library_{profileId} under the same collection. Profile overrides live in users/{uid}/viewers/{profileId}. The original name and avatar are fallbacks. Existing username and decoration records remain intact.
-- Each users/{uid}/episodeReactions/{animeId}_{absoluteEpisode} holds one up or down choice. An absent vote means neither. The worker reads current state and the private kiroLedger/{uid}/entries/{key} record in a transaction, then updates episodeTotals/{key}. Processing is eventual. Old clients can still vote.
-- PIN verifiers and backoff live only in kiroLocks/{uid}/profiles/{id}. Owner-readable users/{uid}/guards/{id} contains rating, lock status and a revision. PIN and age gates protect navigation in this client. Household members share one Firebase identity. These controls cannot isolate a household member from a modified client, older client, or direct access with the account's credentials. Offline metadata and settings can be stale.
-- A pending kiroDeletions/{uid} document is a write barrier and trigger for the retryable worker. Monitor outstanding jobs until done. Investigate persistent errors before retrying a failed event. The client signs out on acceptance. Do not mistake acceptance for completion.
-- Discord is not configured. It requires a registered Discord application, redirect URI, OAuth state and token handling, supported activity integration, and separate opt-in before sharing. Google connection uses Firebase sign-in providers. No Discord credentials or simulated connection states are included.
+## Profile services
+
+Default history stays in users/{uid}/data/library. Other profiles retain their own library_{profileId}. Viewer overrides store bounded JPEG artwork. A profile banner is limited to 405000 raw bytes, an avatar to 220000. Existing images stay readable. Same-account profiles are a family UI boundary, not distinct Firebase identities.
+
+The separate kiroBackend/status.account flag must remain off until a trusted backend is available. Profile PINs, protected rating changes and deletion depend on these services. Do not publish that flag merely because voting is online. The optional Functions implementation uses Node 22 with Admin SDK credentials supplied by the environment. If separately approved, review live rules and IAM, secrets, backup, retention, billing and retry limits, then install dependencies in functions and deploy only functions:kiro-account. Verify kiroProfile and its throttling on staging. Review kiroDelete and kiroCleanup with the operator. Do not invoke account deletion during development or verification. User deletion includes the private library, votes, profile records, hosted rooms, associated Firestore posts and the Auth user. The retry worker retains an access-blocking tombstone. External service logs and the privacy policy need owner review.
+
+No additional composite index is required for these operations. Contact messages use feedback with legacy createdAt milliseconds for ordering and a server timestamp in submittedAt. The administrator Letters tab reads both. No sample support tickets were sent.

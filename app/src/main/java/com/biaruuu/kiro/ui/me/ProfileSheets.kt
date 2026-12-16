@@ -49,7 +49,10 @@ internal fun ProfileAccess(content:@Composable ()->Unit) {
     when {
         !ready -> Box(Modifier.fillMaxSize().background(Color.Black),contentAlignment=Alignment.Center) {
             Column(horizontalAlignment=Alignment.CenterHorizontally) {
-                Body("Checking profile access…")
+                var waiting by remember { mutableStateOf(false) }
+                LaunchedEffect(waiting) { if(!waiting) { kotlinx.coroutines.delay(7000);waiting=true } }
+                Body(if(waiting) "Profile verification is taking longer than usual. Check your connection or retry when the account service is available." else "Checking profile access…", Modifier.padding(20.dp),center=true)
+                if(waiting) TextButton(onClick={ waiting=false; Household.retryAccess() }) { Text("Retry",color=KiroBlue) }
                 TextButton(onClick={AuthRepository.signOut()}) { Text("Log Out",color=KiroBlue) }
             }
         }
@@ -78,12 +81,14 @@ private fun Sheet(title:String,close:()->Unit, body:@Composable ColumnScope.()->
 
 @Composable
 internal fun ViewerHeader(viewer:Viewer,onAvatar:()->Unit,onBanner:(()->Unit)?=null) {
-    val art = remember(viewer.banner) {
-        runCatching { android.util.Base64.decode(viewer.banner,android.util.Base64.DEFAULT) }.getOrNull()
+    val art by produceState<ByteArray?>(null,viewer.banner) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            runCatching { android.util.Base64.decode(viewer.banner,android.util.Base64.DEFAULT) }.getOrNull()
+        }
     }
     Box(Modifier.fillMaxWidth().height(240.dp).background(Color(0xFF152842))) {
-        if (art != null && art.isNotEmpty()) coil.compose.AsyncImage(art,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x66000000),Color(0x99000000),Color.Black))))
+        if (art != null) coil.compose.AsyncImage(art,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop,filterQuality=FilterQuality.High)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x22000000),Color(0x50000000),Color.Black))))
         if (onBanner!=null) Pencil(Modifier.align(Alignment.TopEnd).padding(16.dp),"Edit banner",onBanner)
         Column(Modifier.fillMaxWidth().padding(top=58.dp),horizontalAlignment=Alignment.CenterHorizontally) {
             Box(Modifier.size(96.dp).clickable(onClick=onAvatar)) {
@@ -111,9 +116,11 @@ internal fun Editor(initial:Viewer, username:String, close:()->Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     val avatar = rememberAvatarFlow { draft=draft.copy(avatar=it) }
-    val banner = rememberAvatarFlow { draft=draft.copy(banner=it) }
+    val banner = rememberAvatarFlow(banner=true) { draft=draft.copy(banner=it) }
     val valid = draft.name.trim().length in 1..30 && draft != initial && !busy
-    Sheet(if(create) "Add Profile" else "Edit Profile",close) {
+    var discard by remember { mutableStateOf(false) }
+    if (discard) com.biaruuu.kiro.ui.components.KiroDialog("Discard changes?", "Your profile edits haven’t been saved.", "Discard",KiroBlue,{discard=false},close)
+    Sheet(if(create) "Add Profile" else "Edit Profile",{ if (!busy) { if(draft==initial) close() else discard=true } }) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             ViewerHeader(draft,avatar,banner)
             Column(Modifier.padding(horizontal=16.dp)) {
@@ -127,7 +134,11 @@ internal fun Editor(initial:Viewer, username:String, close:()->Unit) {
         Box(Modifier.padding(16.dp)) {
             Pill(if(busy) "Saving…" else "Save",valid) {
                 busy=true
-                Household.save(id,mapOf("name" to draft.name.trim(),"banner" to draft.banner,"avatar" to draft.avatar)) {
+                Household.save(id,buildMap {
+                    put("name",draft.name.trim())
+                    if (draft.banner!=initial.banner) put("banner",draft.banner)
+                    if (draft.avatar!=initial.avatar) put("avatar",draft.avatar)
+                }) {
                     busy=false
                     if(it==null) close() else error=it
                 }

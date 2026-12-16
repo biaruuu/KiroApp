@@ -1,14 +1,11 @@
-const {onDocumentWritten, onDocumentCreated} = require("firebase-functions/v2/firestore");
+const {onDocumentCreated} = require("firebase-functions/v2/firestore");
 const {onCall,HttpsError} = require("firebase-functions/v2/https");
 const {getAuth} = require("firebase-admin/auth");
 const {randomBytes, timingSafeEqual, scrypt} = require("node:crypto");
 const derive = require("node:util").promisify(scrypt);
 const {db,reconcile} = require("./reactions");
 
-exports.kiroVote = onDocumentWritten({
-  document:"users/{uid}/episodeReactions/{key}", retry:true
-}, event => reconcile(event.params.uid,event.params.key));
-
+// Counts are validated by Firestore rules in the same write as the individual vote.
 function identity(req, recent = false) {
   if (!req.auth?.token.email_verified) throw new HttpsError("unauthenticated","Verify your account.");
   if (recent && !(req.auth.token.auth_time > Date.now()/1000 - 240))

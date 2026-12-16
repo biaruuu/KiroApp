@@ -126,6 +126,12 @@ fun PartyRoomScreen(onBack: () -> Unit, onBrowse: () -> Unit, modifier: Modifier
 
     var tab by remember { mutableIntStateOf(0) }
     var sheet by remember { mutableStateOf<Sheet?>(null) }
+    var leave by remember { mutableStateOf(false) }
+    val connected by com.biaruuu.kiro.data.PartySocket.open.collectAsState()
+    if (leave) com.biaruuu.kiro.ui.components.KiroDialog(
+        if(p.host) "End Watch Party?" else "Leave Watch Party?",
+        if(p.host) "Playback and chat will end for everyone." else "You can rejoin with the room code while the party is open.",
+        if(p.host) "End Party" else "Leave Party",PtBlue,{leave=false},{leave=false;WatchParty.leave();onBack()})
     var manualFull by remember { mutableStateOf(false) }
     BackHandler(enabled = sheet != null) { sheet = null }
     BackHandler(enabled = manualFull && sheet == null) { manualFull = false }
@@ -150,7 +156,7 @@ fun PartyRoomScreen(onBack: () -> Unit, onBrowse: () -> Unit, modifier: Modifier
         LaunchedEffect(full, p.host) {
             if (p.host) WatchParty.pushSettings(WatchParty.settings.value.copy(fullscreen = full))
         }
-        val headerH = 60.dp
+        val headerH = 56.dp
         val topInset = with(LocalDensity.current) { WindowInsets.statusBars.asPaddingValues().calculateTopPadding() }
         val sideW = (maxWidth * 0.32f).coerceIn(340.dp, 440.dp)
         val compactHeader = maxWidth < 400.dp
@@ -165,11 +171,11 @@ fun PartyRoomScreen(onBack: () -> Unit, onBrowse: () -> Unit, modifier: Modifier
                     Modifier.fillMaxWidth().height(headerH).padding(start = 4.dp, end = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    PtIconButton(R.drawable.fluent_chevron_left_regular, "Back", onClick = onBack)
+                    PtIconButton(R.drawable.ic_arrow_back, "Back", onClick = onBack)
                     Column(Modifier.weight(1f).padding(horizontal = 2.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                room.name.ifBlank { "Watch party" }, color = KiroText, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                                "Watch Party", fontFamily=com.biaruuu.kiro.ui.theme.CrBrand, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                             )
                         }
@@ -178,7 +184,7 @@ fun PartyRoomScreen(onBack: () -> Unit, onBrowse: () -> Unit, modifier: Modifier
                             Icon(painterResource(R.drawable.fluent_group_line), contentDescription = "Members", tint = RmMuted, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(4.dp))
                             Text("${members.size}", color = RmMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-                            Text("  ·  ", color = PtFaint, fontSize = 12.sp)
+                            Text(if(connected) "  ·  Connected  " else "  ·  Reconnecting…  ", color = if(connected) PtMuted else Color.White, fontSize = 11.sp)
                             Text(
                                 p.code, color = RmMuted, fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.sp, maxLines = 1,
                                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(PtRaised).padding(horizontal = 7.dp, vertical = 2.dp).clickable {
@@ -265,13 +271,13 @@ fun PartyRoomScreen(onBack: () -> Unit, onBrowse: () -> Unit, modifier: Modifier
                 contentAlignment = Alignment.BottomCenter,
             ) {
                 Column(
-                    Modifier.widthIn(max = 520.dp).fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                    Modifier.widthIn(max = 520.dp).fillMaxWidth().clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
                         .background(RmCard).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
                         .navigationBarsPadding().imePadding().padding(horizontal = 20.dp, vertical = 10.dp)
                         .verticalScroll(rememberScrollState()),
                 ) {
                     Box(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 10.dp).size(width = 36.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(PtRaised))
-                    SheetContent(open, p, members, room, context, onNavigate = { sheet = it }, onClose = { sheet = null }, onLeave = { sheet = null; WatchParty.leave(); onBack() })
+                    SheetContent(open, p, members, room, context, onNavigate = { sheet = it }, onClose = { sheet = null }, onLeave = { sheet = null; leave=true })
                 }
             }
         }
@@ -294,13 +300,33 @@ private fun RoomPanel(
             if (asks.isNotEmpty()) JoinAsk(asks)
             if (r != null && r.animeId > 0 && !compact) NowPlaying(r, room.hostName)
             val vStates by PartyVoice.states.collectAsState()
-            PtSegmented(
-                labels = listOf("Chat", "Voice"), selected = tab, onSelect = onTab,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                badge = { i -> if (i == 1 && vStates.isNotEmpty()) "${vStates.size}" else null },
-            )
+            Row(Modifier.fillMaxWidth().height(46.dp)) {
+                listOf("Chat","Members (${members.size})","Voice").forEachIndexed { index,label ->
+                    Column(Modifier.weight(1f).fillMaxHeight().clickable { onTab(index) },
+                        horizontalAlignment=Alignment.CenterHorizontally) {
+                        Box(Modifier.weight(1f),contentAlignment=Alignment.Center) {
+                            Text(label,color=if(tab==index) Color.White else PtMuted,fontFamily=com.biaruuu.kiro.ui.theme.CrBrand,
+                                fontWeight=FontWeight.Bold,fontSize=13.sp,maxLines=1)
+                        }
+                        Box(Modifier.fillMaxWidth().height(if(index==tab) 2.dp else 1.dp).background(if(index==tab) PtBlue else PtLine))
+                    }
+                }
+            }
             if (tab == 0) {
                 PartyChatPane(Modifier.weight(1f).fillMaxWidth(), onInvite = onInvite)
+            } else if(tab==1) {
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                    Text(room.name,color=Color.White,fontSize=16.sp,fontWeight=FontWeight.Bold)
+                    members.sortedByDescending { it.host }.forEach { member ->
+                        Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically) {
+                            com.biaruuu.kiro.ui.auth.Avatar(member.avatar,member.name,36.dp)
+                            Text(member.name,Modifier.weight(1f).padding(start=12.dp),color=Color.White,fontSize=15.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                            Text(if(member.host) "Host" else if(member.uid in vStates) "In voice" else "Member",
+                                color=if(member.host) PtBlue else PtMuted,fontSize=12.sp)
+                        }
+                    }
+                    RmButton("Invite friends",filled=true,modifier=Modifier.fillMaxWidth(),onClick=onInvite)
+                }
             } else {
                 VoicePane(room.voiceOff, Modifier.weight(1f).fillMaxWidth())
             }
@@ -399,11 +425,11 @@ private fun NowPlaying(r: WatchParty.Remote, hostName: String) {
     val a = ui.base
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 10.dp)) {
         Text(
-            a?.displayTitle?.takeIf { it.isNotBlank() } ?: r.title.ifBlank { "Now playing" }, color = KiroText, fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            a?.displayTitle?.takeIf { it.isNotBlank() } ?: r.title.ifBlank { "Now playing" }, color = PtBlue, fontSize = 13.sp, fontFamily=com.biaruuu.kiro.ui.theme.CrBrand,
+            fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         Text(
-            "Episode ${r.episode}" + hostName.ifBlank { r.hostName }.let { if (it.isBlank()) "" else "  ·  Hosted by $it" },
+            ("E${r.episode}" + (com.biaruuu.kiro.data.EpisodeTitles.clean(ui.episodes.firstOrNull { it.number==r.episode }?.title,r.episode)?.let { " - $it" } ?: "")) + hostName.ifBlank { r.hostName }.let { if (it.isBlank()) "" else "  ·  Hosted by $it" },
             color = RmMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }
@@ -527,20 +553,7 @@ private fun PermChip(label: String, on: Boolean, modifier: Modifier, onClick: ()
 
 @Composable
 private fun SheetTitle(title: String, back: (() -> Unit)?, onClose: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (back != null) {
-            Icon(
-                painterResource(R.drawable.fluent_chevron_left_regular), contentDescription = "Back", tint = Color.White,
-                modifier = Modifier.size(36.dp).clip(RoundedCornerShape(18.dp)).clickable(onClick = back).padding(6.dp),
-            )
-            Spacer(Modifier.width(4.dp))
-        }
-        Text(title, color = KiroText, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-        Icon(
-            painterResource(R.drawable.fluent_dismiss_regular), contentDescription = "Close", tint = RmMuted,
-            modifier = Modifier.size(36.dp).clip(RoundedCornerShape(18.dp)).clickable(onClick = onClose).padding(8.dp),
-        )
-    }
+    com.biaruuu.kiro.ui.me.AccountBar(title,back ?: onClose,true,RmCard)
 }
 
 @Composable
@@ -610,13 +623,8 @@ private fun SheetContent(
                 var confirm by remember { mutableStateOf(false) }
                 RmButton("Clear all chat messages", danger = true, modifier = Modifier.fillMaxWidth()) { confirm = true }
                 if (confirm) {
-                    AlertDialog(
-                        onDismissRequest = { confirm = false }, containerColor = RmCard,
-                        title = { Text("Clear the chat?", color = KiroText, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
-                        text = { Text("Every message in this room will be deleted for everyone.", color = Color(0xFFD0D0D4), fontSize = 14.sp) },
-                        confirmButton = { TextButton(onClick = { confirm = false; WatchParty.clearChat() }) { Text("Clear", color = RmRed) } },
-                        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel", color = RmMuted) } },
-                    )
+                    com.biaruuu.kiro.ui.components.KiroDialog("Clear the chat?", "Every message will be removed for everyone.", "Clear",PtBlue,
+                        {confirm=false},{confirm=false;WatchParty.clearChat()})
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -632,7 +640,7 @@ private fun SheetContent(
                             Text(m.name, color = KiroText, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                             if (m.host) {
                                 Spacer(Modifier.width(6.dp))
-                                Icon(painterResource(R.drawable.fluent_crown_filled), contentDescription = "Host", tint = Color.Unspecified, modifier = Modifier.size(16.dp))
+                                Text("Host",color=PtBlue,fontSize=12.sp)
                             }
                         }
                         Text(if (m.host) "Host" else if (PartyVoice.states.value.containsKey(m.uid)) "In voice" else "Watching", color = RmMuted, fontSize = 12.sp)

@@ -60,6 +60,8 @@ object AniListExtra {
 
     private val scheduleCache = ConcurrentHashMap<Long, Pair<Long, List<Airing>>>()
 
+    fun lastSchedule(startSec:Long,endSec:Long) = scheduleCache[startSec / 3600 * 100000 + endSec / 3600]?.second
+
     /** Everything airing between [startSec] and [endSec], earliest first; null if AniList can't be reached. */
     fun schedule(startSec: Long, endSec: Long): List<Airing>? {
         val key = startSec / 3600 * 100000 + endSec / 3600
@@ -69,7 +71,7 @@ object AniListExtra {
         val all = ArrayList<Airing>()
         var page = 1
         while (page <= 8) {
-            val data = post(q, JSONObject().put("s", startSec).put("e", endSec).put("p", page))?.optJSONObject("Page")
+            val data = post(q, JSONObject().put("s", startSec - 1).put("e", endSec).put("p", page))?.optJSONObject("Page")
                 ?: return if (all.isEmpty()) null else all.sortedBy { it.airingAt }
             all.addAll(airings(data.optJSONArray("airingSchedules")))
             if (!(data.optJSONObject("pageInfo")?.optBoolean("hasNextPage") ?: false)) break

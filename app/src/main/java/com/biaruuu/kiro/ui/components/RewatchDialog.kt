@@ -19,14 +19,19 @@ import com.biaruuu.kiro.ui.theme.KiroAccent
 /** Asked every time someone taps an episode they have already finished. */
 @Composable
 fun RewatchDialog(onNo: () -> Unit, onYes: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onNo,
-        containerColor = Color(0xFF18181B),
-        title = { Text("Watch again?", color = KiroText, fontWeight = FontWeight.Bold, fontSize = 18.sp) },
-        text = { Text("Are you sure you want to rewatch this again?", color = Color(0xFF9A9A9F), fontSize = 15.sp) },
-        confirmButton = { TextButton(onClick = onYes) { Text("Yes", color = KiroAccent, fontWeight = FontWeight.Bold) } },
-        dismissButton = { TextButton(onClick = onNo) { Text("No", color = KiroText) } },
-    )
+    KiroDialog("Watch Again?", "You’ve already watched this episode. Would you like to watch it again?",
+        "Watch Again", KiroAccent, onNo, onYes)
+}
+
+/** Consumed once by the player. Never change completion or progress on cancellation. */
+internal object ReplayRequest {
+    private var pending: Pair<Int,Int>? = null
+    fun start(id:Int,episode:Int) { pending=id to episode }
+    fun consume(id:Int,episode:Int):Boolean {
+        val match=pending==(id to episode)
+        pending=null
+        return match
+    }
 }
 
 /** Small "Watched" pill for the corner of an episode thumbnail. */

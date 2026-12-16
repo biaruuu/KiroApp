@@ -51,17 +51,14 @@ fun AudioPickerSheet(options: List<String>, onPick: (String) -> Unit, onDismiss:
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = state,
-        containerColor = KiroSurface,
+        containerColor = Color(0xFF242529),
         scrimColor = Color.Black.copy(alpha = 0.72f),
-        shape = RectangleShape,
+        shape = RoundedCornerShape(topStart=16.dp,topEnd=16.dp),
         tonalElevation = 0.dp,
         dragHandle = null,
     ) {
         Column(Modifier.navigationBarsPadding().padding(top = 16.dp, bottom = 16.dp)) {
-            Text(
-                "Audio", color = Color.White, fontFamily = CrBrand, fontWeight = FontWeight.Bold, fontSize = 20.sp,
-                modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp),
-            )
+            com.biaruuu.kiro.ui.me.AccountBar("Download audio",onDismiss,true,Color(0xFF242529))
             options.forEach { name ->
                 Row(
                     Modifier.fillMaxWidth().height(56.dp)
@@ -69,12 +66,9 @@ fun AudioPickerSheet(options: List<String>, onPick: (String) -> Unit, onDismiss:
                         .padding(horizontal = 22.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.width(44.dp)) {
-                        if (name == chosen) {
-                            Icon(painterResource(R.drawable.fluent_checkmark_regular), null, tint = KiroBlue, modifier = Modifier.size(26.dp))
-                        }
-                    }
-                    Text(com.biaruuu.kiro.data.stream.audioLabel(name), color = Color.White, fontSize = 19.sp)
+                    androidx.compose.material3.RadioButton(name==chosen,null,Modifier.width(44.dp),
+                        colors=androidx.compose.material3.RadioButtonDefaults.colors(selectedColor=KiroBlue,unselectedColor=Color.LightGray))
+                    Text(com.biaruuu.kiro.data.stream.audioLabel(name), color = Color.White, fontSize = 16.sp)
                 }
             }
             Spacer(Modifier.height(12.dp))

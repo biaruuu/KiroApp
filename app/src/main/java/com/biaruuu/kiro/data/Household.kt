@@ -36,7 +36,7 @@ object Household {
 
     fun start(context: Context, uid: String) {
         if (owner == uid) return
-        stop()
+        if(owner.isNotEmpty()) stop()
         app = context.applicationContext
         owner = uid
         selected = settings().getString(uid,"main") ?: "main"
@@ -66,6 +66,17 @@ object Household {
             publish()
             ready.value = true
         }
+    }
+
+    fun retryAccess() {
+        val uid = owner
+        val context = app ?: return
+        if(uid.isBlank() || ready.value) return
+        CloudSync.stop()
+        listeners.forEach { it.remove() }
+        listeners.clear()
+        owner = ""
+        start(context,uid)
     }
 
     private fun publish() {

@@ -46,41 +46,10 @@ import com.biaruuu.kiro.data.DeepLink
 import com.biaruuu.kiro.data.WatchParty
 import androidx.compose.ui.text.input.ImeAction
 
-/** A rounded, filled text field in the same quiet style as the rest of the party screens. */
-@Composable
-private fun PartyField(
-    value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier, big: Boolean = false,
-    capitalization: KeyboardCapitalization = KeyboardCapitalization.Sentences,
-) {
-    Box(
-        modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp)).background(com.biaruuu.kiro.ui.theme.KiroSurface).padding(horizontal = 16.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        BasicTextField(
-            value = value, onValueChange = onChange, singleLine = true,
-            textStyle = TextStyle(
-                color = KiroText, fontSize = if (big) 26.sp else 16.sp, fontWeight = if (big) FontWeight.Medium else FontWeight.Normal,
-                letterSpacing = if (big) 6.sp else 0.sp, textAlign = if (big) TextAlign.Center else TextAlign.Start,
-            ),
-            cursorBrush = SolidColor(Color.White),
-            keyboardOptions = KeyboardOptions(capitalization = capitalization, imeAction = ImeAction.Done),
-            modifier = Modifier.fillMaxWidth(),
-            decorationBox = { inner ->
-                Box(Modifier.fillMaxWidth(), contentAlignment = if (big) Alignment.Center else Alignment.CenterStart) {
-                    if (value.isEmpty()) Text(hint, color = Color(0xFF55555C), fontSize = if (big) 26.sp else 16.sp, letterSpacing = if (big) 6.sp else 0.sp)
-                    inner()
-                }
-            },
-        )
-    }
-}
-
-/** Create a watch party room, or join a friend's with its 6 letter code: one page, two tabs. */
 @Composable
 fun PartyPage() {
     val context = LocalContext.current
     val inRoom by WatchParty.session.collectAsState()
-    var tab by remember { mutableIntStateOf(0) }
     var code by remember { mutableStateOf("") }
     var roomName by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -109,74 +78,53 @@ fun PartyPage() {
             }
         }
     }
-    val ready = code.length == 6 && !busy
-    Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 20.dp, vertical = 16.dp), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 460.dp).fillMaxWidth()) {
-            Text("Watch party", color = KiroText, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "Watch together with live chat and voice. The room stays open while you browse Kiro.",
-                color = com.biaruuu.kiro.ui.theme.KiroOnSurfaceMuted, fontSize = 13.sp, lineHeight = 19.sp,
-            )
-            Spacer(Modifier.height(22.dp))
-
-            if (inRoom != null) {
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(com.biaruuu.kiro.ui.theme.KiroSurface).padding(20.dp)) {
-                    Text("You are in a room", color = com.biaruuu.kiro.ui.theme.KiroOnSurfaceMuted, fontSize = 12.sp)
-                    Spacer(Modifier.height(4.dp))
-                    Text(inRoom!!.code, color = KiroText, fontSize = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 6.sp)
-                    Spacer(Modifier.height(16.dp))
-                    PtButton("Open room", Modifier.fillMaxWidth(), filled = true) { DeepLink.request.value = "room" }
-                }
-            } else {
-                PtSegmented(listOf("Create", "Join"), tab, { tab = it }, Modifier.fillMaxWidth())
-                Spacer(Modifier.height(20.dp))
-                if (tab == 0) {
-                    Text("Name your room", color = com.biaruuu.kiro.ui.theme.KiroOnSurfaceMuted, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
-                    PartyField(roomName, { if (it.length <= 40) roomName = it }, "Friday anime night")
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        "You are the host: you pick what to watch, and you decide who can chat, talk and join.",
-                        color = Color(0xFF6A6A72), fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(horizontal = 4.dp),
-                    )
-                    Spacer(Modifier.height(20.dp))
-                    PtButton(if (creating) "Creating..." else "Create room", Modifier.fillMaxWidth(), filled = true, enabled = !creating) {
-                        if (roomName.isBlank()) {
-                            com.biaruuu.kiro.ui.components.KiroToast.show("Give your room a name first", com.biaruuu.kiro.ui.components.KiroToast.Kind.Info)
-                            return@PtButton
-                        }
-                        creating = true
-                        WatchParty.host(context, 0, 0, "", roomName) { _, err ->
-                            creating = false
-                            if (err != null) com.biaruuu.kiro.ui.components.KiroToast.show(err, com.biaruuu.kiro.ui.components.KiroToast.Kind.Error)
-                            else DeepLink.request.value = "room"
-                        }
-                    }
-                } else {
-                    Text("Room code", color = com.biaruuu.kiro.ui.theme.KiroOnSurfaceMuted, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
-                    PartyField(
-                        code, { code = it.filter { ch -> ch.isLetterOrDigit() }.uppercase().take(6) }, "ABC123", big = true,
-                        capitalization = KeyboardCapitalization.Characters,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        "Ask the host for the 6 letter code. Some rooms need the host to accept you first.",
-                        color = Color(0xFF6A6A72), fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(horizontal = 4.dp),
-                    )
-                    Spacer(Modifier.height(20.dp))
-                    PtButton(if (busy) "Joining..." else "Join room", Modifier.fillMaxWidth(), filled = true, enabled = ready) {
-                        busy = true
-                        WatchParty.lookup(code) { r, err ->
-                            busy = false
-                            if (r == null) {
-                                com.biaruuu.kiro.ui.components.KiroToast.show(err ?: "Couldn't join", com.biaruuu.kiro.ui.components.KiroToast.Kind.Error)
-                            } else {
-                                pendingOpen = true
-                                WatchParty.enter(context, code)
-                            }
-                        }
+    val signed by com.biaruuu.kiro.data.auth.AuthRepository.state.collectAsState()
+    val canJoin=signed is com.biaruuu.kiro.data.auth.AuthState.SignedIn
+    var message by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().background(Color.Black).imePadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Text("Watch Together",fontFamily=com.biaruuu.kiro.ui.theme.CrBrand,color=Color.White,fontSize=22.sp,fontWeight=FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Body("Watch anime in sync with friends. The host chooses the episode and controls playback.",color=AccountGray)
+        Spacer(Modifier.height(24.dp))
+        when {
+            !canJoin -> Pill("Log In to Watch Together") { com.biaruuu.kiro.data.auth.AuthRepository.requestLogin() }
+            inRoom!=null -> {
+                Body("Room code  ${inRoom?.code}")
+                Spacer(Modifier.height(12.dp))
+                Pill("Return to Party") { DeepLink.request.value="room" }
+            }
+            else -> {
+                val free=!creating && !busy && waiting==null
+                AccountField("Room name",roomName,{roomName=it.take(40)},enabled=free)
+                Spacer(Modifier.height(16.dp))
+                Pill(if(creating) "Creating…" else "Create Watch Party",free && roomName.isNotBlank()) {
+                    creating=true
+                    message=""
+                    WatchParty.host(context,0,0,"",roomName.trim()) { _,err ->
+                        creating=false
+                        if(err!=null) message=err else DeepLink.request.value="room"
                     }
                 }
+                Spacer(Modifier.height(32.dp))
+                androidx.compose.material3.HorizontalDivider(color=AccountLine)
+                Spacer(Modifier.height(28.dp))
+                Text("Join a Watch Party",fontFamily=com.biaruuu.kiro.ui.theme.CrBrand,color=Color.White,fontSize=19.sp,fontWeight=FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                Body("Enter the six-character code from your host.",color=AccountGray)
+                Spacer(Modifier.height(16.dp))
+                AccountField("Room code",code,{code=it.uppercase().filter { c-> c in 'A'..'Z'||c in '0'..'9' }.take(6)},enabled=free)
+                Spacer(Modifier.height(16.dp))
+                Pill(if(busy) "Joining…" else "Join Party",free && code.length==6,outlined=true) {
+                    busy=true
+                    message=""
+                    val target=code
+                    WatchParty.lookup(target) { room,err ->
+                        busy=false
+                        if(room==null) message=err ?: "Couldn’t join. Check the code."
+                        else { pendingOpen=true; WatchParty.enter(context,target) }
+                    }
+                }
+                if(message.isNotEmpty()) Body(message,Modifier.padding(top=12.dp),color=Color(0xFFFF7979))
             }
         }
     }

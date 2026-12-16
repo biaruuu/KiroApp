@@ -333,6 +333,7 @@ private fun DetailContent(
             onNo = { rewatch = null },
             onYes = {
                 rewatch = null
+                com.biaruuu.kiro.ui.components.ReplayRequest.start(anime.id,n)
                 onPlay(anime.id, n)
             },
         )
@@ -972,18 +973,9 @@ private fun DetailContent(
         }, onDismiss = { showSort = false })
     }
     if (confirmAll) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { confirmAll = false },
-            containerColor = CrSheet,
-            title = { Text("Download all episodes?", color = Color.White, fontFamily = CrBrand, fontWeight = FontWeight.Bold) },
-            text = { Text("Download the aired episodes from $seasonName that are missing from this device.", color = MutedText) },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = { confirmAll = false; downloader.all() }) { Text("Download", color = KiroBlue) }
-            },
-            dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { confirmAll = false }) { Text("Cancel", color = Color.White) }
-            },
-        )
+        com.biaruuu.kiro.ui.components.KiroDialog("Download all episodes?",
+            "Download the aired episodes from $seasonName that are missing from this device.",
+            "Download",KiroBlue,{confirmAll=false},{confirmAll=false;downloader.all()})
     }
 }
 
@@ -1454,23 +1446,9 @@ internal fun DownloadButton(
         }
     }
     if (confirm) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { confirm = false },
-            containerColor = com.biaruuu.kiro.ui.theme.KiroSurface,
-            title = { Text("Remove download?", color = KiroText) },
-            text = { Text("This episode will be deleted from your phone.", color = MutedText) },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = { confirm = false; onRemove() }) { Text("Remove", color = Color(0xFFFF6B6B)) }
-            },
-            dismissButton = {
-                Row {
-                    if (item?.completed == true) {
-                        androidx.compose.material3.TextButton(onClick = { confirm = false; onChangeAudio() }) { Text("Change audio", color = KiroText) }
-                    }
-                    androidx.compose.material3.TextButton(onClick = { confirm = false }) { Text("Cancel", color = KiroText) }
-                }
-            },
-        )
+        com.biaruuu.kiro.ui.components.KiroDialog("Remove download?","This episode will be deleted from your phone.",
+            "Remove",KiroBlue,{confirm=false},{confirm=false;onRemove()},
+            extraLabel=if(item?.completed==true) "Change audio" else null,onExtra={confirm=false;onChangeAudio()})
     }
 }
 

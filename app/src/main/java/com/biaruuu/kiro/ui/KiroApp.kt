@@ -67,12 +67,11 @@ import kotlinx.coroutines.delay
 
 private const val TAB_HOME = 0
 private const val TAB_SEARCH = 1
-private const val TAB_COMMUNITY = 2
 private const val TAB_LIBRARY = 3
 private const val TAB_ME = 4
 private const val TAB_SIMULCAST = 5
 
-/** Bottom bar order: tab ids from left to right. Community is reached from Account. */
+/** Bottom bar order: tab ids from left to right. */
 private val BarTabs = listOf(TAB_HOME, TAB_LIBRARY, TAB_SEARCH, TAB_SIMULCAST, TAB_ME)
 
 private val Destinations = listOf(
@@ -103,7 +102,6 @@ fun KiroApp() {
                 Box(Modifier.fillMaxSize()) {
                     com.biaruuu.kiro.ui.me.ProfileAccess { KiroScaffold() }
                     com.biaruuu.kiro.ui.components.LiveAnnouncementOverlay()
-                    com.biaruuu.kiro.ui.community.CommunityMentionPopup()
                     LiveChannel()
                 }
             }
@@ -117,10 +115,6 @@ fun KiroApp() {
 @Composable
 private fun LiveChannel() {
     val context = LocalContext.current
-    // The server learns who this phone is (for @mentions) as soon as the profile is known or changes.
-    val me by com.biaruuu.kiro.data.ProfileRepository.profile.collectAsState()
-    val auth by com.biaruuu.kiro.data.auth.AuthRepository.state.collectAsState()
-    LaunchedEffect(me.username, me.avatar, me.decoration, me.nameFont, auth) { com.biaruuu.kiro.data.CommunityChat.identify() }
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     androidx.compose.runtime.DisposableEffect(owner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
@@ -255,7 +249,7 @@ private fun KiroScaffold() {
     }
 
     // Presence: while a signed-in user has Kiro open, the developer's admin panel sees them online
-    // and what they watch. It is refreshed every 30 seconds and when the title changes.
+    // and what they watch. It is refreshed every two minutes and when the title changes.
     val authState by com.biaruuu.kiro.data.auth.AuthRepository.state.collectAsState()
     val signedInUid = (authState as? com.biaruuu.kiro.data.auth.AuthState.SignedIn)?.uid
     val watchingNow by com.biaruuu.kiro.data.Presence.watching.collectAsState()
@@ -266,7 +260,7 @@ private fun KiroScaffold() {
             try {
                 while (true) {
                     com.biaruuu.kiro.data.Presence.write(signedInUid, true)
-                    kotlinx.coroutines.delay(30_000L)
+                    kotlinx.coroutines.delay(120_000L)
                 }
             } finally {
                 com.biaruuu.kiro.data.Presence.write(signedInUid, false)
@@ -329,12 +323,7 @@ private fun KiroScaffold() {
 
     Box(modifier = Modifier.fillMaxSize()) {
     com.biaruuu.kiro.ui.party.PartyRuntime()
-    // The Community tab shows a dot while a mention is waiting; open requests (from a pop-up) jump to it.
-    val unreadMention by com.biaruuu.kiro.data.CommunityChat.unreadMention.collectAsState()
-    val unreadCount by com.biaruuu.kiro.data.CommunityChat.unreadCount.collectAsState()
     val navItems = Destinations
-    val openRequest by com.biaruuu.kiro.data.CommunityChat.openRequest.collectAsState()
-    LaunchedEffect(openRequest) { if (openRequest > 0) { backStack.clear(); tab = TAB_COMMUNITY } }
     Scaffold(
         containerColor = KiroBackground,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -342,7 +331,7 @@ private fun KiroScaffold() {
             val selectBar = com.biaruuu.kiro.ui.library.HistorySelect.bar.value
             if (!useRail && tab == TAB_LIBRARY && selectBar != null) {
                 com.biaruuu.kiro.ui.theme.CrunchyrollType { com.biaruuu.kiro.ui.library.HistorySelectBar(selectBar) }
-            } else if (!useRail && tab != TAB_COMMUNITY) {
+            } else if (!useRail) {
                 com.biaruuu.kiro.ui.theme.CrunchyrollType {
                     KiroBottomBar(
                         destinations = navItems,
@@ -402,7 +391,6 @@ private fun KiroScaffold() {
                     modifier = contentModifier,
                 ) }
 
-                TAB_COMMUNITY -> com.biaruuu.kiro.ui.community.CommunityScreen(onBack = { selectTab(TAB_ME) }, backEnabled = backStack.isEmpty(), modifier = contentModifier)
 
                 TAB_LIBRARY -> LibraryScreen(
                     onOpenAnime = { backStack.add("d:$it") },
@@ -418,14 +406,12 @@ private fun KiroScaffold() {
                 )
                 TAB_SIMULCAST -> com.biaruuu.kiro.ui.theme.CrunchyrollType {
                     Column(contentModifier.background(KiroBackground).statusBarsPadding()) {
-                        com.biaruuu.kiro.ui.schedule.ScheduleScreen(onAnimeClick = onAnimeClick, modifier = Modifier.weight(1f))
+                        com.biaruuu.kiro.ui.schedule.ScheduleScreen(onAnimeClick = onAnimeClick, onPlay = { id, ep -> openRoute("p:$id:$ep") }, modifier = Modifier.weight(1f))
                     }
                 }
 
                 TAB_ME -> MeScreen(
                     onOpen = { backStack.add("s:$it") }, hasUnread = hasUnread,
-                    communityUnread = unreadMention || unreadCount > 0,
-                    onCommunity = { backStack.clear(); selectTab(TAB_COMMUNITY) },
                     modifier = contentModifier,
                 )
             }
@@ -445,7 +431,7 @@ private fun KiroScaffold() {
     if (top == "sched") {
         Column(Modifier.fillMaxSize().background(KiroBackground).statusBarsPadding()) {
             com.biaruuu.kiro.ui.components.PageTopBar("", onBack = { popTop() })
-            com.biaruuu.kiro.ui.schedule.ScheduleScreen(onAnimeClick = onAnimeClick, modifier = Modifier.weight(1f))
+            com.biaruuu.kiro.ui.schedule.ScheduleScreen(onAnimeClick = onAnimeClick, onPlay = { id, ep -> openRoute("p:$id:$ep") }, modifier = Modifier.weight(1f))
         }
     } else if (top == "dq") {
         com.biaruuu.kiro.ui.library.DownloadQueueScreen(onBack = { popTop() }, modifier = Modifier.fillMaxSize())
@@ -578,7 +564,7 @@ private fun KiroScaffold() {
     }
     com.biaruuu.kiro.ui.components.KiroShareHost()
     com.biaruuu.kiro.ui.components.KiroToastHost(
-        bottomExtra = if (!useRail && tab != TAB_COMMUNITY && backStack.isEmpty()) 56.dp else 0.dp,
+        bottomExtra = if (!useRail && backStack.isEmpty()) 56.dp else 0.dp,
         modifier = Modifier.align(Alignment.BottomCenter),
     )
     }

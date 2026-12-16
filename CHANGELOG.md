@@ -1,3 +1,11 @@
+## [1.0.75]
+
+- Choose a new high-resolution profile banner with a landscape crop, zoom and repositioning. Reselect the original image to replace a low-resolution banner.
+- Browse the weekly Simulcasts schedule with search, date navigation, filters and local airing times.
+- Open Watch Party and Contact Us directly from Account. Community chat has been removed. Party chat, members and voice stay in the room.
+- Updated legal pages, support confirmations, download dialogs and Watch Again.
+- Shared counters require a completed Firestore migration. Server-only profile features remain gated. Prerelease pending device verification.
+
 ## [1.0.74]
 
 - A new Account page with household profiles, banner editing and accessibility controls.

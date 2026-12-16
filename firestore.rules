@@ -13,6 +13,31 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == uid
         && !exists(/databases/$(database)/documents/kiroDeletions/$(uid));
     }
+    function validKey(key) {
+      return key.matches('[1-9][0-9]{0,9}_[1-9][0-9]{0,6}');
+    }
+    function counterMode() {
+      let mode = /databases/$(database)/documents/kiroBackend/counters;
+      return exists(mode) ? get(mode).data.mode : 'legacy';
+    }
+    function change(old, next, kind) {
+      return (next == kind ? 1 : 0) - (old == kind ? 1 : 0);
+    }
+    // Both writes must be in the same atomic batch. No UID is stored in a public document.
+    function paired(key) {
+      let v = /databases/$(database)/documents/users/$(request.auth.uid)/episodeReactions/$(key);
+      let t = /databases/$(database)/documents/episodeTotals/$(key);
+      let old = exists(v) ? get(v).data.vote : 'none';
+      let vote = getAfter(v).data;
+      let before = exists(t) ? get(t).data : {'likes':0,'dislikes':0};
+      let after = getAfter(t).data;
+      return old != vote.vote && vote.vote in ['up','down','none']
+        && vote.updatedAt == request.time && after.updatedAt == request.time
+        && after.keys().hasOnly(['likes','dislikes','updatedAt'])
+        && after.likes is int && after.dislikes is int && after.likes >= 0 && after.dislikes >= 0
+        && after.likes == before.likes + change(old,vote.vote,'up')
+        && after.dislikes == before.dislikes + change(old,vote.vote,'down');
+    }
     match /users/{uid} {
       allow read, write: if owns(uid);
       // Recursive allows overlap more specific matches. Exclude the protected branches.
@@ -20,11 +45,13 @@ service cloud.firestore {
         allow read, write: if owns(uid) && !(branch in ['episodeReactions','viewers','guards']);
       }
       match /episodeReactions/{key} {
-        allow read, delete: if owns(uid);
-        allow create, update: if owns(uid) && key.matches('[1-9][0-9]{0,9}_[1-9][0-9]{0,6}')
+        allow read: if owns(uid);
+        allow delete: if owns(uid) && counterMode() == 'legacy';
+        allow create, update: if owns(uid) && validKey(key)
           && request.resource.data.keys().hasOnly(['vote','updatedAt'])
-          && request.resource.data.vote in ['up','down']
-          && (!('updatedAt' in request.resource.data) || request.resource.data.updatedAt == request.time);
+          && ((counterMode() == 'legacy' && request.resource.data.vote in ['up','down']
+            && (!('updatedAt' in request.resource.data) || request.resource.data.updatedAt == request.time))
+            || (counterMode() == 'atomic' && paired(key)));
       }
       match /guards/{id} { allow read: if owns(uid); }
       match /viewers/{id} {
@@ -40,9 +67,11 @@ service cloud.firestore {
       }
     }
     match /episodeTotals/{key} {
-      allow get: if key.matches('[1-9][0-9]{0,9}_[1-9][0-9]{0,6}')
-        && get(/databases/$(database)/documents/kiroBackend/status).data.totals == true;
+      allow get: if validKey(key) && counterMode() == 'atomic';
+      allow create, update: if request.auth != null && owns(request.auth.uid)
+        && validKey(key) && counterMode() == 'atomic' && paired(key);
     }
+    match /kiroBackend/counters { allow get: if true; }
     match /kiroBackend/status { allow get: if true; }
     // No client grants for the vote ledger, PIN verifiers or deletion jobs.
 
@@ -60,7 +89,10 @@ service cloud.firestore {
       allow create: if request.auth != null
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.message is string
-        && request.resource.data.message.size() <= 1000;
+        && request.resource.data.message.size() <= 1000
+        && (!('subject' in request.resource.data) ||
+          (request.resource.data.subject is string && request.resource.data.subject.size() > 0) &&
+          request.resource.data.subject.size() <= 100 && request.resource.data.submittedAt == request.time);
       allow read, delete: if isAdmin();
     }
 

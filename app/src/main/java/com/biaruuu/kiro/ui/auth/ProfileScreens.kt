@@ -241,13 +241,17 @@ private fun OnboardingFlow(suggestion: String) {
 /** The profile picture, or the first letter of the name on purple when there is none. */
 @Composable
 fun Avatar(avatar: String, name: String, size: Dp, modifier: Modifier = Modifier) {
-    val bitmap = remember(avatar) { decodeAvatar(avatar) }
+    val bitmap = androidx.compose.runtime.key(avatar) {
+        androidx.compose.runtime.produceState<ImageBitmap?>(null,avatar) {
+            if(avatar.isNotEmpty()) value=withContext(Dispatchers.Default) { decodeAvatar(avatar) }
+        }.value
+    }
     Box(
         modifier = modifier.size(size).clip(CircleShape).background(Color(0xFF2A2A2E)),
         contentAlignment = Alignment.Center,
     ) {
         if (bitmap != null) {
-            Image(bitmap = bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            Image(bitmap = bitmap, contentDescription = null, contentScale = ContentScale.Crop, filterQuality=androidx.compose.ui.graphics.FilterQuality.High, modifier = Modifier.fillMaxSize())
         } else {
             Text(
                 (name.firstOrNull() ?: 'K').uppercase(),
@@ -297,13 +301,14 @@ private fun decodeAvatar(b64: String): ImageBitmap? {
  * finished picture as base64 JPEG.
  */
 @Composable
-fun rememberAvatarFlow(onCropped: (String) -> Unit): () -> Unit {
+fun rememberAvatarFlow(banner: Boolean = false, onCropped: (String) -> Unit): () -> Unit {
     var picked by remember { mutableStateOf<Uri?>(null) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) picked = uri
     }
     picked?.let { uri ->
-        AvatarCropDialog(
+        ArtworkCropDialog(
+            banner = banner,
             uri = uri,
             onCancel = { picked = null },
             onCropped = {
@@ -324,29 +329,78 @@ private suspend fun loadBitmap(context: android.content.Context, uri: Uri): Bitm
         while (max(bounds.outWidth, bounds.outHeight) / sample > 2048) sample *= 2
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
         val raw = cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) } ?: return@withContext null
-        val orientation = try {
-            cr.openInputStream(uri)?.use {
-                ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
-            } ?: ExifInterface.ORIENTATION_NORMAL
-        } catch (_: Exception) {
-            ExifInterface.ORIENTATION_NORMAL
-        }
-        val degrees = when (orientation) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-            else -> 0f
-        }
-        if (degrees == 0f) raw
-        else Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, Matrix().apply { postRotate(degrees) }, true)
+        orient(raw, orientation(context,uri))
     } catch (_: Exception) {
         null
     }
 }
 
-/** Full-screen crop: drag and pinch the photo under a circle, then confirm. */
+private fun orientation(context: android.content.Context, uri: Uri): Int = runCatching {
+    context.contentResolver.openInputStream(uri)?.use {
+        ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)
+    } ?: 1
+}.getOrDefault(1)
+
+private fun transform(code: Int) = Matrix().apply {
+    when (code) {
+        2 -> setScale(-1f,1f)
+        3 -> setRotate(180f)
+        4 -> setScale(1f,-1f)
+        5 -> { setRotate(90f); postScale(-1f,1f) }
+        6 -> setRotate(90f)
+        7 -> { setRotate(90f); postScale(1f,-1f) }
+        8 -> setRotate(-90f)
+    }
+}
+
+private fun orient(raw: Bitmap, code: Int) =
+    if(code in 2..8) Bitmap.createBitmap(raw,0,0,raw.width,raw.height,transform(code),true) else raw
+
+/** Map the normalized preview rectangle back to original EXIF coordinates. Decode only that area. */
+@Suppress("DEPRECATION")
+private fun exportArt(context:android.content.Context, uri:Uri, bounds:android.graphics.RectF, banner:Boolean):String {
+    val code=orientation(context,uri)
+    val target=if(banner) 1920 else 512
+    val source=context.contentResolver.openInputStream(uri)!!.use { input ->
+        val decoder=android.graphics.BitmapRegionDecoder.newInstance(input,false)!!
+        try {
+            val w=decoder.width
+            val h=decoder.height
+            val m=transform(code)
+            val image=android.graphics.RectF(0f,0f,w.toFloat(),h.toFloat())
+            m.mapRect(image)
+            val region=android.graphics.RectF(image.left+bounds.left*image.width(),image.top+bounds.top*image.height(),
+                image.left+bounds.right*image.width(),image.top+bounds.bottom*image.height())
+            val inverse=Matrix()
+            check(m.invert(inverse))
+            inverse.mapRect(region)
+            val rect=android.graphics.Rect()
+            region.round(rect)
+            check(rect.intersect(0,0,w,h))
+            val opts=BitmapFactory.Options().apply {
+                inSampleSize=1
+                while ((if(code in 5..8) rect.height() else rect.width()) / (inSampleSize*2) >= target) inSampleSize*=2
+            }
+            orient(decoder.decodeRegion(rect,opts)!!,code)
+        } finally { decoder.recycle() }
+    }
+    var width=min(target,source.width)
+    val limit=if(banner) 405000 else 220000
+    while(width>0) {
+        val height=max(1,(source.height.toFloat()*width/source.width).roundToInt())
+        val out=Bitmap.createScaledBitmap(source,width,height,true)
+        for (q in listOf(94,92,90,88)) {
+            val bytes=ByteArrayOutputStream()
+            check(out.compress(Bitmap.CompressFormat.JPEG,q,bytes))
+            if(bytes.size()<=limit) return Base64.encodeToString(bytes.toByteArray(),Base64.NO_WRAP)
+        }
+        width=(width*.9f).toInt()
+    }
+    error("Artwork too large")
+}
+
 @Composable
-private fun AvatarCropDialog(uri: Uri, onCancel: () -> Unit, onCropped: (String) -> Unit) {
+private fun ArtworkCropDialog(banner: Boolean, uri: Uri, onCancel: () -> Unit, onCropped: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -364,15 +418,15 @@ private fun AvatarCropDialog(uri: Uri, onCancel: () -> Unit, onCropped: (String)
     }
 
     val bmp = bitmap
-    // Side of the square the circle is cut from, and the scale at which the photo just covers it.
-    val crop = min(area.width, area.height) - 2 * margin
-    val baseScale = if (bmp != null && crop > 0f) crop / min(bmp.width, bmp.height) else 1f
+    val crop = if(banner) area.width.toFloat() else min(area.width,area.height)-2*margin
+    val cropHeight = if(banner) min(area.height.toFloat(),with(LocalDensity.current){240.dp.toPx()}) else crop
+    val baseScale = if (bmp != null && crop > 0f) max(crop/bmp.width,cropHeight/bmp.height) else 1f
 
     fun clampOffset(o: Offset, z: Float): Offset {
         if (bmp == null) return Offset.Zero
         val s = baseScale * z
         val maxX = max(0f, (bmp.width * s - crop) / 2f)
-        val maxY = max(0f, (bmp.height * s - crop) / 2f)
+        val maxY = max(0f, (bmp.height * s - cropHeight) / 2f)
         return Offset(o.x.coerceIn(-maxX, maxX), o.y.coerceIn(-maxY, maxY))
     }
 
@@ -381,13 +435,14 @@ private fun AvatarCropDialog(uri: Uri, onCancel: () -> Unit, onCropped: (String)
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         Column(modifier = Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding()) {
-            PageTopBar("Move and scale", onCancel)
+            PageTopBar(if(banner) "Edit banner" else "Edit photo", onCancel)
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .onSizeChanged { area = it }
-                    .pointerInput(bmp, crop) {
+                    .pointerInput(bmp, crop, cropHeight, busy) {
+                        if(busy) return@pointerInput
                         detectTransformGestures { _, pan, gestureZoom, _ ->
                             val z = (zoom * gestureZoom).coerceIn(1f, 6f)
                             zoom = z
@@ -414,10 +469,12 @@ private fun AvatarCropDialog(uri: Uri, onCancel: () -> Unit, onCropped: (String)
                         val dim = Path().apply {
                             fillType = PathFillType.EvenOdd
                             addRect(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height))
-                            addOval(androidx.compose.ui.geometry.Rect(center, crop / 2f))
+                            if (banner) addRect(androidx.compose.ui.geometry.Rect(0f,center.y-cropHeight/2f,size.width,center.y+cropHeight/2f))
+                            else addOval(androidx.compose.ui.geometry.Rect(center, crop / 2f))
                         }
                         drawPath(dim, Color.Black.copy(alpha = 0.65f))
-                        drawCircle(Color.White, radius = crop / 2f, center = center, style = Stroke(width = 1.5.dp.toPx()))
+                        if(banner) drawRect(Color.White,Offset(0f,center.y-cropHeight/2f),androidx.compose.ui.geometry.Size(crop,cropHeight),style=Stroke(width=1.dp.toPx()))
+                        else drawCircle(Color.White, radius = crop / 2f, center = center, style = Stroke(width = 1.5.dp.toPx()))
                     }
                 } else if (failed) {
                     Text("Couldn't open this photo.", color = Muted, fontSize = 14.sp)
@@ -426,7 +483,7 @@ private fun AvatarCropDialog(uri: Uri, onCancel: () -> Unit, onCropped: (String)
                 }
             }
             PrimaryButton(
-                label = "Choose",
+                label = if(banner) "Save banner" else "Save photo",
                 enabled = bmp != null,
                 busy = busy,
                 onClick = {
@@ -435,22 +492,17 @@ private fun AvatarCropDialog(uri: Uri, onCancel: () -> Unit, onCropped: (String)
                     val s = baseScale * zoom
                     val o = offset
                     scope.launch {
-                        val result = withContext(Dispatchers.Default) {
-                            // Where the circle's square sits on the original photo.
-                            val left = area.width / 2f + o.x - b.width * s / 2f
-                            val top = area.height / 2f + o.y - b.height * s / 2f
-                            val cropLeft = area.width / 2f - crop / 2f
-                            val cropTop = area.height / 2f - crop / 2f
-                            val x = ((cropLeft - left) / s).roundToInt().coerceIn(0, b.width - 1)
-                            val y = ((cropTop - top) / s).roundToInt().coerceIn(0, b.height - 1)
-                            val side = max(1, min((crop / s).roundToInt(), min(b.width - x, b.height - y)))
-                            val square = Bitmap.createBitmap(b, x, y, side, side)
-                            val out = Bitmap.createScaledBitmap(square, 256, 256, true)
-                            val bytes = ByteArrayOutputStream().also { out.compress(Bitmap.CompressFormat.JPEG, 85, it) }
-                            Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
-                        }
-                        busy = false
-                        onCropped(result)
+                        val cx=.5f-o.x/(b.width*s)
+                        val cy=.5f-o.y/(b.height*s)
+                        val dx=crop/(2f*b.width*s)
+                        val dy=cropHeight/(2f*b.height*s)
+                        val bounds=android.graphics.RectF(cx-dx,cy-dy,cx+dx,cy+dy)
+                        try {
+                            val result=withContext(Dispatchers.IO) { exportArt(context,uri,bounds,banner) }
+                            onCropped(result)
+                        } catch(e:kotlinx.coroutines.CancellationException) { throw e }
+                        catch(_:Exception) { com.biaruuu.kiro.ui.components.KiroToast.show("Couldn’t export this image. Try a JPEG or PNG.") }
+                        finally { busy=false }
                     }
                 },
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = 8.dp),

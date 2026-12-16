@@ -32,14 +32,14 @@ import com.biaruuu.kiro.ui.i18n.Text
 
 /** One small set of colours for the whole watch party, so every screen of it looks the same. */
 internal val PtBg = Color(0xFF000000)
-internal val PtSurface = Color(0xFF1B1B1F)
+internal val PtSurface = Color(0xFF242529)
 internal val PtRaised = Color(0xFF26262B)
-internal val PtLine = Color(0xFF232328)
-internal val PtMuted = Color(0xFF9A9AA2)
+internal val PtLine = Color(0xFF242529)
+internal val PtMuted = Color(0xFFA1A1A1)
 internal val PtFaint = Color(0xFF6A6A72)
 internal val PtRed = Color(0xFFFF6B6B)
 internal val PtGreen = Color(0xFF3DDC84)
-internal val PtBlue = Color(0xFF0A84FF)
+internal val PtBlue = Color(0xFF3D8BFF)
 internal val PtBubble = Color(0xFF2A2A2E)
 internal val PtMine = Color(0xFF2E2E35)
 internal val PtOther = Color(0xFF1C1C20)
@@ -53,10 +53,10 @@ internal fun PtButton(
     label: String, modifier: Modifier = Modifier, filled: Boolean = false, danger: Boolean = false, enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(24.dp)
     val bg = when {
         !enabled -> PtRaised.copy(alpha = 0.6f)
-        filled -> Color.White
+        filled -> PtBlue
         danger -> PtRed.copy(alpha = 0.14f)
         else -> PtRaised
     }

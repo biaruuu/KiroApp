@@ -67,7 +67,7 @@ private val AdmChip = com.biaruuu.kiro.ui.theme.KiroOutline
 private val AdmSoft = Color(0xFFD0D0D4)
 private val AdmRed = Color(0xFFFF6B6B)
 private val Green = Color(0xFF3DDC84)
-private const val ONLINE_WINDOW_MS = 90_000L
+private const val ONLINE_WINDOW_MS = 165_000L
 
 private class PresenceUser(val uid: String, val name: String, val online: Boolean, val lastSeen: Long, val version: String, val watching: String?, val title: String = "", val episode: Int = 0)
 private class Letter(val id: String, val name: String, val message: String, val version: String, val createdAt: Long, val topic: String)
@@ -505,7 +505,9 @@ private fun LettersTab() {
                 letters = snap.documents.map { d ->
                     Letter(
                         d.id, d.getString("username").orEmpty().ifBlank { d.getString("uid").orEmpty().take(8) },
-                        d.getString("message").orEmpty(), d.getString("version").orEmpty(), d.getLong("createdAt") ?: 0L, d.getString("topic").orEmpty(),
+                        listOfNotNull(d.get("subject") as? String,d.get("message") as? String).joinToString("\n\n"),
+                        d.getString("version").orEmpty(), (d.get("submittedAt") as? com.google.firebase.Timestamp)?.toDate()?.time
+                            ?: (d.get("createdAt") as? Number)?.toLong() ?: 0L, d.getString("topic").orEmpty(),
                     )
                 }
             }
