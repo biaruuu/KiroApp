@@ -244,8 +244,8 @@ fun BrowseScreen(
     Column(modifier.fillMaxSize().statusBarsPadding()) {
         if (searching) {
             SearchMode(
-                viewModel = viewModel, shown = shown, dubMode = dubMode, gridState = gridState,
-                actions = actions, backEnabled = refreshKey == 0, onClose = { searching = false },
+                viewModel = viewModel, actions = actions, onPlay = onPlay, onOpenRoute = onOpenRoute,
+                backEnabled = refreshKey == 0, onClose = { searching = false },
             )
         } else if (selected != null) {
             val section = shelf
@@ -358,73 +358,6 @@ private fun BrowseTabsAndPages(
                 )
             }
             else -> GenreTiles(onPick)
-        }
-    }
-}
-
-/** The search field, recents / suggestions while typing, and the results grid after you search. */
-@Composable
-private fun ColumnScope.SearchMode(
-    viewModel: SearchViewModel,
-    shown: List<Anime>,
-    dubMode: Boolean,
-    gridState: LazyGridState,
-    actions: CardActions,
-    backEnabled: Boolean,
-    onClose: () -> Unit,
-) {
-    val context = LocalContext.current
-    val state by viewModel.state.collectAsStateWithLifecycle()
-    val focusManager = LocalFocusManager.current
-    var focused by remember { mutableStateOf(false) }
-    var recents by remember { mutableStateOf(SearchHistory.all(context)) }
-    val requester = remember { FocusRequester() }
-
-    fun close() {
-        viewModel.clearQuery()
-        focusManager.clearFocus()
-        onClose()
-    }
-    BackHandler(enabled = backEnabled) { if (focused) focusManager.clearFocus() else close() }
-    LaunchedEffect(Unit) {
-        delay(60)
-        try { requester.requestFocus() } catch (_: Exception) { }
-    }
-
-    fun pick(text: String) {
-        viewModel.onQueryChange(text)
-        viewModel.submit()
-        recents = SearchHistory.add(context, text)
-        focusManager.clearFocus()
-    }
-
-    SearchField(
-        value = state.query,
-        focused = focused,
-        onFocusChange = { focused = it },
-        onValueChange = viewModel::onQueryChange,
-        onClear = viewModel::clearQuery,
-        onSearch = {
-            if (state.query.isNotBlank()) recents = SearchHistory.add(context, state.query)
-            viewModel.submit()
-            focusManager.clearFocus()
-        },
-        onCancel = { close() },
-        focusRequester = requester,
-    )
-    Divider()
-    Box(Modifier.weight(1f).fillMaxWidth()) {
-        if (focused) {
-            SearchOverlay(
-                query = state.query,
-                suggestions = com.biaruuu.kiro.ui.components.approved(state.results).map { it.displayTitle }.distinct().take(8),
-                recents = recents,
-                onPick = ::pick,
-                onRemove = { recents = SearchHistory.remove(context, it) },
-                onClearAll = { recents = SearchHistory.clear(context) },
-            )
-        } else {
-            BrowseResults(viewModel, state, shown, dubMode, gridState, actions, header = null)
         }
     }
 }
@@ -734,7 +667,7 @@ internal fun BrowseCard(
 }
 
 @Composable
-private fun LangChip(text: String, icon: Int, sp: TextUnit, iconSize: Dp, inkWidth: Dp) {
+internal fun LangChip(text: String, icon: Int, sp: TextUnit, iconSize: Dp, inkWidth: Dp) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(text, color = ListMuted, fontFamily = CrBody, fontWeight = FontWeight.Normal,
             fontSize = sp, lineHeight = 17.sp, maxLines = 1)

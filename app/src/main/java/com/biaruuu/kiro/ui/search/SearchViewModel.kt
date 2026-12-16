@@ -11,6 +11,7 @@ import com.biaruuu.kiro.data.NewEpisode
 import com.biaruuu.kiro.data.SortOrder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -97,6 +98,22 @@ data class SimSeason(val season: String, val year: Int) {
     }
 }
 
+/** Live search results grouped like the Search page: best matches, series and movies. */
+data class SearchSections(
+    val query: String = "",
+    val top: List<Anime> = emptyList(),
+    val series: List<Anime> = emptyList(),
+    val seriesMore: Boolean = false,
+    val movies: List<Anime> = emptyList(),
+    val moviesMore: Boolean = false,
+    val loading: Boolean = false,
+    val loadingMore: Boolean = false,
+    val loaded: Boolean = false,
+    val error: String? = null,
+)
+
+internal val SEARCH_SERIES_FORMATS = listOf("TV", "TV_SHORT", "ONA", "OVA")
+
 internal val SERIES_FORMATS = listOf("TV", "TV_SHORT", "ONA", "OVA", "SPECIAL")
 internal val MOVIE_FORMATS = listOf("MOVIE")
 
@@ -115,6 +132,122 @@ class SearchViewModel : ViewModel() {
     val state: StateFlow<SearchUiState> = _state.asStateFlow()
 
     private var job: Job? = null
+
+    // ---- Search page: sections that appear while you type ----
+    private val _sections = MutableStateFlow(SearchSections())
+    val sections: StateFlow<SearchSections> = _sections.asStateFlow()
+    private var sectionsJob: Job? = null
+    private var moreJob: Job? = null
+    private var seriesPage = 1
+    private var moviesPage = 1
+    private val sectionCache = object : LinkedHashMap<String, SearchSections>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, SearchSections>?) = size > 10
+    }
+    private val sectionPages = HashMap<String, Pair<Int, Int>>()
+
+    /** Called on every keystroke of the Search page. */
+    fun onSearchText(text: String) {
+        _sections.update { it.copy(query = text) }
+        sectionsJob?.cancel()
+        moreJob?.cancel()
+        val q = text.trim()
+        if (q.isEmpty()) {
+            _sections.value = SearchSections(query = text)
+            return
+        }
+        sectionCache[q.lowercase()]?.let {
+            val pages = sectionPages[q.lowercase()] ?: (1 to 1)
+            seriesPage = pages.first; moviesPage = pages.second
+            _sections.value = it.copy(query = text, loading = false, loadingMore = false)
+            return
+        }
+        sectionsJob = viewModelScope.launch {
+            delay(300)
+            runSections(text)
+        }
+    }
+
+    fun retrySections() {
+        val q = _sections.value.query
+        if (q.isBlank()) return
+        sectionsJob?.cancel()
+        sectionsJob = viewModelScope.launch { runSections(q) }
+    }
+
+    fun clearSections() {
+        sectionsJob?.cancel()
+        moreJob?.cancel()
+        _sections.value = SearchSections()
+    }
+
+    private suspend fun <T> safe(block: suspend () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    private suspend fun runSections(raw: String) {
+        val q = raw.trim()
+        _sections.update { it.copy(loading = true, error = null) }
+        val (all, ser, mov) = kotlinx.coroutines.coroutineScope {
+            val a = async { safe { AniListRepository.search(q, null, SortOrder.POPULARITY, 1, null, null) } }
+            val s = async { safe { AniListRepository.search(q, null, SortOrder.POPULARITY, 1, SEARCH_SERIES_FORMATS, null) } }
+            val m = async { safe { AniListRepository.search(q, null, SortOrder.POPULARITY, 1, MOVIE_FORMATS, null) } }
+            Triple(a.await(), s.await(), m.await())
+        }
+        if (_sections.value.query.trim() != q) return
+        val failed = listOf(all, ser, mov).all { it.isFailure }
+        val next = SearchSections(
+            query = raw,
+            top = all.getOrNull()?.items.orEmpty(),
+            series = ser.getOrNull()?.items.orEmpty(),
+            seriesMore = ser.getOrNull()?.hasNext() ?: false,
+            movies = mov.getOrNull()?.items.orEmpty(),
+            moviesMore = mov.getOrNull()?.hasNext() ?: false,
+            loading = false,
+            loaded = true,
+            error = if (failed) ApiErrors.userMessage(all.exceptionOrNull() ?: Exception()) else null,
+        )
+        seriesPage = 1
+        moviesPage = 1
+        _sections.value = next
+        if (!failed) {
+            sectionCache[q.lowercase()] = next
+            sectionPages[q.lowercase()] = 1 to 1
+        }
+    }
+
+    /** View All pages: the next page of series (or movies) for the current search text. */
+    fun loadMoreSection(movies: Boolean) {
+        val cur = _sections.value
+        if (cur.loadingMore || cur.loading || !(if (movies) cur.moviesMore else cur.seriesMore)) return
+        val q = cur.query.trim()
+        if (q.isEmpty()) return
+        moreJob?.cancel()
+        moreJob = viewModelScope.launch {
+            _sections.update { it.copy(loadingMore = true) }
+            val page = (if (movies) moviesPage else seriesPage) + 1
+            val r = safe {
+                AniListRepository.search(q, null, SortOrder.POPULARITY, page, if (movies) MOVIE_FORMATS else SEARCH_SERIES_FORMATS, null)
+            }
+            val res = r.getOrNull()
+            _sections.update { c ->
+                if (c.query.trim() != q) c
+                else if (res == null) c.copy(loadingMore = false)
+                else if (movies) {
+                    moviesPage = page
+                    val seen = c.movies.mapTo(HashSet()) { it.id }
+                    c.copy(movies = c.movies + res.items.filter { it.id !in seen }, moviesMore = res.hasNext(), loadingMore = false)
+                } else {
+                    seriesPage = page
+                    val seen = c.series.mapTo(HashSet()) { it.id }
+                    c.copy(series = c.series + res.items.filter { it.id !in seen }, seriesMore = res.hasNext(), loadingMore = false)
+                }
+            }
+        }
+    }
 
     init {
         // Empty query shows what's trending so the screen is never blank.

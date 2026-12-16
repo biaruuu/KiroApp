@@ -1,3 +1,10 @@
+## [1.0.77]
+
+- New Search page: a flat search bar with a back arrow, and recent searches as chips you can remove one by one or clear.
+- Results appear while you type, grouped into Top Results, Series, Movies and Episodes. Each series and movie has a wide tile with its title logo, season and episode count, and the ⋮ menu; "View All" opens the full list of a group.
+- Episodes in the search are found among shows you have already opened (Watchlist, History, Downloads).
+- Test build: not yet checked on a device.
+
 ## [1.0.76]
 
 - Title logos, ratings and descriptions from TMDB now load for more shows: logos in Japanese, Chinese or Korean are found, sequels named "2nd Season" / "Part 2" match their series, and titles TMDB files as a movie or series the other way round are found too.

@@ -439,6 +439,13 @@ private fun KiroScaffold() {
         com.biaruuu.kiro.ui.library.BrowseSortPage(onBack = { popTop() })
     } else if (top == "bseason") {
         com.biaruuu.kiro.ui.library.BrowseSeasonsPage(onBack = { popTop() })
+    } else if (top.orEmpty().startsWith("sall:")) {
+        com.biaruuu.kiro.ui.theme.CrunchyrollType {
+            com.biaruuu.kiro.ui.search.SearchViewAllPage(
+                kind = top.orEmpty().removePrefix("sall:"), onBack = { popTop() },
+                onAnimeClick = onAnimeClick, onPlay = { id, ep -> openRoute("p:$id:$ep") },
+            )
+        }
     } else if (top == "bfilter") {
         com.biaruuu.kiro.ui.library.BrowseFilterPage(onBack = { popTop() })
     } else if (top == "room") {
