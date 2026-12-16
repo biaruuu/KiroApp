@@ -142,7 +142,22 @@ internal fun WatchInformation(
             if (descriptors.isNotEmpty()) add(descriptors.joinToString(", "))
         }.joinToString("\n")
     }
-    val plot = current.overview.orEmpty().ifBlank { saved?.overview.orEmpty() }.trim()
+    val tmdbPlot = current.overview.orEmpty().ifBlank { saved?.overview.orEmpty() }.trim()
+    // TMDB has no plot for some episodes: ask MyAnimeList for that one episode instead of leaving the box empty.
+    val malId = ui.detail?.malId ?: 0
+    val malPlot by androidx.compose.runtime.produceState("", malId, current.number, tmdbPlot.isEmpty()) {
+        value = ""
+        if (tmdbPlot.isEmpty() && malId > 0) {
+            value = kotlinx.coroutines.suspendCancellableCoroutine { c ->
+                val job = com.biaruuu.kiro.data.EpisodeApi.synopsis(malId, current.number, object : com.biaruuu.kiro.data.AniListApi.Callback<String> {
+                    override fun onSuccess(result: String) { if (c.isActive) c.resumeWith(Result.success(result)) }
+                    override fun onError(error: Exception) { if (c.isActive) c.resumeWith(Result.success("")) }
+                })
+                c.invokeOnCancellation { job.cancel() }
+            }
+        }
+    }
+    val plot = tmdbPlot.ifEmpty { malPlot }
     val dubShows by TagalogDub.shows.collectAsStateWithLifecycle()
     val filipino = remember(dubShows, animeId) { TagalogDub.episodeNumbers(animeId) }
 

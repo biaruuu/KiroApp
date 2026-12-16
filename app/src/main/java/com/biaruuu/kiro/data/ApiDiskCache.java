@@ -64,7 +64,9 @@ public final class ApiDiskCache {
                 catch (org.json.JSONException ignored) { /* fetch a fresh copy */ }
             }
             JSONObject result = fetch.call();
-            if (result.length() > 0 && !result.has("errors") && !result.has("error")) {
+            org.json.JSONArray found = result.optJSONArray("results");
+            boolean emptySearch = found != null && found.length() == 0;
+            if (result.length() > 0 && !emptySearch && !result.has("errors") && !result.has("error")) {
                 put(id, result.toString());
             }
             return result;

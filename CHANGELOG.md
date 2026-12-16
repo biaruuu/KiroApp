@@ -1,3 +1,10 @@
+## [1.0.76]
+
+- Title logos, ratings and descriptions from TMDB now load for more shows: logos in Japanese, Chinese or Korean are found, sequels named "2nd Season" / "Part 2" match their series, and titles TMDB files as a movie or series the other way round are found too.
+- Episode descriptions on the Watch page now show up more often: seasons TMDB dates a little later, episodes without an air date, and episodes with no English plot (the Japanese plot, then the MyAnimeList plot, is used instead).
+- Empty TMDB search answers are no longer remembered for hours.
+- Test build: not yet checked on a device.
+
 ## [1.0.75]
 
 - Choose a new high-resolution profile banner with a landscape crop, zoom and repositioning. Reselect the original image to replace a low-resolution banner.

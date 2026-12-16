@@ -137,22 +137,11 @@ public final class TrailerApi {
             return TmdbMeta.EMPTY;
         }
         boolean movie = "MOVIE".equals(anime.getFormat());
-        int id;
-        if (movie) {
-            id = 0;
-            Set<String> titles = new LinkedHashSet<>();
-            addTitle(titles, anime.getTitleEnglish());
-            addTitle(titles, anime.getTitleRomaji());
-            List<String> known = new ArrayList<>(titles);
-            for (String t : titles) {
-                JSONObject m = pickMatch(get(TMDB + "/search/movie?query=" + URLEncoder.encode(t, "UTF-8"), key), known);
-                if (m != null) {
-                    id = m.optInt("id");
-                    break;
-                }
-            }
-        } else {
-            id = tvIdFor(anime, key, cancelled);
+        int id = movie ? movieIdFor(anime, key, cancelled) : tvIdFor(anime, key, cancelled);
+        if (id <= 0 && !cancelled.get()) {
+            // TMDB files some titles the other way round (a TV special as a movie, a movie as a series).
+            movie = !movie;
+            id = movie ? movieIdFor(anime, key, cancelled) : tvIdFor(anime, key, cancelled);
         }
         if (id <= 0 || cancelled.get()) {
             return TmdbMeta.EMPTY;
@@ -160,7 +149,7 @@ public final class TrailerApi {
         String type = movie ? "movie" : "tv";
         JSONObject d = get(TMDB + "/" + type + "/" + id
                 + "?append_to_response=images," + (movie ? "release_dates" : "content_ratings")
-                + "&include_image_language=en,null", key);
+                + "&include_image_language=en,ja,zh,ko,null", key);
 
         // Logo: an English one first, then any (the same rule as the web app).
         String logo = null;
@@ -352,11 +341,8 @@ public final class TrailerApi {
         if (cached != null) {
             return cached;
         }
-        Set<String> titles = new LinkedHashSet<>();
-        addTitle(titles, anime.getTitleEnglish());
-        addTitle(titles, anime.getTitleRomaji());
+        Set<String> titles = searchTitles(anime);
         final List<String> known = new ArrayList<>(titles);
-        addTitle(titles, anime.getTitleNative());
         for (String title : titles) {
             if (cancelled.get()) {
                 break;
@@ -370,6 +356,54 @@ public final class TrailerApi {
             }
         }
         return 0;
+    }
+
+    /** TMDB id of the movie, 0 when there is no match. */
+    private static int movieIdFor(@NonNull Anime anime, @NonNull String key, @NonNull AtomicBoolean cancelled)
+            throws Exception {
+        Integer cached = MOVIE_IDS.get(anime.getId());
+        if (cached != null) {
+            return cached;
+        }
+        Set<String> titles = searchTitles(anime);
+        final List<String> known = new ArrayList<>(titles);
+        for (String title : titles) {
+            if (cancelled.get()) {
+                break;
+            }
+            JSONObject m = pickMatch(get(TMDB + "/search/movie?query=" + URLEncoder.encode(title, "UTF-8")
+                    + "&include_adult=false", key), known);
+            if (m != null) {
+                MOVIE_IDS.put(anime.getId(), m.optInt("id"));
+                return m.optInt("id");
+            }
+        }
+        return 0;
+    }
+
+    private static final ConcurrentHashMap<Integer, Integer> MOVIE_IDS = new ConcurrentHashMap<>();
+
+    private static final java.util.regex.Pattern SEASON_TAIL = java.util.regex.Pattern.compile(
+            "(?i)\\s*[:\\-\u2013]?\\s*(\\d+(st|nd|rd|th)\\s+season|season\\s*\\d+|part\\s*\\d+|cour\\s*\\d+"
+                    + "|(the\\s+)?final\\s+season|(second|third|fourth)\\s+season)\\b.*$");
+
+    /**
+     * Every title AniList gives (English, romaji, native), then the same titles without a "2nd Season" / "Part 2"
+     * tail, because TMDB lists a series once under its base name.
+     */
+    @NonNull
+    private static Set<String> searchTitles(@NonNull Anime anime) {
+        Set<String> titles = new LinkedHashSet<>();
+        addTitle(titles, anime.getTitleEnglish());
+        addTitle(titles, anime.getTitleRomaji());
+        addTitle(titles, anime.getTitleNative());
+        for (String t : new ArrayList<>(titles)) {
+            String base = SEASON_TAIL.matcher(t).replaceAll("").trim();
+            if (base.length() >= 3 && !base.equals(t)) {
+                titles.add(base);
+            }
+        }
+        return titles;
     }
 
     @NonNull
@@ -392,6 +426,7 @@ public final class TrailerApi {
                 || "SPECIAL".equals(anime.getFormat())) return out;
         JSONArray seasons = get(TMDB + "/tv/" + tvId, key).optJSONArray("seasons");
         java.util.TreeMap<Integer, JSONObject> candidates = new java.util.TreeMap<>();
+        java.util.Map<Integer, LocalDate> airs = new java.util.HashMap<>();
         int chosen = -1;
         LocalDate chosenDate = null;
         for (int i = 0; seasons != null && i < seasons.length(); i++) {
@@ -401,9 +436,22 @@ public final class TrailerApi {
             if (air == null) continue;
             int season = sn.optInt("season_number");
             candidates.put(season, sn);
+            airs.put(season, air);
             if (!air.isAfter(start.plusDays(14)) && (chosenDate == null || air.isAfter(chosenDate))) {
                 chosen = season;
                 chosenDate = air;
+            }
+        }
+        if (chosen < 0) {
+            // TMDB may date a season a little after the AniList start: take the closest one within two months.
+            long bestGap = 61;
+            for (java.util.Map.Entry<Integer, LocalDate> en : airs.entrySet()) {
+                long gap = Math.abs(java.time.temporal.ChronoUnit.DAYS.between(start, en.getValue()));
+                if (gap < bestGap) {
+                    bestGap = gap;
+                    chosen = en.getKey();
+                    chosenDate = en.getValue();
+                }
             }
         }
         if (chosen < 0 || cancelled.get()) return out;
@@ -427,7 +475,8 @@ public final class TrailerApi {
         LocalDate previous = null;
         for (int season = chosen; season <= last && number < limit; season++) {
             if (cancelled.get()) return new ArrayList<>();
-            JSONArray eps = get(TMDB + "/tv/" + tvId + "/season/" + season, key).optJSONArray("episodes");
+            JSONArray eps = get(TMDB + "/tv/" + tvId + "/season/" + season + "?language=en-US", key).optJSONArray("episodes");
+            java.util.Map<Integer, String> fallbackPlot = fallbackOverviews(tvId, season, eps, key);
             if (eps == null || (last != chosen && eps.length() != candidates.get(season).optInt("episode_count"))) {
                 return new ArrayList<>();
             }
@@ -444,7 +493,7 @@ public final class TrailerApi {
                 // A split cour may start part-way through the provider's season.
                 if (air != null && air.isBefore(start.minusDays(14))) continue;
                 if (firstNumber == 0) {
-                    if (season == chosen && (air == null || air.isAfter(start.plusDays(31)))) return new ArrayList<>();
+                    if (season == chosen && air != null && air.isAfter(start.plusDays(31))) return new ArrayList<>();
                     firstNumber = providerNumber;
                 }
                 if (air != null) previous = air;
@@ -454,6 +503,10 @@ public final class TrailerApi {
                 if (name.matches("(?i)episode\\s*\\d+")) name = "";
                 String still = e.isNull("still_path") ? "" : e.optString("still_path", "");
                 String overview = e.isNull("overview") ? "" : e.optString("overview", "").trim();
+                if (overview.isEmpty()) {
+                    String alt = fallbackPlot.get(providerNumber);
+                    if (alt != null) overview = alt;
+                }
                 out.add(new EpisodeInfo(number, name.isEmpty() ? null : name,
                         still.isEmpty() ? null : "https://image.tmdb.org/t/p/w500" + still,
                         e.isNull("runtime") ? 0 : e.optInt("runtime"),
@@ -461,6 +514,37 @@ public final class TrailerApi {
                                 air.getYear(), air.getMonthValue(), air.getDayOfMonth()),
                         overview.isEmpty() ? null : overview, season, e.optInt("id"), providerNumber));
             }
+        }
+        return out;
+    }
+
+    /**
+     * TMDB only has an English plot for some episodes. For the ones left blank, the Japanese plot of the same season
+     * is better than an empty box. Keyed by the provider's episode number; empty when nothing is missing.
+     */
+    @NonNull
+    private static java.util.Map<Integer, String> fallbackOverviews(
+            int tvId, int season, @Nullable JSONArray english, @NonNull String key) {
+        java.util.Map<Integer, String> out = new java.util.HashMap<>();
+        boolean blank = false;
+        for (int i = 0; english != null && i < english.length(); i++) {
+            JSONObject e = english.optJSONObject(i);
+            if (e != null && (e.isNull("overview") || e.optString("overview", "").trim().isEmpty())) {
+                blank = true;
+                break;
+            }
+        }
+        if (!blank) return out;
+        try {
+            JSONArray alt = get(TMDB + "/tv/" + tvId + "/season/" + season + "?language=ja-JP", key).optJSONArray("episodes");
+            for (int i = 0; alt != null && i < alt.length(); i++) {
+                JSONObject e = alt.optJSONObject(i);
+                if (e == null || e.isNull("overview")) continue;
+                String o = e.optString("overview", "").trim();
+                if (!o.isEmpty()) out.put(e.optInt("episode_number"), o);
+            }
+        } catch (Exception ignored) {
+            // The English text (or nothing) stays.
         }
         return out;
     }
@@ -479,11 +563,8 @@ public final class TrailerApi {
         boolean movie = "MOVIE".equals(anime.getFormat());
         String type = movie ? "movie" : "tv";
 
-        Set<String> titles = new LinkedHashSet<>();
-        addTitle(titles, anime.getTitleEnglish());
-        addTitle(titles, anime.getTitleRomaji());
+        Set<String> titles = searchTitles(anime);
         final List<String> known = new ArrayList<>(titles);
-        addTitle(titles, anime.getTitleNative());
 
         int year = anime.getSeasonYear();
         for (String title : titles) {
@@ -528,7 +609,9 @@ public final class TrailerApi {
         JSONArray results = search.optJSONArray("results");
         JSONObject best = null;
         int bestScore = 0;
-        for (int i = 0; results != null && i < results.length() && i < 10; i++) {
+        JSONObject other = null;
+        int otherScore = 0;
+        for (int i = 0; results != null && i < results.length() && i < 20; i++) {
             JSONObject r = results.optJSONObject(i);
             if (r == null) {
                 continue;
@@ -540,7 +623,9 @@ public final class TrailerApi {
                     animation = true;
                 }
             }
-            if (!animation) {
+            String lang = r.optString("original_language", "");
+            boolean asian = "ja".equals(lang) || "zh".equals(lang) || "ko".equals(lang);
+            if (!animation && !asian) {
                 continue;
             }
             int score = 0;
@@ -550,12 +635,17 @@ public final class TrailerApi {
                     score = Math.max(score, NativeCore.similarity(title, candidate));
                 }
             }
-            if (score > bestScore) {
+            if (animation && score > bestScore) {
                 bestScore = score;
                 best = r;
+            } else if (!animation && score > otherScore) {
+                // Some anime are not tagged "Animation" on TMDB; only a near-exact title is trusted then.
+                otherScore = score;
+                other = r;
             }
         }
-        return bestScore >= 50 ? best : null;
+        if (bestScore >= 50) return best;
+        return otherScore >= 90 ? other : null;
     }
 
     /** YouTube trailers of one TMDB title, ordered: official trailers, trailers, then the rest. */

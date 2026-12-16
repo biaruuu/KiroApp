@@ -87,6 +87,30 @@ public final class EpisodeApi {
         return () -> cancelled.set(true);
     }
 
+    /** The MyAnimeList plot of one episode ("" when there is none); used when TMDB has no description. */
+    @NonNull
+    public static AniListApi.Cancelable synopsis(
+            int malId, int episode, @NonNull AniListApi.Callback<String> callback) {
+        final AtomicBoolean cancelled = new AtomicBoolean(false);
+        POOL.execute(() -> {
+            String text = "";
+            try {
+                String url = BASE + malId + "/episodes/" + episode;
+                JSONObject data = ApiDiskCache.metadata(url, 6 * 60 * 60_000L, () -> fetch(url)).optJSONObject("data");
+                if (data != null && !data.isNull("synopsis")) {
+                    text = data.optString("synopsis", "").trim()
+                            .replaceAll("(?is)\\s*\\[?\\(?(Source|Written by)[^\\]\\)]*[\\]\\)]?\\s*$", "").trim();
+                }
+            } catch (Exception ignored) {
+                // No plot is shown.
+            }
+            if (!cancelled.get()) {
+                callback.onSuccess(text);
+            }
+        });
+        return () -> cancelled.set(true);
+    }
+
     private static List<EpisodeInfo> withThumbnails(List<EpisodeInfo> names, Map<Integer, String> thumbs) {
         List<EpisodeInfo> result = new ArrayList<>(names.size());
         synchronized (thumbs) {
