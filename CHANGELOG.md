@@ -1,3 +1,11 @@
+## [1.0.73]
+
+- Episodes open on a portrait Watch page. Read the synopsis, choose another episode or manage downloads while the video stays pinned at the top.
+- Enter landscape fullscreen and return to Watch with the same playback session.
+- Trebuchet MS captions now scale with the video picture. Adjust the outline, position and timing in Subtitle style, or reset to the new defaults.
+- Signed-in viewers can save a private like or dislike for each episode.
+- Test build pending device verification.
+
 ## [1.0.72]
 
 - Details shows saved English audio and caption information immediately. On a first visit, each icon can appear as soon as a source confirms it.

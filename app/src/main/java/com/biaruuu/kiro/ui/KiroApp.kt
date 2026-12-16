@@ -57,7 +57,7 @@ import com.biaruuu.kiro.ui.detail.DetailScreen
 import com.biaruuu.kiro.ui.detail.MoreDetailScreen
 import com.biaruuu.kiro.ui.home.HomeScreen
 import com.biaruuu.kiro.ui.library.LibraryScreen
-import com.biaruuu.kiro.ui.player.PlayerScreen
+import com.biaruuu.kiro.ui.player.WatchScreen
 import com.biaruuu.kiro.ui.theme.KiroBackground
 import com.biaruuu.kiro.ui.theme.KiroAccent
 import com.biaruuu.kiro.ui.theme.LocalDimens
@@ -501,10 +501,17 @@ private fun KiroScaffold() {
                     onOpenAnime = { backStack.add("d:$it") },
                     modifier = overlay,
                 )
-                "p" -> PlayerScreen(
+                "p" -> WatchScreen(
                     animeId = id,
                     startEpisode = parts.getOrNull(2)?.toIntOrNull() ?: 1,
                     partyCode = parts.getOrNull(3),
+                    onSeries = {
+                        if (backStack.lastOrNull() == top) {
+                            pop()
+                            // Details can host a different season ID than its root route.
+                            if (backStack.lastOrNull()?.startsWith("d:") != true) backStack.add("d:$id")
+                        }
+                    },
                     onClose = { pop() },
                     modifier = overlay,
                 )

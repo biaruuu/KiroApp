@@ -79,7 +79,7 @@ internal fun languageCode(label: String): String {
     }
 }
 
-/** Subtitle files from a list of {url|file, label|lang|language|name, kind}. Previews and ASS files are left out. */
+/** Subtitle files from a list of {url|file, label|lang|language|name, kind}. Skip previews and segmented playlists. */
 internal fun subtitlesOf(arr: JSONArray?): List<SubtitleTrack> {
     if (arr == null) return emptyList()
     val out = ArrayList<SubtitleTrack>()
@@ -90,10 +90,15 @@ internal fun subtitlesOf(arr: JSONArray?): List<SubtitleTrack> {
         val kind = t.optString("kind", "").lowercase()
         val low = url.lowercase()
         if (kind == "thumbnails" || "thumbnail" in low || "sprite" in low || "/preview" in low) continue
-        if (low.endsWith(".ass") || low.endsWith(".ssa") || low.endsWith(".m3u8")) continue
+        val mime = when (low.substringBefore('?').substringBefore('#').substringAfterLast('.')) {
+            "m3u8" -> continue
+            "ass", "ssa" -> "text/x-ssa"
+            "srt" -> "application/x-subrip"
+            else -> "text/vtt"
+        }
         var label = listOf("label", "lang", "language", "name").map { t.optString(it, "") }.firstOrNull { it.isNotBlank() } ?: ""
         if (label.isBlank() || label.equals("auto", true) || label.equals("und", true)) label = "English"
-        out.add(SubtitleTrack(url, label, languageCode(label), if (low.endsWith(".srt")) "application/x-subrip" else "text/vtt"))
+        out.add(SubtitleTrack(url, label, languageCode(label), mime))
     }
     out.sortBy { it.language != "en" }
     return out

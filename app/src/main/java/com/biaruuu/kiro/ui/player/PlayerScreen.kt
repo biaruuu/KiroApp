@@ -9,6 +9,12 @@ import android.content.pm.ActivityInfo
 import android.widget.Toast
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.platform.LocalDensity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.biaruuu.kiro.data.Downloads
+import com.biaruuu.kiro.ui.theme.KiroBlue
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -148,6 +154,8 @@ fun PlayerScreen(
     partyCode: String? = null,
     /** False when the player sits inside another page (the watch party room): no rotation, normal system bars. */
     fullscreen: Boolean = true,
+    onFullscreen: (() -> Unit)? = null,
+    onSeries: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
@@ -161,24 +169,42 @@ fun PlayerScreen(
     // Same view model the details page uses, so the episode list is already loaded.
     val vm: DetailViewModel = viewModel(key = "detail-$animeId", factory = DetailViewModel.Factory(animeId))
     LaunchedEffect(vm) { vm.ensureLoaded() }
-    val ui by vm.state.collectAsState()
-    val episodes = remember(ui.episodes, ui.detail, ui.base) {
+    val ui by vm.state.collectAsStateWithLifecycle()
+    val watch = onFullscreen != null
+    val inPip by PipState.inPip.collectAsState()
+    val embedded = watch && !fullscreen && !inPip
+    val downloads by Downloads.items.collectAsStateWithLifecycle()
+    val saved = remember(downloads, animeId) { downloads.filter { it.animeId == animeId && it.completed } }
+    val episodes = remember(ui.episodes, ui.detail, ui.base, saved) {
         releasedEpisodes(
             ui.episodes.ifEmpty { ui.detail?.episodes.orEmpty() },
             ui.detail?.nextEpisode ?: 0,
             ui.base?.status,
-        )
+        ).ifEmpty {
+            saved.map { EpisodeInfo(it.episode, it.episodeTitle, it.thumb, 0, null, it.overview) }
+        }.sortedBy { it.number }
     }
 
     var current by rememberSaveable { mutableIntStateOf(startEpisode) }
     val episode = episodes.firstOrNull { it.number == current }
     val title = episode?.heading ?: ui.base?.displayTitle.orEmpty().ifEmpty { com.biaruuu.kiro.data.Downloads.item(animeId, current)?.title.orEmpty() }
-    val nextEpisode = episodes.firstOrNull { it.number > current }
+    val season = remember(episodes, ui.base, ui.seasons, current, watch) {
+        if (!watch) null else ui.base?.let { anime ->
+            com.biaruuu.kiro.ui.detail.seasonChoices(anime, ui.seasons, episodes, emptyList())
+                .firstOrNull { it.key.animeId == animeId && it.contains(current) }
+        }
+    }
+    val seasonEpisodes = remember(episodes, season) {
+        if (season == null) episodes else episodes.filter { season.contains(it.number) }
+    }
+    val nextEpisode = seasonEpisodes.firstOrNull { if (watch) it.number == current + 1 else it.number > current }
+    val latestNext by rememberUpdatedState(nextEpisode)
+    val captionRenderers = remember { CaptionRenderers(context) }
 
     val exo = remember {
         // Phone decoders first; the bundled FFmpeg decoders only step in for audio the phone
         // can't play (AC3, E-AC3, DTS, FLAC...), so a stream is never silent.
-        val renderers = androidx.media3.exoplayer.DefaultRenderersFactory(context)
+        val renderers = captionRenderers
             .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         // Reads downloaded episodes from the offline cache; everything else comes from the network.
         // Auto adapts to the real connection speed and stops at 1080p so it never stalls trying to start
@@ -207,7 +233,8 @@ fun PlayerScreen(
             .setTrackSelector(selector)
             .setLoadControl(load)
             .setBandwidthMeter(meter)
-            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(com.biaruuu.kiro.data.Downloads.dataSourceFactory(context)))
+            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(Downloads.dataSourceFactory(context))
+                .setSubtitleParserFactory(CaptionParsers()))
             .build()
     }
     // Choices from last time: playback speed and subtitles.
@@ -287,6 +314,11 @@ fun PlayerScreen(
         }
     }
 
+    var firstFrame by remember(current) { mutableStateOf(false) }
+    val latestFrame by rememberUpdatedState<() -> Unit>({ firstFrame = true })
+    val infoScroll = rememberScrollState()
+    LaunchedEffect(current) { if (watch) infoScroll.scrollTo(0) }
+    var expanded by rememberSaveable(current) { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(true) }
     var interaction by remember { mutableIntStateOf(0) }
     var locked by remember { mutableStateOf(false) }
@@ -322,6 +354,7 @@ fun PlayerScreen(
     val prefs = remember { context.getSharedPreferences("kiro_user_data", android.content.Context.MODE_PRIVATE) }
     var boostDb by remember { mutableIntStateOf(prefs.getInt("audio_boost_db", 0)) }
     var hdrOn by remember { mutableStateOf(prefs.getBoolean("hdr_tunneling", false)) }
+    var preferredAudio by remember { mutableStateOf<String?>(null) }
     var subStyle by remember { mutableStateOf(SubtitleStyleStore.load(context)) }
     var playerView by remember { mutableStateOf<PlayerView?>(null) }
     var quality by remember { mutableIntStateOf(0) } // 0 = Auto, otherwise a video height
@@ -336,6 +369,10 @@ fun PlayerScreen(
         saveProgress() // keep the place in the episode being left
         current = number
         position = 0
+        mediaEpisode = 0
+        resolving = true
+        buffering = true
+        controlsVisible = true
     }
 
     rewatchEp?.let { n ->
@@ -521,6 +558,7 @@ fun PlayerScreen(
     // Sub and dub come as separate streams; this jumps to the best one of the other kind.
     fun switchAudio(language: String) {
         val idx = latestSources.indexOfFirst { audioLanguage(it) == language }
+        if (idx >= 0 && watch) preferredAudio = language
         if (idx < 0 || idx == latestIndex) return
         pendingSeek = exo.currentPosition
         sourceIndex = idx
@@ -540,7 +578,7 @@ fun PlayerScreen(
         sources = emptyList()
         sourceIndex = 0
         if (retry > 0) com.biaruuu.kiro.data.stream.StreamResolver.forget(animeId, current)
-        delay(350)
+        if (!watch) delay(350)
         pendingSeek = WatchHistory.positionFor(context, animeId, current)
         val request = StreamRequest(
             animeId,
@@ -564,7 +602,10 @@ fun PlayerScreen(
         // A guest plays the very stream the host plays, even if its own lookup did not find that one.
         val list = if (latestParty?.host == false) withHostSource(found, com.biaruuu.kiro.data.WatchParty.settings.value) else found
         sources = list
-        // Always start in Japanese with subtitles (the first, best subbed stream); switching to a dub is one tap in the audio menu.
+        if (watch) {
+            val preferred = list.indexOfFirst { audioLanguage(it) == preferredAudio }
+            if (preferred >= 0) sourceIndex = preferred
+        }
         // A guest uses the host's provider and audio, so the same subtitles are there too.
         if (latestParty?.host == false) {
             val idx = hostSourceIndex(list, com.biaruuu.kiro.data.WatchParty.settings.value)
@@ -578,11 +619,12 @@ fun PlayerScreen(
     }
 
     // 1b. Quietly look up the next episode a while into this one, so Next starts at once.
-    LaunchedEffect(current, sources.isNotEmpty()) {
+    LaunchedEffect(current, sources.isNotEmpty(), nextEpisode?.number) {
         if (sources.isEmpty()) return@LaunchedEffect
-        delay(60_000)
+        val next = if (watch) nextEpisode?.number ?: return@LaunchedEffect else current + 1
+        if (Downloads.item(animeId, next)?.completed == true) return@LaunchedEffect
+        delay(if (watch) 2_000L else 60_000L)
         val total = ui.base?.episodes ?: 0
-        val next = current + 1
         if (total > 0 && next > total) return@LaunchedEffect
         try {
             StreamRepository.resolve(
@@ -721,10 +763,23 @@ fun PlayerScreen(
             outline = subStyle.outline,
         )
     } else subStyle
-    // The small picture on the room page gets smaller captions so they fit it, like a mini player.
-    val capScale = 1f // sizes follow the picture height, so the small picture needs no extra shrinking
-    LaunchedEffect(playerView, shownSubStyle, capScale) {
-        playerView?.kiroCaptions()?.applyKiroStyle(context, shownSubStyle, capScale)
+    LaunchedEffect(playerView, shownSubStyle) {
+        captionRenderers.delayUs = shownSubStyle.delayMs * 1000L
+        playerView?.kiroCaptions()?.applyKiroStyle(context, shownSubStyle)
+    }
+    val inset = with(LocalDensity.current) {
+        when {
+            !controlsVisible || inPip || locked || (!watch && !fullscreen) -> 0f
+            embedded -> 46.dp.toPx()
+            else -> 88.dp.toPx()
+        }
+    }
+    val controlInset = androidx.compose.animation.core.animateFloatAsState(
+        inset, androidx.compose.animation.core.tween(180), label = "Caption clearance",
+    )
+    LaunchedEffect(playerView) {
+        val captions = playerView?.kiroCaptions() ?: return@LaunchedEffect
+        androidx.compose.runtime.snapshotFlow { controlInset.value }.collect { captions.setControlHeight(it) }
     }
 
     // Fade each new caption line in.
@@ -755,6 +810,8 @@ fun PlayerScreen(
 
     DisposableEffect(exo) {
         val listener = object : Player.Listener {
+            override fun onRenderedFirstFrame() { latestFrame() }
+
             override fun onIsPlayingChanged(isPlayingNow: Boolean) {
                 isPlaying = isPlayingNow
             }
@@ -763,7 +820,7 @@ fun PlayerScreen(
                 buffering = state == Player.STATE_BUFFERING
                 if (exo.duration > 0) duration = exo.duration
                 if (state == Player.STATE_ENDED) {
-                    val next = latestEpisodes.firstOrNull { it.number > latestCurrent }
+                    val next = latestNext
                     if (next != null) playEpisode(next.number) else controlsVisible = true
                 }
             }
@@ -830,26 +887,34 @@ fun PlayerScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Landscape + immersive while the player is open.
-    DisposableEffect(fullscreen) {
-        val activity = context.findActivity()
-        val window = activity?.window
-        val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
-        if (fullscreen) {
-            controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller?.hide(WindowInsetsCompat.Type.systemBars())
-            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        }
+    // Keep the activity, surface and session mounted. Only the requested orientation changes.
+    val activity = context.findActivity()
+    DisposableEffect(activity) {
+        val original = activity?.requestedOrientation
         onDispose {
-            if (fullscreen) {
-                controller?.show(WindowInsetsCompat.Type.systemBars())
-                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            if (activity != null && original != null) {
+                val window = activity.window
+                WindowCompat.getInsetsController(window, window.decorView).show(WindowInsetsCompat.Type.systemBars())
+                activity.requestedOrientation = original
             }
         }
     }
+    LaunchedEffect(fullscreen, inPip) {
+        if (activity == null || inPip) return@LaunchedEffect
+        val window = activity.window
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        if (fullscreen) {
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+            activity.requestedOrientation = if (watch) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            locked = false
+        }
+    }
 
-    // Picture in picture: allowed while a video plays; controls are hidden in the small window.
-    val inPip by PipState.inPip.collectAsState()
     DisposableEffect(isPlaying) {
         PipState.canEnter = isPlaying
         onDispose { PipState.canEnter = false }
@@ -862,13 +927,16 @@ fun PlayerScreen(
     }
 
     // Hide the controls a few seconds after the last touch while playing.
-    LaunchedEffect(controlsVisible, isPlaying, interaction, panel) {
+    LaunchedEffect(controlsVisible, isPlaying, interaction, panel, seeking, inPip) {
+        if (inPip || seeking) return@LaunchedEffect
+        if (watch && !isPlaying && !buffering) controlsVisible = true
         if (controlsVisible && isPlaying && panel == null) {
-            delay(3500)
+            delay(3000)
             controlsVisible = false
         }
     }
 
+    BackHandler(enabled = watch && fullscreen) { onFullscreen?.invoke() }
     BackHandler(enabled = panel != null) { panel = null }
 
     // The "-10 / +10" mark that fades in on the side that was skipped; repeats add up (+20, +30...).
@@ -900,18 +968,40 @@ fun PlayerScreen(
         interaction++
     }
 
-    Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
+    val preparingArt = episode?.thumbnailUrl ?: saved.firstOrNull { it.episode == current }?.thumb
+    val currentInfo = remember(episode, current) { episode ?: EpisodeInfo(current, null, null, 0, null) }
+    val downloader = if (watch) ui.base?.let { com.biaruuu.kiro.ui.detail.rememberEpisodeDownloads(it, ui.detail) } else null
+    Box(modifier = modifier.fillMaxSize().background(Color.Black)
+        .then(if (embedded) Modifier.statusBarsPadding().navigationBarsPadding() else Modifier)) {
+        WatchLayout(embedded, information = {
+            WatchInformation(
+                animeId, ui, currentInfo, nextEpisode, season, watchedEps, downloader,
+                infoScroll, expanded, onExpand = { expanded = !expanded },
+                onSeries = { onSeries?.invoke() }, onNext = { playEpisode(it) },
+                onEpisodes = { panel = Panel.Episodes },
+            )
+        }) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
                 PlayerView(ctx).apply {
                     useController = false
+                    resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
                     player = exo
+                    kiroCaptions()
                     keepScreenOn = true
                     playerView = this
                 }
             },
         )
+
+        if (embedded && !firstFrame && !preparingArt.isNullOrBlank() && error == null) {
+            coil.compose.AsyncImage(
+                model = preparingArt, contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
 
         // Touch layer: tap shows / hides controls, double tap skips 10 seconds.
         Box(
@@ -920,7 +1010,7 @@ fun PlayerScreen(
                 .pointerInput(locked) {
                     detectTapGestures(
                         onTap = {
-                            controlsVisible = !controlsVisible
+                            controlsVisible = (watch && !exo.playWhenReady) || !controlsVisible
                             interaction++
                         },
                         onDoubleTap = { offset ->
@@ -955,7 +1045,7 @@ fun PlayerScreen(
             if (!controlsVisible) {
                 com.biaruuu.kiro.ui.components.KiroSpinner(Modifier.align(Alignment.Center), size = 48.dp)
             }
-            if (resolving) {
+            if (resolving && !embedded) {
                 Text(
                     "Finding the best source...",
                     color = Color.White,
@@ -1045,7 +1135,7 @@ fun PlayerScreen(
         }
 
         // ---- Skip Intro / Outro / Recap while inside one of the segments ----
-        if (!locked && error == null) {
+        if (!inPip && !locked && error == null) {
             val posSec = position / 1000.0
             val active = skipSegments.firstOrNull { posSec >= it.start - 0.5 && posSec < it.end - 1.0 }
             val activeKey = active?.let { "${it.type}:${it.start}" }
@@ -1070,7 +1160,7 @@ fun PlayerScreen(
             }
             val counting = active != null && autoSkip && !isGuest && activeKey !in handledSkips
             val bottomPad by androidx.compose.animation.core.animateDpAsState(
-                if (controlsVisible) 118.dp else 40.dp,
+                if (embedded) (if (controlsVisible) 48.dp else 12.dp) else if (controlsVisible) 118.dp else 40.dp,
                 androidx.compose.animation.core.tween(220),
                 label = "skip-bottom",
             )
@@ -1122,7 +1212,7 @@ fun PlayerScreen(
             val next = nextEpisode
             var dismissed by remember(current) { mutableStateOf(false) }
             val remaining = duration - position
-            val show = !locked && error == null && next != null && !dismissed && duration > 60_000L &&
+            val show = !inPip && !embedded && !locked && error == null && next != null && !dismissed && duration > 60_000L &&
                 position > 0 && remaining in 0..15_000L
             val posSec = position / 1000.0
             val skipShowing = skipSegments.any { posSec >= it.start - 0.5 && posSec < it.end - 1.0 }
@@ -1185,7 +1275,7 @@ fun PlayerScreen(
         }
 
         // ---- Locked: only the unlock button ----
-        if (locked) {
+        if (locked && !inPip) {
             AnimatedVisibility(
                 visible = controlsVisible,
                 enter = fadeIn(),
@@ -1212,7 +1302,9 @@ fun PlayerScreen(
                     duration = duration,
                     hasNext = nextEpisode != null,
                     skipSegments = skipSegments,
-                    onClose = onClose,
+                    onClose = if (fullscreen && onFullscreen != null) onFullscreen else onClose,
+                    enterFullscreen = if (embedded) onFullscreen else null,
+                    failed = error != null || stalled,
                     onMore = { panel = Panel.Menu },
                     onTogglePlay = {
                         haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
@@ -1273,6 +1365,8 @@ fun PlayerScreen(
             com.biaruuu.kiro.ui.party.PartyToast(Modifier.align(Alignment.BottomStart).padding(start = if (fullscreen) 20.dp else 12.dp, bottom = if (fullscreen) 96.dp else 70.dp).fillMaxWidth(if (fullscreen) 0.5f else 0.75f), onClick = openPartyChat)
         }
 
+        }
+
         // ---- Side panels ----
         panel?.let { open ->
             if (open == Panel.Tracks) TracksDialog(
@@ -1281,8 +1375,9 @@ fun PlayerScreen(
                 currentLanguage = sources.getOrNull(sourceIndex)?.let { audioLanguage(it) } ?: "Japanese",
                 onPickLanguage = { language -> switchAudio(language); panel = null },
             ) { panel = null } else if (open == Panel.Episodes) EpisodeShelf(
-                heading = ui.base?.displayTitle.orEmpty(),
-                episodes = episodes,
+                heading = listOfNotNull(ui.base?.displayTitle, season?.name).distinct().joinToString(" · "),
+                season = season,
+                episodes = seasonEpisodes,
                 current = current,
                 watched = watchedEps,
                 onClose = { panel = null },
@@ -1573,6 +1668,8 @@ private fun Controls(
     onEpisodes: () -> Unit,
     onNext: () -> Unit,
     onLock: () -> Unit,
+    enterFullscreen: (() -> Unit)?,
+    failed: Boolean,
     topExtra: @Composable () -> Unit = {},
 ) {
     BoxWithConstraints(
@@ -1585,6 +1682,35 @@ private fun Controls(
             ),
         ),
     ) {
+        if (enterFullscreen != null) {
+            Row(Modifier.fillMaxWidth().padding(4.dp)) {
+                WatchIcon(R.drawable.ic_arrow_back, "Back", onClick = onClose)
+                Spacer(Modifier.weight(1f))
+                WatchIcon(R.drawable.fluent_closed_caption_regular, "Audio and subtitles", onClick = onTracks)
+                WatchIcon(R.drawable.fluent_more_vertical_regular, "Player settings", onClick = onMore)
+            }
+            if (!failed) {
+                Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    WatchIcon(R.drawable.fluent_skip_back_10_regular, "Rewind 10 seconds", 30, onClick = onBack10)
+                    if (buffering) com.biaruuu.kiro.ui.components.KiroSpinner(size = 48.dp)
+                    else WatchIcon(
+                        if (isPlaying) R.drawable.fluent_pause_filled else R.drawable.fluent_play_filled,
+                        if (isPlaying) "Pause" else "Play", 48, onClick = onTogglePlay,
+                    )
+                    WatchIcon(R.drawable.fluent_skip_forward_10_regular, "Forward 10 seconds", 30, onClick = onForward10)
+                }
+            }
+            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 14.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(formatTime(position), color = Color.White, fontSize = 11.sp)
+                SeekBar(position, duration, skipSegments, onSeekStart, onSeekPreview, onSeekEnd,
+                    Modifier.weight(1f).padding(horizontal = 8.dp), embedded = true)
+                Text(formatTime(duration), color = Color.White, fontSize = 11.sp)
+                WatchIcon(R.drawable.fluent_fullscreen_regular, "Fullscreen", onClick = enterFullscreen)
+            }
+            return@BoxWithConstraints
+        }
         val compact = maxHeight < 280.dp
         val sidePad = if (compact) 14.dp else 24.dp
 
@@ -1739,12 +1865,13 @@ private fun SeekBar(
     onSeekPreview: (Long) -> Unit,
     onSeekEnd: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    embedded: Boolean = false,
 ) {
     val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
-    val thumb = 14.dp
+    val thumb = if (embedded) 10.dp else 14.dp
     BoxWithConstraints(
         modifier = modifier
-            .height(32.dp)
+            .height(if (embedded) 48.dp else 32.dp)
             .pointerInput(duration) {
                 detectTapGestures { offset ->
                     if (duration > 0) {
@@ -1787,17 +1914,17 @@ private fun SeekBar(
                         .width(usable * (to - from))
                         .height(3.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(SkipAmber),
+                        .background(SkipMarker),
                 )
             }
         }
-        Box(modifier = Modifier.width(thumb / 2 + travel * fraction).height(3.dp).clip(CircleShape).background(Color.White))
+        Box(modifier = Modifier.width(thumb / 2 + travel * fraction).height(3.dp).clip(CircleShape).background(KiroBlue))
         Box(
             modifier = Modifier
                 .padding(start = travel * fraction)
                 .size(thumb)
                 .clip(CircleShape)
-                .background(Color.White),
+                .background(KiroBlue),
         )
     }
 }
@@ -1853,6 +1980,7 @@ private fun SidePanel(title: String, onClose: () -> Unit, wide: Boolean = false,
 @Composable
 private fun EpisodeShelf(
     heading: String,
+    season: com.biaruuu.kiro.ui.detail.SeasonChoice?,
     episodes: List<EpisodeInfo>,
     current: Int,
     watched: Set<Int>,
@@ -1907,7 +2035,7 @@ private fun EpisodeShelf(
                             if (ep.number in watched) com.biaruuu.kiro.ui.components.WatchedBadge(Modifier.align(Alignment.TopStart))
                         }
                         Text(
-                            ep.heading,
+                            watchHeading(ep, season, prefix = false),
                             color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 10.dp),
@@ -2232,7 +2360,7 @@ private fun TrackColumn(title: String, labels: List<String>, picked: Int, onPick
     }
 }
 
-private val SkipAmber = Color(0xFFFFC857)
+private val SkipMarker = Color(0xFF86BEFF)
 
 @Composable
 private fun MenuRow(label: String, value: String, onClick: () -> Unit) {
@@ -2290,6 +2418,27 @@ private fun SubtitleStylePanel(style: SubtitleStyle, onChange: (SubtitleStyle) -
 
         item { SectionLabel("Size") }
         item { Chips(SubtitleOptions.sizes.map { it.first }, style.size) { onChange(style.copy(size = it)) } }
+        item {
+            val presets = listOf(12, 18, 22)
+            SectionLabel("Outline thickness · ${style.strokePercent}%")
+            Chips(listOf("Thin", "Medium", "Thick", "Custom"),
+                presets.indexOf(style.strokePercent).takeIf { it >= 0 } ?: 3) {
+                onChange(style.copy(strokePercent = presets.getOrElse(it) { 20 }))
+            }
+            CaptionSlider(style.strokePercent, 8..32, 1) { onChange(style.copy(strokePercent = it)) }
+        }
+        item {
+            SectionLabel("Bottom margin · ${style.bottomPermille / 10f}%")
+            CaptionSlider(style.bottomPermille, 20..400, 5) { onChange(style.copy(bottomPermille = it)) }
+        }
+        item {
+            SectionLabel("Subtitle delay · ${style.delayMs} ms")
+            CaptionSlider(style.delayMs, -5000..5000, 100) { onChange(style.copy(delayMs = it)) }
+        }
+        item {
+            Text("Reset subtitle settings", color = KiroBlue, fontSize = 14.sp,
+                modifier = Modifier.clickable { onChange(SubtitleStyle()) }.padding(20.dp))
+        }
         item { SectionLabel("Background") }
         item {
             Chips(SubtitleOptions.backgrounds.map { it.first }, style.background) { onChange(style.copy(background = it)) }
@@ -2352,6 +2501,20 @@ private fun hostSrc(h: com.biaruuu.kiro.data.WatchParty.Settings): com.biaruuu.k
     }
 }
 
+@Composable
+private fun CaptionSlider(value: Int, range: IntRange, step: Int, onChange: (Int) -> Unit) {
+    androidx.compose.material3.Slider(
+        value = value.toFloat(),
+        onValueChange = { next ->
+            val rounded = Math.round(next / step) * step
+            if (rounded != value) onChange(rounded.coerceIn(range))
+        },
+        valueRange = range.first.toFloat()..range.last.toFloat(),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+        colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = KiroBlue, activeTrackColor = KiroBlue),
+    )
+}
+
 /** Host side: the stream in use as a small JSON note (cached caption files are shared by their original address). */
 private fun encodeSrc(s: com.biaruuu.kiro.data.stream.StreamSource): String {
     if (!s.url.startsWith("http") || s.url.startsWith("http://127.0.0.1")) return ""
@@ -2389,17 +2552,17 @@ private fun CaptionPreview(style: SubtitleStyle) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 12.dp)
-            .height(104.dp)
+            .aspectRatio(16f / 9f)
             .clip(RoundedCornerShape(14.dp))
             .background(Color(0xFF3F6FA8)),
     ) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
-            factory = { ctx -> OutlinedCaptionView(ctx) },
-            update = { v ->
-                v.setCues(listOf(androidx.media3.common.text.Cue.Builder().setText("I doubt you actually like me,\nShirakawa-san.").build()))
-                v.applyKiroStyle(v.context, style, 2.6f)
-            },
+            factory = { ctx -> OutlinedCaptionView(ctx).apply {
+                setCues(listOf(androidx.media3.common.text.Cue.Builder()
+                    .setText("Regular dialogue\n<i>Italic dialogue</i>").build()))
+            } },
+            update = { v -> v.applyKiroStyle(v.context, style) },
         )
     }
 }

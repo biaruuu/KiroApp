@@ -8,7 +8,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
-import android.os.Build
+import android.text.style.MetricAffectingSpan
 import android.text.Spanned
 import android.text.Layout
 import android.text.SpannableStringBuilder
@@ -16,7 +16,6 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
-import android.text.style.TypefaceSpan
 import android.text.style.UnderlineSpan
 import android.util.AttributeSet
 import android.view.View
@@ -35,19 +34,25 @@ class OutlinedCaptionView @JvmOverloads constructor(
     attrs: AttributeSet? = null,
 ) : View(context, attrs) {
 
-    private class Block(val top: Boolean, val fill: StaticLayout, val stroke: StaticLayout)
+    private class Block(val fill: StaticLayout, val stroke: StaticLayout, val x: Float, val y: Float)
+    private class Italic(private val face: Typeface) : MetricAffectingSpan() {
+        override fun updateMeasureState(p: TextPaint) { p.typeface = face }
+        override fun updateDrawState(tp: TextPaint) { tp.typeface = face }
+    }
 
     private var cues: List<Cue> = emptyList()
     private var blocks: List<Block> = emptyList()
     private var textSizePx = 40f
-    private var sizeFraction = 0.0572f
-    private var minSizePx = 0f
+    private var options: SubtitleStyle? = null
+    private var controlHeight = 0f
+    private var stackBottom = 0f
+    private var stackTop = 0f
     private var edgeType = CaptionStyleCompat.EDGE_TYPE_OUTLINE
     private var boxColor = Color.TRANSPARENT
     private var italicFace: Typeface? = null
 
-    private val fillPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
-    private val strokePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val fillPaint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply { color = Color.WHITE }
+    private val strokePaint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
         color = Color.BLACK
         style = Paint.Style.STROKE
         strokeJoin = Paint.Join.ROUND
@@ -63,35 +68,38 @@ class OutlinedCaptionView @JvmOverloads constructor(
     }
 
     fun setCues(newCues: List<Cue>) {
+        if (cues == newCues) return
         cues = newCues
         rebuild()
     }
 
-    /**
-     * [sizeFraction] is the text size as a share of the video's height, so captions look the same on every
-     * screen: 0.0572 is the reference (a 41 px font on a 720 px high picture). [minSizePx] keeps tiny pictures readable.
-     */
-    fun setCaptionStyle(typeface: Typeface, sizeFraction: Float, minSizePx: Float, edgeType: Int, boxColor: Int, italic: Typeface? = null, outlineColor: Int = Color.BLACK) {
-        strokePaint.color = outlineColor
-        this.italicFace = italic
-        this.sizeFraction = sizeFraction
-        this.minSizePx = minSizePx
-        this.edgeType = edgeType
-        this.boxColor = boxColor
-        fillPaint.typeface = typeface
-        strokePaint.typeface = typeface
+    fun setControlHeight(px: Float) {
+        if (controlHeight == px) return
+        controlHeight = px
+        invalidate()
+    }
+
+    fun applyKiroStyle(context: Context, style: SubtitleStyle) {
+        if (style == options) return
+        options = style
+        strokePaint.color = SubtitleOptions.outlineColors[style.outline].second
+        italicFace = SubtitleOptions.italicTypeface(context, style.font)
+        edgeType = SubtitleOptions.edges[style.edge].second
+        boxColor = SubtitleOptions.backgrounds[style.background].second
+        fillPaint.typeface = SubtitleOptions.typeface(context, style.font)
+        strokePaint.typeface = fillPaint.typeface
         applySize()
         rebuild()
     }
 
     private fun applySize() {
-        val size = maxOf(height * sizeFraction, minSizePx).coerceAtLeast(8f)
+        val style = options ?: return
+        val scale = SubtitleOptions.sizes[style.size].second / 18f
+        val size = height * SubtitleOptions.HEIGHT_FRACTION * scale
         textSizePx = size
         fillPaint.textSize = size
         strokePaint.textSize = size
-        // The stroke is centred on the glyph edge, so half of it is hidden under the fill:
-        // 0.16 x size leaves ~3.3 px of black around a 41 px letter, like the reference.
-        strokePaint.strokeWidth = size * OUTLINE_RATIO
+        strokePaint.strokeWidth = size * style.strokePercent / 100f
         if (edgeType == CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW) {
             fillPaint.setShadowLayer(size * 0.10f, size * 0.04f, size * 0.06f, Color.argb(0xD9, 0, 0, 0))
         } else {
@@ -105,55 +113,93 @@ class OutlinedCaptionView @JvmOverloads constructor(
         rebuild()
     }
 
-    private fun isTop(cue: Cue) =
-        cue.line != Cue.DIMEN_UNSET && cue.lineType == Cue.LINE_TYPE_FRACTION && cue.line < 0.35f
+    private fun anchor(anchor: Int, fallback: Float) = when (anchor) {
+        Cue.ANCHOR_TYPE_START -> 0f
+        Cue.ANCHOR_TYPE_MIDDLE -> 0.5f
+        Cue.ANCHOR_TYPE_END -> 1f
+        else -> fallback
+    }
 
     private fun rebuild() {
-        val w = width
-        if (w <= 0 || cues.isEmpty()) {
+        val style = options ?: return
+        if (width <= 0 || height <= 0 || cues.isEmpty()) {
             blocks = emptyList()
             invalidate()
             return
         }
-        val maxW = (w * MAX_WIDTH_FRACTION).toInt().coerceAtLeast(1)
-        val bottom = SpannableStringBuilder()
-        val top = SpannableStringBuilder()
-        for (cue in cues) {
-            val t = cue.text ?: continue // picture subtitles are not drawn here
-            val target = if (isTop(cue)) top else bottom
-            if (target.isNotEmpty()) target.append('\n')
-            target.append(t)
+        val result = ArrayList<Block>()
+        val margin = height * style.bottomPermille / 1000f
+        val edge = height * .02f
+        stackBottom = 0f
+        stackTop = height.toFloat()
+        // Resolve the lines as a group so a second speaker pushes the first one up.
+        for (cue in cues.asReversed()) {
+            val text = clean(cue.text ?: continue)
+            if (text.isBlank()) continue
+            val widthFraction = if (cue.size in .1f..1f) minOf(.92f, cue.size) else .92f
+            val w = (width * widthFraction).toInt().coerceAtLeast(1)
+            val strokeText = SpannableStringBuilder(text)
+            for (span in strokeText.getSpans(0, text.length, ForegroundColorSpan::class.java)) {
+                strokeText.removeSpan(span)
+            }
+            val alignment = if (cue.position != Cue.DIMEN_UNSET) cue.textAlignment ?: Layout.Alignment.ALIGN_CENTER
+                else Layout.Alignment.ALIGN_CENTER
+            val fill = layoutOf(text, fillPaint, w, alignment)
+            val stroke = layoutOf(strokeText, strokePaint, w, alignment)
+            val x = if (cue.position == Cue.DIMEN_UNSET) (width - w) / 2f else
+                (cue.position * width - w * anchor(cue.positionAnchor, .5f)).coerceIn(0f, (width - w).toFloat())
+            val fractional = cue.lineType == Cue.LINE_TYPE_FRACTION && cue.line != Cue.DIMEN_UNSET
+            val numbered = cue.lineType == Cue.LINE_TYPE_NUMBER && cue.line != Cue.DIMEN_UNSET
+            val top = (fractional && cue.line < .5f) || (numbered && cue.line >= 0f)
+            val low = if (top) height * .055f else edge
+            val high = maxOf(low, height - margin - fill.height)
+            val ideal = when {
+                fractional -> cue.line * height - anchor(cue.lineAnchor, if (top) 0f else 1f) * fill.height
+                numbered && top -> low + cue.line * textSizePx
+                numbered -> high + (cue.line + 1f) * textSizePx
+                else -> high
+            }
+            var y = ideal.coerceIn(low, high)
+            val gap = textSizePx * .09f
+            for (other in result) {
+                if (x >= other.x + other.fill.width || x + w <= other.x) continue
+                if (y + fill.height > other.y && y < other.y + other.fill.height) {
+                    y = (if (top) other.y + other.fill.height + gap else other.y - gap - fill.height)
+                        .coerceIn(edge, maxOf(edge, height - edge - fill.height))
+                }
+            }
+            result.add(Block(fill, stroke, x, y))
+            stackBottom = maxOf(stackBottom, y + fill.height)
+            stackTop = minOf(stackTop, y)
         }
-        blocks = listOfNotNull(makeBlock(bottom, false, maxW), makeBlock(top, true, maxW))
+        blocks = result
         invalidate()
     }
 
-    private fun makeBlock(text: SpannableStringBuilder, top: Boolean, maxW: Int): Block? {
-        if (text.isBlank()) return null
-        val fillText = clean(text, keepColor = true)
-        val strokeText = clean(text, keepColor = false) // the outline stays black whatever the text colour
-        if (fillText.isEmpty()) return null
-        return Block(top, layoutOf(fillText, fillPaint, maxW), layoutOf(strokeText, strokePaint, maxW))
-    }
-
-    /** Keeps only italic / bold / underline (and colour for the fill); everything else from the file is dropped. */
-    private fun clean(src: CharSequence, keepColor: Boolean): SpannableStringBuilder {
+    private fun clean(src: CharSequence): SpannableStringBuilder {
         val out = SpannableStringBuilder(src)
-        // A real italic file (fonts/trebuchet_italic.ttf), when the app has one, replaces Android's slanted fake.
-        val italic = italicFace
-        if (italic != null && Build.VERSION.SDK_INT >= 28) {
-            for (s in out.getSpans(0, out.length, StyleSpan::class.java)) {
-                if (s.style and Typeface.ITALIC != 0) {
-                    val a = out.getSpanStart(s)
-                    val b = out.getSpanEnd(s)
-                    out.removeSpan(s)
-                    out.setSpan(TypefaceSpan(italic), a, b, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                }
-            }
+        // Decoder spans are authoritative. Also accept unparsed SRT and SSA italic toggles.
+        var startItalic = -1
+        var offset = 0
+        for (match in ITALIC_MARKER.findAll(src)) {
+            val at = match.range.first - offset
+            out.delete(at, at + match.value.length)
+            offset += match.value.length
+            if (match.value.contains('/') || match.value.contains('0') || match.value == "\uE001") {
+                if (startItalic in 0 until at) out.setSpan(StyleSpan(Typeface.ITALIC), startItalic, at, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                startItalic = -1
+            } else if (startItalic == -1) startItalic = at
         }
+        if (startItalic in 0 until out.length) out.setSpan(StyleSpan(Typeface.ITALIC), startItalic, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        val italic = italicFace
         for (span in out.getSpans(0, out.length, Any::class.java)) {
-            val keep = span is StyleSpan || span is TypefaceSpan || span is UnderlineSpan || (keepColor && span is ForegroundColorSpan)
-            if (!keep) out.removeSpan(span)
+            when {
+                span is StyleSpan && italic != null && span.style and Typeface.ITALIC != 0 -> {
+                    out.setSpan(Italic(italic), out.getSpanStart(span), out.getSpanEnd(span), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    out.removeSpan(span)
+                }
+                span !is StyleSpan && span !is UnderlineSpan && span !is ForegroundColorSpan -> out.removeSpan(span)
+            }
         }
         var end = out.length
         while (end > 0 && out[end - 1].isWhitespace()) end--
@@ -164,22 +210,24 @@ class OutlinedCaptionView @JvmOverloads constructor(
         return out
     }
 
-    private fun layoutOf(text: CharSequence, paint: TextPaint, width: Int): StaticLayout =
+    private fun layoutOf(text: CharSequence, paint: TextPaint, width: Int, alignment: Layout.Alignment): StaticLayout =
         StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
-            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .setAlignment(alignment)
+            .setLineSpacing(textSizePx * 1.12f - (paint.descent() - paint.ascent()), 1f)
             .setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED) // two even lines, like the reference
             .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
             .setIncludePad(false)
             .build()
 
     override fun onDraw(canvas: Canvas) {
-        val h = height.toFloat()
-        val margin = h * BOTTOM_FRACTION
-        for (b in blocks) {
+        // The content frame is already fitted to the picture. Subtract any letterbox
+        // below it before moving the cue stack clear of the control strip.
+        val lift = (stackBottom + controlHeight - height - top).coerceIn(0f, maxOf(0f, stackTop - 1f))
+        for (index in blocks.indices) {
+            val b = blocks[index]
             val fill = b.fill
-            val y = if (b.top) margin else h - margin - fill.height
             canvas.save()
-            canvas.translate((width - fill.width) / 2f, y)
+            canvas.translate(b.x, b.y - lift)
             if (boxColor != Color.TRANSPARENT) {
                 boxPaint.color = boxColor
                 val pad = textSizePx * 0.18f
@@ -198,29 +246,8 @@ class OutlinedCaptionView @JvmOverloads constructor(
     }
 
     private companion object {
-        /** Stroke width as a share of the text size (half of it shows outside the letters). */
-        const val OUTLINE_RATIO = 0.16f
-        /** Gap under the captions as a share of the video height. */
-        const val BOTTOM_FRACTION = 0.056f
-        /** Longest line as a share of the video width. */
-        const val MAX_WIDTH_FRACTION = 0.8f
+        val ITALIC_MARKER = Regex("""(?i)</?i>|\{\\i[01]\}|[\uE000\uE001]""")
     }
-}
-
-/** Applies a [SubtitleStyle] (font, size, background, edge) to the custom caption view. */
-fun OutlinedCaptionView.applyKiroStyle(context: Context, style: SubtitleStyle, scale: Float = 1f) {
-    val density = context.resources.displayMetrics.density
-    // Medium (18) is the reference size; Small, Large and Extra Large scale from it.
-    val fraction = SubtitleOptions.HEIGHT_FRACTION * (SubtitleOptions.sizes[style.size].second / 18f) * scale
-    setCaptionStyle(
-        SubtitleOptions.typeface(context, style.font),
-        fraction,
-        11f * density,
-        SubtitleOptions.edges[style.edge].second,
-        SubtitleOptions.backgrounds[style.background].second,
-        SubtitleOptions.italicTypeface(context, style.font),
-        SubtitleOptions.outlineColors[style.outline].second,
-    )
 }
 
 /**
@@ -231,7 +258,7 @@ fun androidx.media3.ui.PlayerView.kiroCaptions(): OutlinedCaptionView {
     (findViewWithTag<View>(CAPTION_TAG) as? OutlinedCaptionView)?.let { return it }
     val view = OutlinedCaptionView(context).apply { tag = CAPTION_TAG }
     val own = subtitleView
-    val parent = own?.parent as? android.view.ViewGroup
+    val parent = videoSurfaceView?.parent as? android.view.ViewGroup ?: own?.parent as? android.view.ViewGroup
     if (parent != null) {
         parent.addView(view, android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT))
     } else {

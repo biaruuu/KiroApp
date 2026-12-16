@@ -7,7 +7,6 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Build
 import androidx.media3.ui.CaptionStyleCompat
-import androidx.media3.ui.SubtitleView
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -27,6 +26,9 @@ data class SubtitleStyle(
     val fade: Boolean = false,
     /** Index into [SubtitleOptions.outlineColors]: Black or Navy. */
     val outline: Int = 0,
+    val strokePercent: Int = 18,
+    val bottomPermille: Int = 55,
+    val delayMs: Int = 0,
 )
 
 object SubtitleOptions {
@@ -55,17 +57,7 @@ object SubtitleOptions {
     /** Same four sizes as before: Small, Medium, Large, Extra Large. */
     val sizes = listOf("Small" to 14f, "Medium" to 18f, "Large" to 24f, "Extra Large" to 30f)
 
-    /** Captions are drawn at 1.1x the chosen size, in dp. Medium = ~5.5% of the video height. */
-    const val TEXT_SCALE = 1.1f
-
-    /**
-     * Medium captions are this share of the video height: Trebuchet at 41 px on a 720 px high picture,
-     * measured from the reference screenshots.
-     */
-    const val HEIGHT_FRACTION = 0.0572f
-
-    /** Gap under the captions, as a fraction of the video height (the reference sits ~5.5% up). */
-    const val BOTTOM_FRACTION = 0.055f
+    const val HEIGHT_FRACTION = 0.059f
 
     val backgrounds = listOf(
         "Transparent" to Color.TRANSPARENT,
@@ -111,7 +103,6 @@ object SubtitleOptions {
                     val builder = Typeface.Builder(context.assets, face.asset!!)
                     if (face.weight > 0) builder.setFontVariationSettings("'wght' ${face.weight}")
                     // Trebuchet stays at its regular weight: the thick outline gives it the reference's body.
-                    // Italic lines ( <i> in the subtitle file ) are slanted by Android on top of this face.
                     builder.build()
                 } catch (_: Exception) {
                     null
@@ -124,20 +115,10 @@ object SubtitleOptions {
 object SubtitleStyleStore {
     private const val PREFS = "kiro_user_data"
 
-    /** Bumped when the default look changes; older saved looks are reset once to the new one. */
-    private const val STYLE_VERSION = 2
-
     fun load(context: Context): SubtitleStyle {
         val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val size = p.getInt("sub_size_idx", 1).coerceIn(0, SubtitleOptions.sizes.lastIndex)
         val fade = p.getBoolean("sub_fade", false)
-
-        if (p.getInt("sub_style_ver", 1) < STYLE_VERSION) {
-            // One-time move to the anime look (Trebuchet, outline, no box). Size and fade are kept.
-            val migrated = SubtitleStyle(size = size, fade = fade)
-            save(context, migrated)
-            return migrated
-        }
 
         val font = p.getString("sub_font_name", SubtitleOptions.DEFAULT_FONT)
             ?.takeIf { it in SubtitleOptions.fonts } ?: SubtitleOptions.DEFAULT_FONT
@@ -147,6 +128,9 @@ object SubtitleStyleStore {
             background = p.getInt("sub_bg_idx", SubtitleOptions.NO_BOX).coerceIn(0, SubtitleOptions.backgrounds.lastIndex),
             edge = p.getInt("sub_edge_idx", SubtitleOptions.OUTLINE).coerceIn(0, SubtitleOptions.edges.lastIndex),
             fade = fade,
+            strokePercent = p.getInt("sub_stroke_percent", 18).coerceIn(8, 32),
+            bottomPermille = p.getInt("sub_bottom_permille", 55).coerceIn(20, 400),
+            delayMs = p.getInt("sub_delay_ms", 0).coerceIn(-5000, 5000),
             outline = p.getInt("sub_outline_idx", 0).coerceIn(0, SubtitleOptions.outlineColors.lastIndex),
         )
     }
@@ -159,37 +143,10 @@ object SubtitleStyleStore {
             .putInt("sub_edge_idx", style.edge)
             .putBoolean("sub_fade", style.fade)
             .putInt("sub_outline_idx", style.outline)
-            .putInt("sub_style_ver", STYLE_VERSION)
+            .putInt("sub_style_ver", 2)
+            .putInt("sub_stroke_percent", style.strokePercent)
+            .putInt("sub_bottom_permille", style.bottomPermille)
+            .putInt("sub_delay_ms", style.delayMs)
             .apply()
     }
-}
-
-/**
- * Applies the style to the player's caption view.
- * Our font, size, colour and edge win; the file's own <i> italics (inner thoughts) are kept.
- */
-fun SubtitleView.applyKiroStyle(context: Context, style: SubtitleStyle, scale: Float = 1f) {
-    // Keep italics/colour spans from the subtitle file, but never let it change the size.
-    setApplyEmbeddedStyles(true)
-    setApplyEmbeddedFontSizes(false)
-    val edgeType = SubtitleOptions.edges[style.edge].second
-    setStyle(
-        CaptionStyleCompat(
-            Color.WHITE,
-            SubtitleOptions.backgrounds[style.background].second,
-            Color.TRANSPARENT,
-            edgeType,
-            // Solid black outline like the reference; the subtle shadow is black at 85%.
-            if (edgeType == CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW) Color.argb(0xD9, 0, 0, 0) else Color.BLACK,
-            SubtitleOptions.typeface(context, style.font),
-        ),
-    )
-    setFixedTextSize(
-        android.util.TypedValue.COMPLEX_UNIT_DIP,
-        SubtitleOptions.sizes[style.size].second * SubtitleOptions.TEXT_SCALE * scale,
-    )
-    // Centered, 32dp from the sides, and a bottom gap that scales with the video (~5.5% up).
-    val d = context.resources.displayMetrics.density
-    setBottomPaddingFraction(SubtitleOptions.BOTTOM_FRACTION)
-    setPadding((32 * d * scale).toInt(), 0, (32 * d * scale).toInt(), 0)
 }

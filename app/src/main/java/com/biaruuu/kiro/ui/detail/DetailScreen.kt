@@ -363,136 +363,7 @@ private fun DetailContent(
     }
     val downloadScope = rememberCoroutineScope()
 
-    // The audio picker and the "replace?" question are answered from dialogs; the download code waits on these.
-    var audioAsk by remember { mutableStateOf<Pair<List<String>, kotlinx.coroutines.CompletableDeferred<String?>>?>(null) }
-    var replaceAsk by remember { mutableStateOf<Triple<String, String, kotlinx.coroutines.CompletableDeferred<Boolean>>?>(null) }
-
-    /** English Dub / Japanese Dub when the episode has them; a stream with neither (only the Filipino dub) is taken as it is. */
-    fun pickableAudios(found: List<com.biaruuu.kiro.data.stream.StreamSource>): List<String> {
-        val two = com.biaruuu.kiro.data.stream.DOWNLOAD_AUDIO_ORDER.filter { a -> found.any { it.audioName() == a } }
-        return if (two.isNotEmpty()) two else found.map { it.audioName() }.distinct().take(1)
-    }
-
-    suspend fun resolveFor(episode: EpisodeInfo): List<com.biaruuu.kiro.data.stream.StreamSource> {
-        val request = com.biaruuu.kiro.data.stream.StreamRequest(
-            anime.id, episode.number, anime.displayTitle, anime.titleEnglish, anime.titleRomaji,
-            anime.seasonYear, detail?.malId ?: 0, anime.episodes,
-        ).withWaitForDubs()
-        return try {
-            com.biaruuu.kiro.data.stream.StreamRepository.resolve(context, request)
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            emptyList()
-        }
-    }
-
-    /** Which audio to download: the saved choice when it exists, the only one there is, or whatever the viewer picks. */
-    suspend fun chooseAudio(audios: List<String>, quiet: Boolean): String? {
-        if (audios.isEmpty()) return null
-        val pref = com.biaruuu.kiro.data.AppSettings.downloadAudio(context)
-        if (pref != "Ask" && pref in audios) return pref
-        if (audios.size == 1) {
-            if (pref != "Ask" && !quiet) {
-                com.biaruuu.kiro.ui.components.KiroToast.show(
-                    "${com.biaruuu.kiro.data.stream.audioLabel(pref)} isn't available. Downloading ${com.biaruuu.kiro.data.stream.audioLabel(audios[0])}.",
-                    com.biaruuu.kiro.ui.components.KiroToast.Kind.Info,
-                )
-            }
-            return audios[0]
-        }
-        val answer = kotlinx.coroutines.CompletableDeferred<String?>()
-        audioAsk = audios to answer
-        return answer.await()
-    }
-
-    /** 0 = started, 1 = no stream found, 2 = the chosen audio isn't available, 3 = cancelled. */
-    suspend fun downloadOne(
-        episode: EpisodeInfo, quiet: Boolean, forced: String? = null,
-        preFound: List<com.biaruuu.kiro.data.stream.StreamSource>? = null, changeAudio: Boolean = false,
-    ): Int {
-        if (!quiet && preFound == null) com.biaruuu.kiro.ui.components.KiroToast.show("Preparing download...", com.biaruuu.kiro.ui.components.KiroToast.Kind.Info)
-        val found = preFound ?: resolveFor(episode)
-        if (found.isEmpty()) {
-            if (!quiet) com.biaruuu.kiro.ui.components.KiroToast.show("This episode isn't available to download right now.", com.biaruuu.kiro.ui.components.KiroToast.Kind.Error)
-            return 1
-        }
-        val existing = com.biaruuu.kiro.data.Downloads.item(anime.id, episode.number)
-        if (existing != null && !existing.failed && !changeAudio) return 3
-        var audios = pickableAudios(found)
-        if (changeAudio) {
-            audios = audios.filter { it != existing?.audio }
-            if (audios.isEmpty()) {
-                com.biaruuu.kiro.ui.components.KiroToast.show("No other audio is available for this episode.", com.biaruuu.kiro.ui.components.KiroToast.Kind.Info)
-                return 3
-            }
-        }
-        val audio = if (forced != null) forced.takeIf { it in audios }
-            else if (changeAudio) {
-                if (audios.size == 1) audios[0] else {
-                    val answer = kotlinx.coroutines.CompletableDeferred<String?>()
-                    audioAsk = audios to answer
-                    answer.await()
-                }
-            } else chooseAudio(audios, quiet)
-        if (audio == null) return if (forced != null) 2 else 3
-        if (existing != null && existing.completed && existing.audio.isNotEmpty() && existing.audio != audio) {
-            val ok = kotlinx.coroutines.CompletableDeferred<Boolean>()
-            replaceAsk = Triple(existing.audio, audio, ok)
-            if (!ok.await()) return 3
-            com.biaruuu.kiro.data.Downloads.remove(context, anime.id, episode.number)
-        }
-        val cap = com.biaruuu.kiro.data.AppSettings.downloadQuality(context).removeSuffix("p").toIntOrNull() ?: 0
-        val mine = found.filter { it.audioName() == audio }
-        val source = (if (cap > 0) mine.firstOrNull { it.height in 1..cap } else null) ?: mine.first()
-        com.biaruuu.kiro.data.Downloads.start(
-            context, anime.id, anime.displayTitle, anime.posterUrl.orEmpty(), episode.number,
-            episode.heading, episode.thumbnailUrl.orEmpty(), episode.overview.orEmpty(), source, cap, audio,
-        ) { msg -> com.biaruuu.kiro.data.Downloads.toast(context, msg) }
-        if (!quiet) com.biaruuu.kiro.ui.components.KiroToast.show("Download started", com.biaruuu.kiro.ui.components.KiroToast.Kind.Success)
-        return 0
-    }
-    var batch by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    val pending = remember { mutableSetOf<Int>() }
-    fun startDownload(episode: EpisodeInfo, changeAudio: Boolean = false) {
-        if (batch?.isActive == true || !pending.add(episode.number)) return
-        downloadScope.launch {
-            try { downloadOne(episode, quiet = false, changeAudio = changeAudio) }
-            finally { pending.remove(episode.number) }
-        }
-    }
-    fun downloadAll() {
-        if (batch?.isActive == true) return
-        val todo = releasedAsc.filter { ep ->
-            ep.number !in pending && localEpisodes[ep.number]?.failed != false
-        }
-        if (todo.isEmpty()) {
-            com.biaruuu.kiro.ui.components.KiroToast.show("Everything is already downloaded", com.biaruuu.kiro.ui.components.KiroToast.Kind.Info)
-            return
-        }
-        batch = downloadScope.launch {
-            // One audio choice for the whole batch, based on what the first episode offers.
-            val first = resolveFor(todo[0])
-            val audios = pickableAudios(first)
-            val audio = chooseAudio(audios, quiet = false) ?: run {
-                if (audios.isEmpty()) com.biaruuu.kiro.ui.components.KiroToast.show("This episode isn't available to download right now.", com.biaruuu.kiro.ui.components.KiroToast.Kind.Error)
-                return@launch
-            }
-            com.biaruuu.kiro.ui.components.KiroToast.show("Downloading ${todo.size} episodes", com.biaruuu.kiro.ui.components.KiroToast.Kind.Info)
-            var skipped = 0
-            todo.forEachIndexed { i, ep ->
-                val r = downloadOne(ep, quiet = true, forced = audio, preFound = if (i == 0) first else null)
-                if (r == 2) skipped++
-            }
-            if (skipped > 0) {
-                val name = com.biaruuu.kiro.data.stream.audioLabel(audio)
-                com.biaruuu.kiro.ui.components.KiroToast.show(
-                    "$skipped episode${if (skipped == 1) " has" else "s have"} no $name and ${if (skipped == 1) "was" else "were"} skipped",
-                    com.biaruuu.kiro.ui.components.KiroToast.Kind.Info,
-                )
-            }
-        }
-    }
+    val downloader = rememberEpisodeDownloads(anime, detail, releasedAsc, localEpisodes)
     fun shareAnime() {
         com.biaruuu.kiro.ui.components.KiroShare.open(anime.id, anime.displayTitle, anime.heroUrl ?: anime.posterUrl)
     }
@@ -905,8 +776,8 @@ private fun DetailContent(
                                     enAudio = fact?.enAudio == true || offline?.audio == "English",
                                     enSubs = fact?.enSubs == true || offline?.subtitles?.any { it.isEnglish() } == true,
                                     download = download,
-                                    onDownload = { startDownload(episode) },
-                                    onChangeAudio = { startDownload(episode, changeAudio = true) },
+                                    onDownload = { downloader.start(episode, false) },
+                                    onChangeAudio = { downloader.start(episode, true) },
                                     onRemoveDownload = { com.biaruuu.kiro.data.Downloads.remove(context, anime.id, episode.number) },
                                     watched = episode.number in watchedEps,
                                     onToggleWatched = {
@@ -1098,22 +969,6 @@ private fun DetailContent(
             sortPrefs.edit().putBoolean("newest", it).apply()
         }, onDismiss = { showSort = false })
     }
-    audioAsk?.let { (options, answer) ->
-        com.biaruuu.kiro.ui.components.AudioPickerSheet(
-            options = options,
-            onPick = { answer.complete(it); audioAsk = null },
-            onDismiss = { answer.complete(null); audioAsk = null },
-        )
-    }
-    replaceAsk?.let { (old, new, answer) ->
-        com.biaruuu.kiro.ui.components.KiroDialog(
-            title = "Replace download?",
-            body = "Replace the ${com.biaruuu.kiro.data.stream.audioLabel(old)} download with ${com.biaruuu.kiro.data.stream.audioLabel(new)}?",
-            confirmLabel = "Replace", confirmColor = KiroBlue,
-            onCancel = { answer.complete(false); replaceAsk = null },
-            onConfirm = { answer.complete(true); replaceAsk = null },
-        )
-    }
     if (confirmAll) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmAll = false },
@@ -1121,7 +976,7 @@ private fun DetailContent(
             title = { Text("Download all episodes?", color = Color.White, fontFamily = CrBrand, fontWeight = FontWeight.Bold) },
             text = { Text("Download the aired episodes from $seasonName that are missing from this device.", color = MutedText) },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = { confirmAll = false; downloadAll() }) { Text("Download", color = KiroBlue) }
+                androidx.compose.material3.TextButton(onClick = { confirmAll = false; downloader.all() }) { Text("Download", color = KiroBlue) }
             },
             dismissButton = {
                 androidx.compose.material3.TextButton(onClick = { confirmAll = false }) { Text("Cancel", color = Color.White) }
@@ -1556,12 +1411,13 @@ private fun SortSheet(newestFirst: Boolean, onPick: (Boolean) -> Unit, onDismiss
 
 /** Download icon for an episode: tap to save, shows progress while saving, a tick once saved. */
 @Composable
-private fun DownloadButton(
+internal fun DownloadButton(
     item: com.biaruuu.kiro.data.Downloads.Item?,
     onStart: () -> Unit,
     onRemove: () -> Unit,
     size: androidx.compose.ui.unit.Dp = 44.dp,
     onChangeAudio: () -> Unit = {},
+    onPauseResume: (() -> Unit)? = null,
 ) {
     var confirm by remember { mutableStateOf(false) }
     val done = item?.completed == true
@@ -1573,7 +1429,7 @@ private fun DownloadButton(
             .clickable {
                 when {
                     done -> confirm = true
-                    running -> onRemove()
+                    running -> if (onPauseResume != null) onPauseResume() else onRemove()
                     else -> onStart()
                 }
             },
@@ -1581,6 +1437,8 @@ private fun DownloadButton(
     ) {
         when {
             done -> Icon(painterResource(R.drawable.fluent_checkmark_regular), contentDescription = "Downloaded", tint = com.biaruuu.kiro.ui.theme.KiroAccent, modifier = Modifier.size(24.dp))
+            item?.paused == true && onPauseResume != null ->
+                Icon(painterResource(R.drawable.fluent_play_regular), "Resume download", tint = KiroBlue, modifier = Modifier.size(24.dp))
             running -> {
                 val p = (item!!.percent / 100f).coerceIn(0f, 1f)
                 if (p > 0f) {
@@ -1590,7 +1448,7 @@ private fun DownloadButton(
                 }
                 Text(if (p > 0f) "${(p * 100).toInt()}" else "", color = KiroText, fontSize = 9.sp, fontWeight = FontWeight.Medium)
             }
-            else -> Icon(painterResource(R.drawable.fluent_arrow_download_regular), contentDescription = "Download", tint = if (item?.failed == true) Color(0xFFFF6B6B) else TabMuted, modifier = Modifier.size(24.dp))
+            else -> Icon(painterResource(R.drawable.fluent_arrow_download_regular), contentDescription = "Download", tint = if (item?.failed == true) Color(0xFFFF6B6B) else if (onPauseResume != null) Color.White else TabMuted, modifier = Modifier.size(24.dp))
         }
     }
     if (confirm) {
@@ -1612,6 +1470,166 @@ private fun DownloadButton(
             },
         )
     }
+}
+
+internal class EpisodeDownloads(val start: (EpisodeInfo, Boolean) -> Unit, val all: () -> Unit)
+
+@Composable
+internal fun rememberEpisodeDownloads(
+    anime: Anime,
+    detail: AnimeDetail?,
+    releasedAsc: List<EpisodeInfo> = emptyList(),
+    localEpisodes: Map<Int, com.biaruuu.kiro.data.Downloads.Item> = emptyMap(),
+): EpisodeDownloads {
+    val context = LocalContext.current
+    val downloadScope = rememberCoroutineScope()
+    // The audio picker and the "replace?" question are answered from dialogs; the download code waits on these.
+    var audioAsk by remember { mutableStateOf<Pair<List<String>, kotlinx.coroutines.CompletableDeferred<String?>>?>(null) }
+    var replaceAsk by remember { mutableStateOf<Triple<String, String, kotlinx.coroutines.CompletableDeferred<Boolean>>?>(null) }
+
+    /** English Dub / Japanese Dub when the episode has them; a stream with neither (only the Filipino dub) is taken as it is. */
+    fun pickableAudios(found: List<com.biaruuu.kiro.data.stream.StreamSource>): List<String> {
+        val two = com.biaruuu.kiro.data.stream.DOWNLOAD_AUDIO_ORDER.filter { a -> found.any { it.audioName() == a } }
+        return if (two.isNotEmpty()) two else found.map { it.audioName() }.distinct().take(1)
+    }
+
+    suspend fun resolveFor(episode: EpisodeInfo): List<com.biaruuu.kiro.data.stream.StreamSource> {
+        val request = com.biaruuu.kiro.data.stream.StreamRequest(
+            anime.id, episode.number, anime.displayTitle, anime.titleEnglish, anime.titleRomaji,
+            anime.seasonYear, detail?.malId ?: 0, anime.episodes,
+        ).withWaitForDubs()
+        return try {
+            com.biaruuu.kiro.data.stream.StreamRepository.resolve(context, request)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    /** Which audio to download: the saved choice when it exists, the only one there is, or whatever the viewer picks. */
+    suspend fun chooseAudio(audios: List<String>, quiet: Boolean): String? {
+        if (audios.isEmpty()) return null
+        val pref = com.biaruuu.kiro.data.AppSettings.downloadAudio(context)
+        if (pref != "Ask" && pref in audios) return pref
+        if (audios.size == 1) {
+            if (pref != "Ask" && !quiet) {
+                com.biaruuu.kiro.ui.components.KiroToast.show(
+                    "${com.biaruuu.kiro.data.stream.audioLabel(pref)} isn't available. Downloading ${com.biaruuu.kiro.data.stream.audioLabel(audios[0])}.",
+                    com.biaruuu.kiro.ui.components.KiroToast.Kind.Info,
+                )
+            }
+            return audios[0]
+        }
+        val answer = kotlinx.coroutines.CompletableDeferred<String?>()
+        audioAsk = audios to answer
+        return answer.await()
+    }
+
+    /** 0 = started, 1 = no stream found, 2 = the chosen audio isn't available, 3 = cancelled. */
+    suspend fun downloadOne(
+        episode: EpisodeInfo, quiet: Boolean, forced: String? = null,
+        preFound: List<com.biaruuu.kiro.data.stream.StreamSource>? = null, changeAudio: Boolean = false,
+    ): Int {
+        if (!quiet && preFound == null) com.biaruuu.kiro.ui.components.KiroToast.show("Preparing download...", com.biaruuu.kiro.ui.components.KiroToast.Kind.Info)
+        val found = preFound ?: resolveFor(episode)
+        if (found.isEmpty()) {
+            if (!quiet) com.biaruuu.kiro.ui.components.KiroToast.show("This episode isn't available to download right now.", com.biaruuu.kiro.ui.components.KiroToast.Kind.Error)
+            return 1
+        }
+        val existing = com.biaruuu.kiro.data.Downloads.item(anime.id, episode.number)
+        if (existing != null && !existing.failed && !changeAudio) return 3
+        var audios = pickableAudios(found)
+        if (changeAudio) {
+            audios = audios.filter { it != existing?.audio }
+            if (audios.isEmpty()) {
+                com.biaruuu.kiro.ui.components.KiroToast.show("No other audio is available for this episode.", com.biaruuu.kiro.ui.components.KiroToast.Kind.Info)
+                return 3
+            }
+        }
+        val audio = if (forced != null) forced.takeIf { it in audios }
+            else if (changeAudio) {
+                if (audios.size == 1) audios[0] else {
+                    val answer = kotlinx.coroutines.CompletableDeferred<String?>()
+                    audioAsk = audios to answer
+                    answer.await()
+                }
+            } else chooseAudio(audios, quiet)
+        if (audio == null) return if (forced != null) 2 else 3
+        if (existing != null && existing.completed && existing.audio.isNotEmpty() && existing.audio != audio) {
+            val ok = kotlinx.coroutines.CompletableDeferred<Boolean>()
+            replaceAsk = Triple(existing.audio, audio, ok)
+            if (!ok.await()) return 3
+            com.biaruuu.kiro.data.Downloads.remove(context, anime.id, episode.number)
+        }
+        val cap = com.biaruuu.kiro.data.AppSettings.downloadQuality(context).removeSuffix("p").toIntOrNull() ?: 0
+        val mine = found.filter { it.audioName() == audio }
+        val source = (if (cap > 0) mine.firstOrNull { it.height in 1..cap } else null) ?: mine.first()
+        com.biaruuu.kiro.data.Downloads.start(
+            context, anime.id, anime.displayTitle, anime.posterUrl.orEmpty(), episode.number,
+            episode.heading, episode.thumbnailUrl.orEmpty(), episode.overview.orEmpty(), source, cap, audio,
+        ) { msg -> com.biaruuu.kiro.data.Downloads.toast(context, msg) }
+        if (!quiet) com.biaruuu.kiro.ui.components.KiroToast.show("Download started", com.biaruuu.kiro.ui.components.KiroToast.Kind.Success)
+        return 0
+    }
+    var batch by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val pending = remember { mutableSetOf<Int>() }
+    fun startDownload(episode: EpisodeInfo, changeAudio: Boolean = false) {
+        if (batch?.isActive == true || pending.isNotEmpty() || !pending.add(episode.number)) return
+        downloadScope.launch {
+            try { downloadOne(episode, quiet = false, changeAudio = changeAudio) }
+            finally { pending.remove(episode.number) }
+        }
+    }
+    fun downloadAll() {
+        if (batch?.isActive == true) return
+        val todo = releasedAsc.filter { ep ->
+            ep.number !in pending && localEpisodes[ep.number]?.failed != false
+        }
+        if (todo.isEmpty()) {
+            com.biaruuu.kiro.ui.components.KiroToast.show("Everything is already downloaded", com.biaruuu.kiro.ui.components.KiroToast.Kind.Info)
+            return
+        }
+        batch = downloadScope.launch {
+            // One audio choice for the whole batch, based on what the first episode offers.
+            val first = resolveFor(todo[0])
+            val audios = pickableAudios(first)
+            val audio = chooseAudio(audios, quiet = false) ?: run {
+                if (audios.isEmpty()) com.biaruuu.kiro.ui.components.KiroToast.show("This episode isn't available to download right now.", com.biaruuu.kiro.ui.components.KiroToast.Kind.Error)
+                return@launch
+            }
+            com.biaruuu.kiro.ui.components.KiroToast.show("Downloading ${todo.size} episodes", com.biaruuu.kiro.ui.components.KiroToast.Kind.Info)
+            var skipped = 0
+            todo.forEachIndexed { i, ep ->
+                val r = downloadOne(ep, quiet = true, forced = audio, preFound = if (i == 0) first else null)
+                if (r == 2) skipped++
+            }
+            if (skipped > 0) {
+                val name = com.biaruuu.kiro.data.stream.audioLabel(audio)
+                com.biaruuu.kiro.ui.components.KiroToast.show(
+                    "$skipped episode${if (skipped == 1) " has" else "s have"} no $name and ${if (skipped == 1) "was" else "were"} skipped",
+                    com.biaruuu.kiro.ui.components.KiroToast.Kind.Info,
+                )
+            }
+        }
+    }
+    audioAsk?.let { (options, answer) ->
+        com.biaruuu.kiro.ui.components.AudioPickerSheet(
+            options = options,
+            onPick = { answer.complete(it); audioAsk = null },
+            onDismiss = { answer.complete(null); audioAsk = null },
+        )
+    }
+    replaceAsk?.let { (old, new, answer) ->
+        com.biaruuu.kiro.ui.components.KiroDialog(
+            title = "Replace download?",
+            body = "Replace the ${com.biaruuu.kiro.data.stream.audioLabel(old)} download with ${com.biaruuu.kiro.data.stream.audioLabel(new)}?",
+            confirmLabel = "Replace", confirmColor = KiroBlue,
+            onCancel = { answer.complete(false); replaceAsk = null },
+            onConfirm = { answer.complete(true); replaceAsk = null },
+        )
+    }
+    return EpisodeDownloads(::startDownload, ::downloadAll)
 }
 
 
