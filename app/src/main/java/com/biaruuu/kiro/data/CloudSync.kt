@@ -38,17 +38,17 @@ object CloudSync {
     private val push = Runnable { pushNow() }
 
     @JvmStatic
-    fun start(context: Context, userId: String) {
+    fun start(context: Context, userId: String, viewer: String = "main") {
         if (uid == userId && listener != null) return
         stop()
         val app = context.applicationContext
         appContext = app
         uid = userId
         val ref = FirebaseFirestore.getInstance().collection("users").document(userId)
-            .collection("data").document("library")
+            .collection("data").document(if (viewer == "main") "library" else "library_$viewer")
         doc = ref
         listener = ref.addSnapshotListener { snap, err ->
-            if (err != null || snap == null) return@addSnapshotListener
+            if (doc !== ref || err != null || snap == null) return@addSnapshotListener
             if (!snap.exists()) {
                 if (!snap.metadata.isFromCache) {
                     // First time on this account: upload what this phone already has.
@@ -77,6 +77,8 @@ object CloudSync {
 
     @JvmStatic
     fun stop() {
+        if (dirty) pushNow()
+        seq++
         main.removeCallbacks(push)
         listener?.remove()
         listener = null
@@ -110,7 +112,7 @@ object CloudSync {
         main.postDelayed(push, delay)
     }
 
-    private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(c: Context) = Household.library(c)
 
     private fun markMerged(c: Context, id: String) {
         prefs(c).edit().putString(MERGED_UID, id).apply()
@@ -129,6 +131,7 @@ object CloudSync {
             "updatedAt" to System.currentTimeMillis(),
         )
         ref.set(data).addOnCompleteListener { t ->
+            if (doc !== ref) return@addOnCompleteListener
             if (t.isSuccessful && sent == seq) dirty = false
             else if (!t.isSuccessful) main.postDelayed(push, 5000)
         }

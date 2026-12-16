@@ -167,6 +167,7 @@ fun DetailScreen(
     var selection by remember(animeId) { mutableStateOf(root.selected) }
     val current = selection
     val activeId = current.animeId
+    com.biaruuu.kiro.ui.components.RatingGate(activeId,onBack) {
     val vm = if (activeId == animeId) root else viewModel<DetailViewModel>(
         key = "detail-$activeId", factory = DetailViewModel.Factory(activeId),
     )
@@ -202,7 +203,7 @@ fun DetailScreen(
                             onCreateKirolist = onCreateKirolist,
                             episodesFromState = state.episodes,
                             seasonsFromState = state.seasons,
-                            similar = state.similar,
+                            similar = com.biaruuu.kiro.ui.components.approved(state.similar),
                             root = root,
                             selection = current,
                             onSeason = { choice, options ->
@@ -219,6 +220,7 @@ fun DetailScreen(
                 }
             }
         }
+    }
     }
 }
 

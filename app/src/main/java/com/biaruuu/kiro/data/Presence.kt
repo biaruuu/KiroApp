@@ -11,7 +11,7 @@ object Presence {
     val watching = MutableStateFlow<Watching?>(null)
 
     fun write(uid: String, online: Boolean) {
-        val w = watching.value
+        val w = watching.value.takeIf { Household.active.value.share }
         val data = hashMapOf<String, Any?>(
             "username" to ProfileRepository.profile.value.username.ifBlank { "User" },
             "online" to online,

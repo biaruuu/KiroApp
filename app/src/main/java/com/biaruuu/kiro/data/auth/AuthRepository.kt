@@ -1,6 +1,7 @@
 package com.biaruuu.kiro.data.auth
 
 import android.content.Context
+import com.biaruuu.kiro.data.Household
 import com.biaruuu.kiro.data.CloudSync
 import com.biaruuu.kiro.data.ProfileRepository
 import com.google.firebase.FirebaseApp
@@ -60,10 +61,11 @@ object AuthRepository {
         if (ctx != null) {
             if (user != null && user.isEmailVerified) {
                 ProfileRepository.start(ctx, user.uid)
-                CloudSync.start(ctx, user.uid)
+                Household.start(ctx, user.uid)
             } else {
                 ProfileRepository.stop()
                 CloudSync.stop()
+                Household.stop()
             }
         }
         _state.value = when {
@@ -138,60 +140,23 @@ object AuthRepository {
     fun signOut() {
         // Stop syncing, then wipe this phone's copy so the next account starts clean.
         CloudSync.stop()
+        Household.stop()
         appContext?.let { CloudSync.clearLocal(it) }
         FirebaseAuth.getInstance().signOut()
         _guest.value = false
     }
 
-    /** Permanently deletes the account. Firebase wants a recent sign-in for this. */
-    fun deleteAccount(onDone: (String?) -> Unit) {
-        val user = FirebaseAuth.getInstance().currentUser
-        if (user == null) {
-            onDone("You are signed out.")
-            return
-        }
-        // Firebase only deletes accounts that signed in recently. Check that before touching any
-        // saved data, so a refused delete never leaves a signed-in account without its library.
-        user.getIdToken(false).addOnCompleteListener { tokenTask ->
-            val signedInAt = tokenTask.result?.authTimestamp ?: 0L
-            if (System.currentTimeMillis() - signedInAt > 4 * 60_000L) {
-                onDone("For security, log out, log in again, then delete your account.")
-            } else {
-                deleteNow(user, onDone)
-            }
-        }
-    }
-
-    private fun deleteNow(user: FirebaseUser, onDone: (String?) -> Unit) {
-        // Delete the saved profile and library first, then the sign-in itself.
-        val uid = user.uid
-        CloudSync.stop()
-        ProfileRepository.stop()
-        val db = com.google.firebase.firestore.FirebaseFirestore.getInstance()
-        val profile = db.collection("users").document(uid)
-        profile.collection("data").document("library").delete().addOnCompleteListener {
-            profile.delete().addOnCompleteListener {
-                user.delete().addOnCompleteListener { t ->
-                    if (t.isSuccessful) {
-                        appContext?.let { CloudSync.clearLocal(it) }
-                        _guest.value = false
-                        onDone(null)
-                    } else if (t.exception is FirebaseAuthRecentLoginRequiredException) {
-                        appContext?.let { c ->
-                            ProfileRepository.start(c, uid)
-                            CloudSync.start(c, uid)
-                        }
-                        onDone("For security, log out, log in again, then delete your account.")
-                    } else {
-                        appContext?.let { c ->
-                            ProfileRepository.start(c, uid)
-                            CloudSync.start(c, uid)
-                        }
-                        onDone(message(t.exception))
-                    }
+    fun deleteAccount(reason: String, onDone: (String?) -> Unit) {
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return onDone("Sign in again.")
+        com.google.firebase.functions.FirebaseFunctions.getInstance().getHttpsCallable("kiroDelete")
+            .call(mapOf("confirm" to true,"reason" to reason)).addOnCompleteListener { t ->
+                if (!t.isSuccessful) onDone("Deletion could not be confirmed. Verify your account again and retry.")
+                else {
+                    appContext?.let { Household.cleanup(it,uid) }
+                    if (FirebaseAuth.getInstance().currentUser?.uid == uid) signOut()
+                    onDone(null)
                 }
             }
-        }
     }
 
     private val _guest = MutableStateFlow(false)

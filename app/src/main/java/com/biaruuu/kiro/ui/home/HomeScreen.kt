@@ -51,7 +51,7 @@ fun HomeScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val moreRows by viewModel.more.collectAsStateWithLifecycle()
     val latest by viewModel.latest.collectAsStateWithLifecycle()
-    val recentHistory = rememberWatchHistory(visible)
+    val recentHistory = com.biaruuu.kiro.ui.components.permitted(rememberWatchHistory(visible), { it.animeId })
 
     // "Because you watched ..." rows, from what was watched most recently.
     val appContext = LocalContext.current
@@ -130,7 +130,12 @@ fun HomeScreen(
                     .forEach { add(it.title, rowTitle(it.title), it.items) }
                 out.distinctBy { it.key }
             }
-            val heroes = current.content.hero.distinctBy { it.id }.take(6)
+            val heroes = com.biaruuu.kiro.ui.components.approved(current.content.hero.distinctBy { it.id }).take(6)
+            val allowed = com.biaruuu.kiro.ui.components.approved(rows.flatMap { it.items }.distinctBy { it.id }).mapTo(HashSet()) { it.id }
+            val safeRows = rows.mapNotNull { row ->
+                val filtered = row.items.filter { it.id in allowed }
+                if (row.key == "continue" || filtered.isNotEmpty()) HomeRow(row.key,row.title,filtered) else null
+            }
             val heroVisible by remember(listState, visible) {
                 derivedStateOf { visible && listState.firstVisibleItemIndex == 0 && !listState.isScrollInProgress }
             }
@@ -150,7 +155,7 @@ fun HomeScreen(
                         }
                     }
                 }
-                items(rows, key = { it.key }, contentType = { "row" }) { row ->
+                items(safeRows, key = { it.key }, contentType = { "row" }) { row ->
                     HomeShelf(row, actions, history, onContinue)
                 }
             }

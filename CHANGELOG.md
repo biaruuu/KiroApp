@@ -1,3 +1,10 @@
+## [1.0.74]
+
+- A new Account page with household profiles, banner editing and accessibility controls.
+- Keep separate watchlists and viewing progress for each profile. Use Wi-Fi-only streaming while retaining offline playback.
+- Watch supports live episode totals after server reconciliation. PIN protection, rating limits and account deletion require the account backend.
+- Prerelease pending backend and device verification.
+
 ## [1.0.73]
 
 - Episodes open on a portrait Watch page. Read the synopsis, choose another episode or manage downloads while the video stays pinned at the top.

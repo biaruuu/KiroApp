@@ -157,6 +157,17 @@ fun PlayerScreen(
     onFullscreen: (() -> Unit)? = null,
     onSeries: (() -> Unit)? = null,
 ) {
+    com.biaruuu.kiro.ui.components.RatingGate(animeId,onClose) {
+        PlaybackSession(animeId,startEpisode,onClose,modifier,partyCode,fullscreen,onFullscreen,onSeries)
+    }
+}
+
+@Composable
+private fun PlaybackSession(
+    animeId: Int, startEpisode: Int, onClose: () -> Unit, modifier: Modifier,
+    partyCode: String?, fullscreen: Boolean, onFullscreen: (() -> Unit)?, onSeries: (() -> Unit)?,
+) {
+    val viewer by com.biaruuu.kiro.data.Household.active.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -199,6 +210,8 @@ fun PlayerScreen(
     }
     val nextEpisode = seasonEpisodes.firstOrNull { if (watch) it.number == current + 1 else it.number > current }
     val latestNext by rememberUpdatedState(nextEpisode)
+    val wifiOnly = !viewer.cellular
+    val networkAllowed = !wifiOnly || unmeteredTransport(context)
     val captionRenderers = remember { CaptionRenderers(context) }
 
     val exo = remember {
@@ -237,6 +250,13 @@ fun PlayerScreen(
                 .setSubtitleParserFactory(CaptionParsers()))
             .build()
     }
+    LaunchedEffect(viewer.ad,viewer.cc) {
+        exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+            .setPreferredAudioRoleFlags(if (viewer.ad) C.ROLE_FLAG_DESCRIBES_VIDEO else 0)
+            .setPreferredTextRoleFlags(if (viewer.cc) C.ROLE_FLAG_CAPTION or C.ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND else 0)
+            .build()
+    }
+
     // Choices from last time: playback speed and subtitles.
     LaunchedEffect(exo) { exo.setPlaybackSpeed(com.biaruuu.kiro.data.AppSettings.playSpeed(context)) }
     // The player listener lives for the whole screen, so it must read the latest values.
@@ -565,7 +585,10 @@ fun PlayerScreen(
     }
 
     // 1. Ask every provider for this episode; the best (quality + speed) comes first.
-    LaunchedEffect(current, retry) {
+    LaunchedEffect(current, retry, networkAllowed) {
+        if (!networkAllowed && mediaEpisode == current) saveProgress()
+        if (mediaEpisode == current && Downloads.item(animeId,current)?.completed == true &&
+            exo.mediaItemCount > 0 && error == null && sources.firstOrNull()?.url == Downloads.playbackSource(context,animeId,current)?.url) return@LaunchedEffect
         // Stop the old episode at once and wait a moment, so tapping Next over and over only
         // ever looks up the episode you land on (and never hammers the streaming server).
         exo.stop()
@@ -592,6 +615,13 @@ fun PlayerScreen(
         )
         // A downloaded episode plays from the phone, with no lookup and no network.
         val offline = com.biaruuu.kiro.data.Downloads.playbackSource(context, animeId, current)
+        if (!networkAllowed && offline == null) {
+            resolving = false
+            buffering = false
+            controlsVisible = true
+            error = "Wi-Fi required. Cellular streaming is off."
+            return@LaunchedEffect
+        }
         val found = if (offline != null) listOf(offline) else try {
             StreamRepository.resolve(context, request)
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -619,7 +649,8 @@ fun PlayerScreen(
     }
 
     // 1b. Quietly look up the next episode a while into this one, so Next starts at once.
-    LaunchedEffect(current, sources.isNotEmpty(), nextEpisode?.number) {
+    LaunchedEffect(current, sources.isNotEmpty(), nextEpisode?.number, networkAllowed) {
+        if (!networkAllowed) return@LaunchedEffect
         if (sources.isEmpty()) return@LaunchedEffect
         val next = if (watch) nextEpisode?.number ?: return@LaunchedEffect else current + 1
         if (Downloads.item(animeId, next)?.completed == true) return@LaunchedEffect
@@ -663,6 +694,7 @@ fun PlayerScreen(
     // 2. Play the chosen source (also when switching source or adding a subtitle file).
     LaunchedEffect(sources, sourceIndex) {
         val source = sources.getOrNull(sourceIndex) ?: return@LaunchedEffect
+        if (!networkAllowed && Downloads.item(animeId,current)?.completed != true) return@LaunchedEffect
         val subtitles = source.subtitles.mapIndexed { i, t ->
             MediaItem.SubtitleConfiguration.Builder(Uri.parse(t.url))
                 .setMimeType(t.mimeType)
@@ -2617,5 +2649,29 @@ private fun PartyButton(label: String, filled: Boolean, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .padding(vertical = 12.dp),
     )
+}
+
+@Composable
+private fun unmeteredTransport(context: Context): Boolean {
+    val cm = remember { context.getSystemService(android.net.ConnectivityManager::class.java) }
+    fun allowed(): Boolean {
+        val caps = cm?.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return !caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) &&
+            (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ||
+                caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET))
+    }
+    val permitted = remember { mutableStateOf(allowed()) }
+    DisposableEffect(cm) {
+        val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) { permitted.value = allowed() }
+            override fun onLost(network: android.net.Network) { permitted.value = allowed() }
+            override fun onCapabilitiesChanged(network: android.net.Network, caps: android.net.NetworkCapabilities) {
+                permitted.value = allowed()
+            }
+        }
+        cm?.registerDefaultNetworkCallback(callback)
+        onDispose { cm?.unregisterNetworkCallback(callback) }
+    }
+    return permitted.value
 }
 

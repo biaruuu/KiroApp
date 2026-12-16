@@ -101,7 +101,7 @@ fun KiroApp() {
         if (showSplash) SplashScreen() else Box(Modifier.fillMaxSize()) {
             AuthGate {
                 Box(Modifier.fillMaxSize()) {
-                    KiroScaffold()
+                    com.biaruuu.kiro.ui.me.ProfileAccess { KiroScaffold() }
                     com.biaruuu.kiro.ui.components.LiveAnnouncementOverlay()
                     com.biaruuu.kiro.ui.community.CommunityMentionPopup()
                     LiveChannel()
@@ -332,7 +332,7 @@ private fun KiroScaffold() {
     // The Community tab shows a dot while a mention is waiting; open requests (from a pop-up) jump to it.
     val unreadMention by com.biaruuu.kiro.data.CommunityChat.unreadMention.collectAsState()
     val unreadCount by com.biaruuu.kiro.data.CommunityChat.unreadCount.collectAsState()
-    val navItems = remember(unreadMention, unreadCount) { Destinations.mapIndexed { i, d -> if (i == BarTabs.indexOf(TAB_ME)) d.copy(badge = unreadMention, count = unreadCount) else d } }
+    val navItems = Destinations
     val openRequest by com.biaruuu.kiro.data.CommunityChat.openRequest.collectAsState()
     LaunchedEffect(openRequest) { if (openRequest > 0) { backStack.clear(); tab = TAB_COMMUNITY } }
     Scaffold(
@@ -492,6 +492,7 @@ private fun KiroScaffold() {
         } else if (id != null) {
             val overlay = Modifier.fillMaxSize().background(KiroBackground)
             val pop = { popTop() }
+            com.biaruuu.kiro.ui.components.RatingGate(id, pop) {
             when (parts[0]) {
                 "m" -> MoreDetailScreen(animeId = id, onBack = { pop() }, modifier = overlay)
                 "dl" -> com.biaruuu.kiro.ui.library.DownloadedEpisodesScreen(
@@ -527,6 +528,7 @@ private fun KiroScaffold() {
                 )
             }
         }
+    }
     }
     }
     // While you are in a watch party a small pill follows you around the app; tap it to open the room.

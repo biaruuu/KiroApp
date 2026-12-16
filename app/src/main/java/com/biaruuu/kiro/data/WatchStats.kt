@@ -20,7 +20,7 @@ object WatchStats {
     private val _version = MutableStateFlow(0)
     val version: StateFlow<Int> = _version.asStateFlow()
 
-    private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(c: Context) = Household.library(c)
 
     private fun read(c: Context): JSONObject = try {
         JSONObject(prefs(c).getString(KEY, "{}") ?: "{}")

@@ -417,7 +417,7 @@ private fun ColumnScope.SearchMode(
         if (focused) {
             SearchOverlay(
                 query = state.query,
-                suggestions = remember(state.results) { state.results.map { it.displayTitle }.distinct().take(8) },
+                suggestions = com.biaruuu.kiro.ui.components.approved(state.results).map { it.displayTitle }.distinct().take(8),
                 recents = recents,
                 onPick = ::pick,
                 onRemove = { recents = SearchHistory.remove(context, it) },
@@ -538,7 +538,9 @@ internal fun FeedGrid(
     header: (@Composable () -> Unit)?,
     page: Int = 0,
 ) {
-    if (sections.isEmpty()) {
+    val allowed = com.biaruuu.kiro.ui.components.approved(sections.flatMap { group -> group.cards.map { it.anime } }).mapTo(HashSet()) { it.id }
+    val filtered = sections.map { section -> section.copy(cards=section.cards.filter { it.anime.id in allowed }) }.filter { it.cards.isNotEmpty() }
+    if (filtered.isEmpty()) {
         Column(Modifier.fillMaxSize()) {
             if (header != null) Box(Modifier.padding(horizontal = 16.dp)) { header() }
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -584,7 +586,7 @@ internal fun FeedGrid(
             modifier = Modifier.fillMaxSize(),
         ) {
             if (header != null) item(key = "header", span = { GridItemSpan(maxLineSpan) }) { header() }
-            sections.forEachIndexed { sectionIndex, section ->
+            filtered.forEachIndexed { sectionIndex, section ->
                 if (section.title != null) {
                     item(key = section.title, span = { GridItemSpan(maxLineSpan) }) {
                         Box(

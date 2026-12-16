@@ -58,7 +58,7 @@ public final class MyListStore {
     }
 
     private static SharedPreferences prefs(Context context) {
-        return context.getApplicationContext().getSharedPreferences(FILE, Context.MODE_PRIVATE);
+        return Household.library(context);
     }
 
     /** Keep the returned unsubscribe action alive as long as the screen observes the list. */

@@ -19,7 +19,7 @@ object KiroListStore {
     /** Changes every time a list is created, renamed, deleted or edited, so screens can reload. */
     val version: StateFlow<Int> = _version
 
-    private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("kiro_lists", Context.MODE_PRIVATE)
+    private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(if (Household.scope.value.endsWith("/main") || Household.scope.value.isEmpty()) "kiro_lists" else "kiro_lists_" + Household.scope.value.replace('/','_'), Context.MODE_PRIVATE)
 
     fun all(c: Context): List<KiroList> {
         val arr = try { JSONArray(prefs(c).getString("lists", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }

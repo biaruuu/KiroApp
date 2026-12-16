@@ -28,7 +28,7 @@ object WatchedStore {
         _version.value++
     }
 
-    private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(c: Context) = Household.library(c)
 
     private fun read(c: Context): JSONObject = try {
         JSONObject(prefs(c).getString(KEY, "{}") ?: "{}")

@@ -77,7 +77,7 @@ public final class WatchHistory {
     }
 
     private static SharedPreferences prefs(Context c) {
-        return c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        return Household.library(c);
     }
 
     /** Newest first. */

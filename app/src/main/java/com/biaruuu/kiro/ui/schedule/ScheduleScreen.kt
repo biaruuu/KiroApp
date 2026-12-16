@@ -131,9 +131,10 @@ fun ScheduleScreen(onAnimeClick: (Anime) -> Unit, modifier: Modifier = Modifier)
                 val day = days[page]
                 val from = day.atStartOfDay(zone).toEpochSecond()
                 val to = day.plusDays(1).atStartOfDay(zone).toEpochSecond()
-                val dayItems = remember(s, page, onlyMine, mine) {
+                val scheduled = remember(s, page, onlyMine, mine) {
                     s.all.filter { it.airingAt in from until to && (!onlyMine || it.anime.id in mine) }
                 }
+                val dayItems = com.biaruuu.kiro.ui.components.permitted(scheduled,{ it.anime.id },{ it.anime })
                 Column(Modifier.fillMaxSize()) {
                     Row(
                         Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 16.dp),

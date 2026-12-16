@@ -117,7 +117,7 @@ fun LibraryScreen(
     val dubIds = remember(dubShows) { dubShows.map { it.id }.toSet() }
 
     val history = remember(refreshKey, version, cloud) { WatchHistory.all(context) }
-    val rows = remember(refreshKey, version, cloud, watchedVersion) {
+    val rawRows = remember(refreshKey, version, cloud, watchedVersion) {
         val byId = history.associateBy { it.animeId }
         val map = LinkedHashMap<Int, WatchRow>()
         fun subtitleFor(id: Int): String {
@@ -136,6 +136,7 @@ fun LibraryScreen(
     val sortKey = remember(viewVersion) { LibraryPrefs.sort(context) }
     val order = remember(viewVersion) { LibraryPrefs.order(context) }
     val filters = remember(viewVersion) { LibraryPrefs.filters(context) }
+    val rows = com.biaruuu.kiro.ui.components.permitted(rawRows,{ it.id })
     val shown = remember(rows, sortKey, order, filters, dubIds) {
         val filtered = rows.filter {
             (!filters.favoritesOnly || it.fav) &&
@@ -304,7 +305,7 @@ fun LibraryScreen(
                 )
 
                 TAB_HISTORY -> HistoryTab(
-                    entries = history,
+                    entries = com.biaruuu.kiro.ui.components.permitted(history,{ it.animeId }),
                     dubIds = dubIds,
                     active = pager.currentPage == TAB_HISTORY,
                     onChanged = { version++ },

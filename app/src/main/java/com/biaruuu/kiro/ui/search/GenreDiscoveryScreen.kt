@@ -139,6 +139,7 @@ private fun GenreShelf(
     val title = fitSp("Attack on Titan", 98f, CrBody, FontWeight.Normal)
     val subtitle = fitSp("15 hours ago", 68f, CrBody, FontWeight.Normal)
     val chip = fitSp("EN", 14.5f, CrBody, FontWeight.Normal)
+    val approved = com.biaruuu.kiro.ui.components.approved(feed.items)
     val height = if (recent) 300.dp else 282.5.dp
     Column {
         Row(Modifier.fillMaxWidth().height(45.dp).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -163,7 +164,7 @@ private fun GenreShelf(
                     }
                 }
             } else {
-                items(feed.items.take(12), key = { it.id }) { anime ->
+                items(approved.take(12), key = { it.id }) { anime ->
                     val episode = feed.episodes.firstOrNull { it.anime.id == anime.id }
                     Box(Modifier.width(140.dp)) {
                         BrowseCard(

@@ -83,11 +83,12 @@ private fun NavItem(
     ) {
         Box(modifier = Modifier.height(24.dp).offset(y = (-3).dp), contentAlignment = Alignment.Center) {
             if (destination.avatar) {
+                val viewer by com.biaruuu.kiro.data.Household.active.collectAsState()
                 val profile by com.biaruuu.kiro.data.ProfileRepository.profile.collectAsState()
                 Box(
                     Modifier.size(24.dp).clip(CircleShape).then(if (selected) Modifier.border(2.dp, KiroBlue, CircleShape) else Modifier),
                 ) {
-                    com.biaruuu.kiro.ui.auth.Avatar(profile.avatar, profile.username.ifBlank { "K" }, 24.dp)
+                    com.biaruuu.kiro.ui.auth.Avatar(viewer.avatar.ifBlank { if (viewer.id == "main") profile.avatar else "" }, viewer.name.ifBlank { profile.username.ifBlank { "K" } }, 24.dp)
                 }
             } else {
                 Icon(

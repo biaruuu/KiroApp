@@ -80,7 +80,7 @@ internal fun DownloadsTab(
 ) {
     val context = LocalContext.current
     val items by Downloads.items.collectAsState()
-    val series = remember(items) {
+    val allSeries = remember(items) {
         items.filter { it.completed }.groupBy { it.animeId }.values
             .map { eps ->
                 val f = eps.first()
@@ -88,6 +88,7 @@ internal fun DownloadsTab(
             }
             .sortedWith(compareByDescending<DlSeries> { it.newest }.thenBy { it.title })
     }
+    val series = com.biaruuu.kiro.ui.components.permitted(allSeries,{ it.animeId })
     var selecting by remember { mutableStateOf(false) }
     val picked = remember { mutableStateListOf<Int>() }
     var manage by remember { mutableStateOf(false) }

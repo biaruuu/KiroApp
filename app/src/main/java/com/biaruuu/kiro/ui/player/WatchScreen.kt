@@ -267,32 +267,67 @@ private fun EpisodeReactions(id: Int, ep: Int) {
     if (!AuthRepository.isConfigured(context)) return
     val auth by AuthRepository.state.collectAsStateWithLifecycle()
     val uid = (auth as? AuthState.SignedIn)?.uid?.takeIf { it.isNotBlank() }
-    // The owner-only rules permit one private choice per episode, not a public tally.
+    val totals = remember(id, ep) { FirebaseFirestore.getInstance().document("episodeTotals/${id}_$ep") }
+    var counts by remember(id, ep) { mutableStateOf<Pair<Long,Long>?>(null) }
+    val enabled by Household.backend.collectAsStateWithLifecycle()
+    DisposableEffect(totals, enabled, uid) {
+        val sub = if (enabled || uid == null) totals.addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { snap, error ->
+            counts = when {
+                error != null || snap == null -> null
+                !snap.exists() && snap.metadata.isFromCache -> counts
+                else -> (snap.getLong("likes") ?: 0L) to (snap.getLong("dislikes") ?: 0L)
+            }
+        } else null
+        onDispose { sub?.remove() }
+    }
     val document = remember(uid, id, ep) {
         uid?.let { FirebaseFirestore.getInstance().collection("users").document(it)
             .collection("episodeReactions").document("${id}_$ep") }
     }
     var choice by remember(document) { mutableStateOf<String?>(null) }
-    var available by remember(document) { mutableStateOf(true) }
+    var available by remember(document) { mutableStateOf(false) }
+    var lastTap by remember(document) { mutableLongStateOf(0L) }
     DisposableEffect(document) {
         val registration = document?.addSnapshotListener { snapshot, error ->
-            if (error != null) available = false
-            else choice = snapshot?.getString("vote")
+            available = error == null && snapshot != null
+            choice = snapshot?.getString("vote")
         }
         onDispose { registration?.remove() }
     }
-    if (!available) return
     fun vote(value: String) {
         if (document == null) {
             CloudSync.requireLogin(context)
             return
         }
-        val task = if (value == choice) document.delete() else document.set(mapOf("vote" to value))
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!available || now - lastTap < 250L) return
+        lastTap = now
+        // Local Firestore snapshots apply immediately, queue offline and roll back rejected writes.
+        val task = if (value == choice) document.delete() else document.set(mapOf(
+            "vote" to value, "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
         task.addOnFailureListener { KiroToast.show("Couldn’t save reaction", KiroToast.Kind.Error) }
     }
-    WatchIcon(R.drawable.ic_thumb_up, "Like", tint = if (choice == "up") KiroBlue else Color.White) { vote("up") }
-    Spacer(Modifier.width(36.dp))
-    WatchIcon(R.drawable.ic_thumb_down, "Dislike", tint = if (choice == "down") KiroBlue else Color.White) { vote("down") }
+    Reaction(R.drawable.ic_thumb_up, "Like", counts?.first, choice == "up") { vote("up") }
+    Reaction(R.drawable.ic_thumb_down, "Dislike", counts?.second, choice == "down") { vote("down") }
+}
+
+@Composable
+private fun Reaction(icon: Int, label: String, count: Long?, selected: Boolean, action: () -> Unit) {
+    val ink = if (selected) KiroBlue else Color.White
+    Row(Modifier.widthIn(min = 84.dp).height(48.dp).clickable(onClick = action).padding(start = 12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(icon), label, Modifier.size(24.dp), tint = ink)
+        if (count != null) Text(shortTotal(count), Modifier.padding(start = 6.dp), color = ink,
+            fontFamily = CrBrand, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+    }
+}
+
+private fun shortTotal(n: Long): String {
+    if (n < 1000) return n.toString()
+    val millions = n >= 999950
+    return java.math.BigDecimal.valueOf(n).movePointLeft(if (millions) 6 else 3)
+        .setScale(1, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString() +
+        if (millions) "M" else "K"
 }
 
 @Composable
