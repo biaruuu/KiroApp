@@ -34,7 +34,6 @@ object ShareCard {
     private const val TEXT_X = 175f
     private const val TEXT_W = 730
     private const val LINE_H = 72f
-    private const val KIRO_BLUE = "#3D8BFF"
 
     suspend fun create(context: Context, animeId: Int, title: String, imageUrl: String?): File? {
         val img = load(context, imageUrl)
@@ -84,20 +83,20 @@ object ShareCard {
             y += lineH
         }
 
-        // Kiro mark (blue circle with a K, then the wordmark), centred.
+        // Keep the share card and welcome screen on the same cat and wordmark.
         val markY = dst.bottom + 493f
         val word = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; typeface = bold; textSize = 56f }
-        val circleR = 36f
+        val markSize = 72f
         val gap = 16f
-        val total = circleR * 2 + gap + word.measureText("Kiro")
+        val total = markSize + gap + word.measureText("Kiro")
         val left = (W - total) / 2f
-        fill.color = Color.parseColor(KIRO_BLUE)
-        c.drawCircle(left + circleR, markY, circleR, fill)
-        val k = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; typeface = bold; textSize = 46f; textAlign = Paint.Align.CENTER }
-        val kfm = k.fontMetrics
-        c.drawText("K", left + circleR, markY - (kfm.ascent + kfm.descent) / 2f, k)
+        val top = (markY - markSize / 2).toInt()
+        context.getDrawable(R.drawable.ic_kiro_mark)?.mutate()?.apply {
+            setBounds(left.toInt(), top, left.toInt() + markSize.toInt(), top + markSize.toInt())
+            draw(c)
+        }
         val wfm = word.fontMetrics
-        c.drawText("Kiro", left + circleR * 2 + gap, markY - (wfm.ascent + wfm.descent) / 2f, word)
+        c.drawText("Kiro", left + markSize + gap, markY - (wfm.ascent + wfm.descent) / 2f, word)
 
         val dir = File(context.cacheDir, "share").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }

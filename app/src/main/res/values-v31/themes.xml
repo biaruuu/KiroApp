@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Kiro.Starting" parent="Theme.Kiro">
+        <item name="android:windowSplashScreenBackground">@color/kiro_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_kiro_logo</item>
+    </style>
+</resources>

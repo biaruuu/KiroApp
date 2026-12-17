@@ -2,7 +2,7 @@ package com.biaruuu.kiro.data.stream;
 
 import androidx.annotation.NonNull;
 
-/** A subtitle file that goes with a stream (WebVTT or SubRip). */
+/** External subtitle metadata. Playback detects the format from the document itself. */
 public final class SubtitleTrack {
 
     private final String url;

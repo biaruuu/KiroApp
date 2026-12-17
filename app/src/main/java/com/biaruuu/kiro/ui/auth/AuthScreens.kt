@@ -217,7 +217,12 @@ private fun WelcomeScreen(onEmail: () -> Unit, onGuest: () -> Unit, onTerms: () 
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.weight(1f))
-            Text("KIRO", color = KiroText, fontSize = 30.sp, fontWeight = FontWeight.Medium, letterSpacing = 10.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.ic_kiro_mark), null,
+                    Modifier.size(44.dp), tint = com.biaruuu.kiro.ui.theme.KiroBlue)
+                Text("Kiro", modifier = Modifier.padding(start = 10.dp), color = KiroText,
+                    fontFamily = com.biaruuu.kiro.ui.theme.CrBrand, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+            }
             Spacer(Modifier.height(12.dp))
             Text(
                 "Discover your favorite anime and\ncustomize your library.",

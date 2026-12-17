@@ -76,9 +76,10 @@ fun HomeTopBar(
                 .padding(start = 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // The symbol uses the entire 48 by 48 vector viewport, without the launcher disc.
-            Icon(painterResource(R.drawable.ic_kiro_mark), "Kiro · Schedule", tint = KiroBlue,
-                modifier = Modifier.size(32.dp).clickable(onClick = onSchedule))
+            Box(Modifier.size(48.dp).clickable(onClick = onSchedule), contentAlignment = Alignment.CenterStart) {
+                Icon(painterResource(R.drawable.ic_kiro_mark), "Kiro · Schedule", tint = KiroBlue,
+                    modifier = Modifier.size(34.dp))
+            }
             Box(Modifier.weight(1f))
             IconButton(onClick = onNotifications, modifier = Modifier.size(48.dp)) {
                 Box(contentAlignment = Alignment.Center) {

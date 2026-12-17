@@ -24,8 +24,6 @@ import androidx.compose.material3.Scaffold
 import com.biaruuu.kiro.ui.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -89,15 +87,9 @@ fun KiroApp() {
     val dims = remember(widthDp) { dimensFor(widthDp) }
 
     CompositionLocalProvider(LocalDimens provides dims) {
-        var showSplash by rememberSaveable { mutableStateOf(true) }
-        LaunchedEffect(Unit) {
-            if (showSplash) {
-                delay(1200)
-                showSplash = false
-            }
-        }
-
-        if (showSplash) SplashScreen() else Box(Modifier.fillMaxSize()) {
+        var showSplash by rememberSaveable { mutableStateOf(android.animation.ValueAnimator.areAnimatorsEnabled()) }
+        // Start authentication and data loading behind the introduction.
+        Box(Modifier.fillMaxSize()) {
             AuthGate {
                 Box(Modifier.fillMaxSize()) {
                     com.biaruuu.kiro.ui.me.ProfileAccess { KiroScaffold() }
@@ -107,6 +99,7 @@ fun KiroApp() {
             }
             // An old version cannot be used: this page covers everything until the app is updated.
             UpdateGate()
+            if (showSplash) KiroSplash { showSplash = false }
         }
     }
 }
@@ -132,23 +125,6 @@ private fun LiveChannel() {
             owner.lifecycle.removeObserver(observer)
             com.biaruuu.kiro.data.GlobalSocket.stop()
         }
-    }
-}
-
-/** Just the logo, centered on the dark background, fading in (like Laftel's launch screen). */
-@Composable
-private fun SplashScreen() {
-    val alpha = remember { androidx.compose.animation.core.Animatable(0f) }
-    LaunchedEffect(Unit) { alpha.animateTo(1f, androidx.compose.animation.core.tween(450)) }
-    Box(
-        modifier = Modifier.fillMaxSize().background(KiroBackground),
-        contentAlignment = Alignment.Center,
-    ) {
-        androidx.compose.foundation.Image(
-            painter = androidx.compose.ui.res.painterResource(R.drawable.ic_kiro_logo),
-            contentDescription = "Kiro",
-            modifier = Modifier.width(112.dp).graphicsLayer { this.alpha = alpha.value },
-        )
     }
 }
 

@@ -35,14 +35,17 @@ internal class CaptionRenderers(context: Context) : DefaultRenderersFactory(cont
     }
 }
 
-/** Preserve inline italics before the SSA/SubRip parsers strip override blocks.
- * Pass bytes through unchanged for all other formats and non-UTF-8 files. */
+/** Embedded streams keep their decoder and initialization data. External files
+ * get a fresh parser for their detected content, including extensionless URLs. */
 internal class CaptionParsers(
+    private val onFailure: (String) -> Unit,
     private val standard: SubtitleParser.Factory = DefaultSubtitleParserFactory(),
 ) : SubtitleParser.Factory by standard {
     override fun create(format: Format): SubtitleParser {
         val parser = standard.create(format)
-        if (format.sampleMimeType != MimeTypes.TEXT_SSA && format.sampleMimeType != MimeTypes.APPLICATION_SUBRIP) return parser
+        val id = format.id.orEmpty()
+        val external = id.startsWith(CaptionSources.PREFIX)
+        if (!external && format.sampleMimeType != MimeTypes.TEXT_SSA && format.sampleMimeType != MimeTypes.APPLICATION_SUBRIP) return parser
         return object : SubtitleParser by parser {
             override fun parse(data: ByteArray, options: SubtitleParser.OutputOptions, output: Consumer<CuesWithTiming>) {
                 parse(data, 0, data.size, options, output)
@@ -52,15 +55,40 @@ internal class CaptionParsers(
                 data: ByteArray, offset: Int, length: Int,
                 options: SubtitleParser.OutputOptions, output: Consumer<CuesWithTiming>,
             ) {
-                val original = String(data, offset, length, Charsets.UTF_8)
-                if ('\uFFFD' in original || "{\\i" !in original) {
-                    parser.parse(data, offset, length, options, output)
+                if (!external) {
+                    val marked = markItalics(data, offset, length)
+                    if (marked == null) parser.parse(data, offset, length, options, output)
+                    else parser.parse(marked, 0, marked.size, options, output)
                     return
                 }
-                val marked = original.replace("{\\i1}", "\uE000").replace("{\\i0}", "\uE001")
-                    .toByteArray(Charsets.UTF_8)
-                parser.parse(marked, 0, marked.size, options, output)
+                val file = if (offset == 0 && length == data.size) data else data.copyOfRange(offset, offset + length)
+                val mime = com.biaruuu.kiro.data.stream.CaptionFiles.mime(file)
+                val body = if (mime == MimeTypes.APPLICATION_TTML) file else markItalics(file, 0, file.size) ?: file
+                var emitted = false
+                try {
+                    val decoder = standard.create(format.buildUpon().setSampleMimeType(mime).build())
+                    decoder.parse(body, 0, body.size, options, Consumer { sample ->
+                        if (sample.cues.isNotEmpty()) emitted = true
+                        output.accept(sample)
+                    })
+                } catch (_: RuntimeException) {
+                    // Keep any cues successfully decoded before a malformed block.
+                }
+                if (!emitted) onFailure(id)
             }
         }
     }
+
+    private fun markItalics(data: ByteArray, offset: Int, length: Int): ByteArray? {
+        val text = String(data, offset, length, Charsets.UTF_8)
+        if ('\uFFFD' in text || "\\i" !in text) return null
+        return overrides.replace(text) { block ->
+            val flag = italic.findAll(block.value).lastOrNull() ?: return@replace block.value
+            val keep = italic.replace(block.value, "").removeSurrounding("{", "}")
+            (if (keep.isEmpty()) "" else "{$keep}") + if (flag.groupValues[1] == "1") "\uE000" else "\uE001"
+        }.toByteArray()
+    }
+
+    private val overrides = Regex("""\{\\[^{}\r\n]{1,512}\}""")
+    private val italic = Regex("""\\i([01])(?=\\|\})""")
 }

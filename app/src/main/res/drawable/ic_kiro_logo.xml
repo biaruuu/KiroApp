@@ -1,36 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="32dp"
-    android:height="32dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <path
-        android:pathData="M54,0 A54,54 0 1,1 54,108 A54,54 0 1,1 54,0 Z"
-        android:fillColor="#FF3D8BFF" />
-    <group android:translateX="-3" android:translateY="-1">
-    <path
-        android:pathData="M40,33 L40,75"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="10"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:pathData="M68,33 L42,56"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="10"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:pathData="M46,54 L63,70"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="10"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:pathData="M62,61 L62,81 L80,71 Z"
-        android:fillColor="#FFFFFFFF"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="4"
-        android:strokeLineJoin="round" />
+    android:width="288dp" android:height="288dp"
+    android:viewportWidth="100" android:viewportHeight="100">
+    <group android:pivotX="50" android:pivotY="50"
+        android:scaleX="0.388889" android:scaleY="0.388889">
+        <path android:fillColor="@color/kiro_icon_blue" android:fillType="evenOdd"
+            android:pathData="@string/kiro_cat_path" />
     </group>
 </vector>

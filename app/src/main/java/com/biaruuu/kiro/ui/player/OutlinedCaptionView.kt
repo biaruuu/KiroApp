@@ -14,7 +14,6 @@ import android.text.Layout
 import android.text.SpannableStringBuilder
 import android.text.StaticLayout
 import android.text.TextPaint
-import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.text.style.UnderlineSpan
 import android.util.AttributeSet
@@ -27,7 +26,7 @@ import androidx.media3.ui.CaptionStyleCompat
  * black outline (stroke drawn first, fill on top), centered, balanced line breaks, sitting just above
  * the bottom of the video. Media3's own SubtitleView can only draw a ~1dp outline, so this replaces it.
  *
- * Italic lines (<i> in the subtitle file) stay italic; sizes, fonts and backgrounds from the file are ignored.
+ * Follow-track mode preserves inline emphasis. Bitmap subtitles use Media3's own layout.
  */
 class OutlinedCaptionView @JvmOverloads constructor(
     context: Context,
@@ -35,11 +34,14 @@ class OutlinedCaptionView @JvmOverloads constructor(
 ) : View(context, attrs) {
 
     private class Block(val fill: StaticLayout, val stroke: StaticLayout, val x: Float, val y: Float)
-    private class Italic(private val face: Typeface) : MetricAffectingSpan() {
-        override fun updateMeasureState(p: TextPaint) { p.typeface = face }
-        override fun updateDrawState(tp: TextPaint) { tp.typeface = face }
+    private class Italic(private val face: Typeface?) : MetricAffectingSpan() {
+        override fun updateMeasureState(p: TextPaint) {
+            if (face != null) p.typeface = face else p.textSkewX = -.20f
+        }
+        override fun updateDrawState(tp: TextPaint) = updateMeasureState(tp)
     }
 
+    internal var bitmapLayer: androidx.media3.ui.SubtitleView? = null
     private var cues: List<Cue> = emptyList()
     private var blocks: List<Block> = emptyList()
     private var textSizePx = 40f
@@ -70,6 +72,7 @@ class OutlinedCaptionView @JvmOverloads constructor(
     fun setCues(newCues: List<Cue>) {
         if (cues == newCues) return
         cues = newCues
+        bitmapLayer?.setCues(cues.filter { it.bitmap != null })
         rebuild()
     }
 
@@ -86,8 +89,11 @@ class OutlinedCaptionView @JvmOverloads constructor(
         italicFace = SubtitleOptions.italicTypeface(context, style.font)
         edgeType = SubtitleOptions.edges[style.edge].second
         boxColor = SubtitleOptions.backgrounds[style.background].second
-        fillPaint.typeface = SubtitleOptions.typeface(context, style.font)
+        val face = SubtitleOptions.typeface(context, style.font)
+        fillPaint.typeface = if (style.italic) italicFace ?: face else face
+        fillPaint.textSkewX = if (style.italic && italicFace == null) -.20f else 0f
         strokePaint.typeface = fillPaint.typeface
+        strokePaint.textSkewX = fillPaint.textSkewX
         applySize()
         rebuild()
     }
@@ -95,11 +101,15 @@ class OutlinedCaptionView @JvmOverloads constructor(
     private fun applySize() {
         val style = options ?: return
         val scale = SubtitleOptions.sizes[style.size].second / 18f
-        val size = height * SubtitleOptions.HEIGHT_FRACTION * scale
+        val size = minOf(height.toFloat(), width * .75f) * SubtitleOptions.HEIGHT_FRACTION *
+            scale * SubtitleOptions.opticalScale(style.font)
         textSizePx = size
         fillPaint.textSize = size
         strokePaint.textSize = size
         strokePaint.strokeWidth = size * style.strokePercent / 100f
+        if (edgeType == CaptionStyleCompat.EDGE_TYPE_OUTLINE && size > 0f) {
+            strokePaint.setShadowLayer(size * .045f, size * .025f, size * .055f, Color.argb(205, 0, 0, 0))
+        } else strokePaint.clearShadowLayer()
         if (edgeType == CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW) {
             fillPaint.setShadowLayer(size * 0.10f, size * 0.04f, size * 0.06f, Color.argb(0xD9, 0, 0, 0))
         } else {
@@ -138,14 +148,10 @@ class OutlinedCaptionView @JvmOverloads constructor(
             if (text.isBlank()) continue
             val widthFraction = if (cue.size in .1f..1f) minOf(.92f, cue.size) else .92f
             val w = (width * widthFraction).toInt().coerceAtLeast(1)
-            val strokeText = SpannableStringBuilder(text)
-            for (span in strokeText.getSpans(0, text.length, ForegroundColorSpan::class.java)) {
-                strokeText.removeSpan(span)
-            }
             val alignment = if (cue.position != Cue.DIMEN_UNSET) cue.textAlignment ?: Layout.Alignment.ALIGN_CENTER
                 else Layout.Alignment.ALIGN_CENTER
             val fill = layoutOf(text, fillPaint, w, alignment)
-            val stroke = layoutOf(strokeText, strokePaint, w, alignment)
+            val stroke = layoutOf(text, strokePaint, w, alignment)
             val x = if (cue.position == Cue.DIMEN_UNSET) (width - w) / 2f else
                 (cue.position * width - w * anchor(cue.positionAnchor, .5f)).coerceIn(0f, (width - w).toFloat())
             val fractional = cue.lineType == Cue.LINE_TYPE_FRACTION && cue.line != Cue.DIMEN_UNSET
@@ -194,11 +200,13 @@ class OutlinedCaptionView @JvmOverloads constructor(
         val italic = italicFace
         for (span in out.getSpans(0, out.length, Any::class.java)) {
             when {
-                span is StyleSpan && italic != null && span.style and Typeface.ITALIC != 0 -> {
-                    out.setSpan(Italic(italic), out.getSpanStart(span), out.getSpanEnd(span), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                span is StyleSpan && span.style and Typeface.ITALIC != 0 -> {
+                    if (options?.italic != true) {
+                        out.setSpan(Italic(italic), out.getSpanStart(span), out.getSpanEnd(span), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
                     out.removeSpan(span)
                 }
-                span !is StyleSpan && span !is UnderlineSpan && span !is ForegroundColorSpan -> out.removeSpan(span)
+                span !is UnderlineSpan && (span !is StyleSpan || options?.italic == true) -> out.removeSpan(span)
             }
         }
         var end = out.length
@@ -213,7 +221,7 @@ class OutlinedCaptionView @JvmOverloads constructor(
     private fun layoutOf(text: CharSequence, paint: TextPaint, width: Int, alignment: Layout.Alignment): StaticLayout =
         StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
             .setAlignment(alignment)
-            .setLineSpacing(textSizePx * 1.12f - (paint.descent() - paint.ascent()), 1f)
+            .setLineSpacing(textSizePx * 1.14f - (paint.descent() - paint.ascent()), 1f)
             .setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED) // two even lines, like the reference
             .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
             .setIncludePad(false)
@@ -259,11 +267,13 @@ fun androidx.media3.ui.PlayerView.kiroCaptions(): OutlinedCaptionView {
     val view = OutlinedCaptionView(context).apply { tag = CAPTION_TAG }
     val own = subtitleView
     val parent = videoSurfaceView?.parent as? android.view.ViewGroup ?: own?.parent as? android.view.ViewGroup
-    if (parent != null) {
-        parent.addView(view, android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT))
-    } else {
-        overlayFrameLayout?.addView(view, android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT))
+    val frame = parent ?: overlayFrameLayout ?: return view
+    // PlayerView updates its internal SubtitleView with every cue. A separate layer
+    // avoids double text while preserving bitmap dimensions and authored positions.
+    view.bitmapLayer = androidx.media3.ui.SubtitleView(context).also {
+        frame.addView(it, android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
     }
+    frame.addView(view, android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
     own?.visibility = View.GONE
     return view
 }

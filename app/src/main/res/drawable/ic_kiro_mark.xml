@@ -1,6 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp" android:height="24dp" android:viewportWidth="48" android:viewportHeight="48">
-    <path android:fillColor="#FFFFFFFF" android:pathData="M0,0h12v48H0z"/>
-    <path android:fillColor="#FFFFFFFF" android:pathData="M12,25L32,0h15L22,31z"/>
-    <path android:fillColor="#FFFFFFFF" android:pathData="M18,24l30,24H33L12,31z"/>
+    android:width="32dp" android:height="32dp"
+    android:viewportWidth="100" android:viewportHeight="100">
+    <group android:pivotX="50" android:pivotY="50"
+        android:scaleX="1" android:scaleY="1">
+        <path android:fillColor="@color/kiro_icon_blue" android:fillType="evenOdd"
+            android:pathData="@string/kiro_cat_path" />
+    </group>
 </vector>

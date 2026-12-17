@@ -1,3 +1,11 @@
+## [1.0.78]
+
+- Kiro has a new blue cat logo and a short animated wink during startup. The app loads behind it.
+- Updated player captions with white italic dialogue, rounded black outlines and closer line spacing. Choose Trebuchet MS, Satoshi, Roboto or another installed player font. Choose Follow track to keep italics only where the subtitle file requests them.
+- Caption files load alongside video. The player retries temporary failures and looks for another track in the same language when available.
+- Added native C++ timestamp handling for WebVTT, SRT, SBV and timed LRC. Improved detection of ASS, SSA and TTML, offline subtitle saves and display of embedded bitmap captions.
+- Prerelease awaiting device testing.
+
 ## [1.0.77]
 
 - New Search page: a flat search bar with a back arrow, and recent searches as chips you can remove one by one or clear.

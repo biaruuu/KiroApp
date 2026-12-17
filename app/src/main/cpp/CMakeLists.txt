@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(kiro_captions LANGUAGES CXX)
+add_library(kiro_captions SHARED captions.cpp)
+target_compile_features(kiro_captions PRIVATE cxx_std_17)
+target_link_options(kiro_captions PRIVATE "-Wl,-z,max-page-size=16384")

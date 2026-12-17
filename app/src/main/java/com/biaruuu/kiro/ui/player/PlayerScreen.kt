@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.widget.Toast
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -115,6 +114,7 @@ import com.biaruuu.kiro.ui.detail.DetailViewModel
 import com.biaruuu.kiro.ui.detail.releasedEpisodes
 import com.biaruuu.kiro.ui.theme.KiroAccent
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 private val PanelBackground = Color(0xFF18181B)
@@ -213,6 +213,7 @@ private fun PlaybackSession(
     val wifiOnly = !viewer.cellular
     val networkAllowed = !wifiOnly || unmeteredTransport(context)
     val captionRenderers = remember { CaptionRenderers(context) }
+    val captionSources = remember { CaptionSources(context, Downloads.dataSourceFactory(context)) }
 
     val exo = remember {
         // Phone decoders first; the bundled FFmpeg decoders only step in for audio the phone
@@ -246,8 +247,8 @@ private fun PlaybackSession(
             .setTrackSelector(selector)
             .setLoadControl(load)
             .setBandwidthMeter(meter)
-            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(Downloads.dataSourceFactory(context))
-                .setSubtitleParserFactory(CaptionParsers()))
+            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(captionSources)
+                .setSubtitleParserFactory(CaptionParsers(captionSources::failure)))
             .build()
     }
     LaunchedEffect(viewer.ad,viewer.cc) {
@@ -696,13 +697,14 @@ private fun PlaybackSession(
     LaunchedEffect(sources, sourceIndex) {
         val source = sources.getOrNull(sourceIndex) ?: return@LaunchedEffect
         if (!networkAllowed && Downloads.item(animeId,current)?.completed != true) return@LaunchedEffect
-        val subtitles = source.subtitles.mapIndexed { i, t ->
-            MediaItem.SubtitleConfiguration.Builder(Uri.parse(t.url))
-                .setMimeType(t.mimeType)
-                .setLanguage(t.language)
-                .setLabel(t.label)
-                .setSelectionFlags(if (i == 0) C.SELECTION_FLAG_DEFAULT else 0)
-                .build()
+        val subtitles = captionSources.configure(source)
+        val preference = com.biaruuu.kiro.data.AppSettings.subtitlePref(context)
+        if (preference != "off" && source.subtitles.isNotEmpty()) {
+            // Overlap the likely first track with video preparation. The loader
+            // joins the same request through CaptionFiles if it gets there first.
+            launch(kotlinx.coroutines.Dispatchers.IO) {
+                captionSources.warm(source, preference)
+            }
         }
         // Some servers only answer with their own Referer / Origin; the player adds them.
         com.biaruuu.kiro.data.stream.StreamHeaders.activate(com.biaruuu.kiro.data.stream.StreamHeaders.Slot.Playback, source.url, source.headers)
@@ -713,6 +715,7 @@ private fun PlaybackSession(
         applyQuality(exo, quality)
         // A stream that carries both Japanese and English audio plays the language this source stands for.
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
             .setPreferredAudioLanguage(
                 when (audioLanguage(source)) { "Japanese" -> "ja"; "English" -> "en"; else -> null },
             ).build()
@@ -794,6 +797,8 @@ private fun PlaybackSession(
             edge = partyHostStyle.subEdge.coerceIn(0, SubtitleOptions.edges.lastIndex),
             fade = subStyle.fade,
             outline = subStyle.outline,
+            italic = subStyle.italic,
+            delayMs = subStyle.delayMs,
         )
     } else subStyle
     LaunchedEffect(playerView, shownSubStyle) {
@@ -815,22 +820,46 @@ private fun PlaybackSession(
         androidx.compose.runtime.snapshotFlow { controlInset.value }.collect { captions.setControlHeight(it) }
     }
 
-    // Fade each new caption line in.
+    // A broken external file should never trigger video failover. Try a supported
+    // alternative in the same language, leaving the user's saved preference alone.
+    val failedCaptions by captionSources.failed.collectAsStateWithLifecycle()
+    LaunchedEffect(failedCaptions, tracks) {
+        if (failedCaptions.isEmpty()) return@LaunchedEffect
+        val active = exo.currentTracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
+        val choices = active.flatMap { group ->
+            (0 until group.length).filter { group.isTrackSupported(it) }.map { group to it }
+        }
+        val (group, index) = choices.firstOrNull { (g, i) ->
+            g.isTrackSelected(i) && g.getTrackFormat(i).id.orEmpty() in failedCaptions
+        } ?: return@LaunchedEffect
+        val lang = group.getTrackFormat(index).language?.substringBefore('-')
+        val alternate = choices.firstOrNull { (g, i) ->
+            val fmt = g.getTrackFormat(i)
+            !lang.isNullOrBlank() && lang != "und" && fmt.language?.substringBefore('-') == lang &&
+                fmt.id.orEmpty() !in failedCaptions && !g.isTrackSelected(i)
+        }
+        if (alternate != null) {
+            exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                .setOverrideForType(TrackSelectionOverride(alternate.first.mediaTrackGroup, alternate.second))
+                .build()
+        } else {
+            Toast.makeText(context, "Captions unavailable. Try another track or source.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // Deliver cues immediately on the player clock, including after a view reattachment.
     DisposableEffect(exo, playerView, shownSubStyle.fade) {
         val view = playerView?.kiroCaptions()
         view?.setCues(exo.currentCues.cues)
-        var last = ""
         val fadeListener = object : Player.Listener {
             override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) {
                 if (view == null) return
                 view.setCues(cueGroup.cues)
-                val text = cueGroup.cues.joinToString("\n") { it.text?.toString().orEmpty() }
-                if (text.isNotEmpty() && text != last && shownSubStyle.fade) {
+                if (shownSubStyle.fade && cueGroup.cues.isNotEmpty()) {
                     view.animate().cancel()
-                    view.alpha = 0.35f
-                    view.animate().alpha(1f).setDuration(90).start()
+                    view.alpha = 0.8f
+                    view.animate().alpha(1f).setDuration(60).start()
                 }
-                last = text
             }
         }
         exo.addListener(fadeListener)
@@ -2329,6 +2358,7 @@ private fun TracksDialog(
                                             ctx, c.group.getTrackFormat(c.index).language ?: "",
                                         )
                                         params.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                                        params.setPreferredTextLanguage(c.group.getTrackFormat(c.index).language)
                                         params.setOverrideForType(TrackSelectionOverride(c.group.mediaTrackGroup, c.index))
                                     }
                                 }
@@ -2440,10 +2470,16 @@ private fun SubtitleStylePanel(style: SubtitleStyle, onChange: (SubtitleStyle) -
             }
         }
 
+        item { SectionLabel("Dialogue") }
+        item {
+            Chips(listOf("Italic", "Follow track"), if (style.italic) 0 else 1) {
+                onChange(style.copy(italic = it == 0))
+            }
+        }
         item { SectionLabel("Size") }
         item { Chips(SubtitleOptions.sizes.map { it.first }, style.size) { onChange(style.copy(size = it)) } }
         item {
-            val presets = listOf(12, 18, 22)
+            val presets = listOf(12, 20, 26)
             SectionLabel("Outline thickness · ${style.strokePercent}%")
             Chips(listOf("Thin", "Medium", "Thick", "Custom"),
                 presets.indexOf(style.strokePercent).takeIf { it >= 0 } ?: 3) {
@@ -2546,7 +2582,7 @@ private fun encodeSrc(s: com.biaruuu.kiro.data.stream.StreamSource): String {
     o.put("hd", org.json.JSONObject(s.headers as Map<*, *>))
     val st = org.json.JSONArray()
     for (t in s.subtitles) {
-        val u = com.biaruuu.kiro.data.stream.StreamResolver.SUB_ORIGIN[t.url] ?: t.url
+        val u = t.url
         if (u.startsWith("http")) st.put(org.json.JSONObject().put("u", u).put("l", t.label).put("g", t.language).put("m", t.mimeType))
     }
     o.put("st", st)
@@ -2584,7 +2620,7 @@ private fun CaptionPreview(style: SubtitleStyle) {
             modifier = Modifier.fillMaxSize(),
             factory = { ctx -> OutlinedCaptionView(ctx).apply {
                 setCues(listOf(androidx.media3.common.text.Cue.Builder()
-                    .setText("Regular dialogue\n<i>Italic dialogue</i>").build()))
+                    .setText("Can you hear me?\n<i>I'm right here.</i>").build()))
             } },
             update = { v -> v.applyKiroStyle(v.context, style) },
         )

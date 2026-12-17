@@ -26,9 +26,10 @@ data class SubtitleStyle(
     val fade: Boolean = false,
     /** Index into [SubtitleOptions.outlineColors]: Black or Navy. */
     val outline: Int = 0,
-    val strokePercent: Int = 18,
-    val bottomPermille: Int = 55,
+    val strokePercent: Int = 20,
+    val bottomPermille: Int = 45,
     val delayMs: Int = 0,
+    val italic: Boolean = true,
 )
 
 object SubtitleOptions {
@@ -57,7 +58,14 @@ object SubtitleOptions {
     /** Same four sizes as before: Small, Medium, Large, Extra Large. */
     val sizes = listOf("Small" to 14f, "Medium" to 18f, "Large" to 24f, "Extra Large" to 30f)
 
-    const val HEIGHT_FRACTION = 0.059f
+    // At 415px picture height the 15.63em reference line occupies about 370px.
+    const val HEIGHT_FRACTION = 0.057f
+
+    fun opticalScale(font: String): Float = when (font) {
+        "Satoshi" -> .97f
+        "Roboto" -> 1.01f
+        else -> 1f
+    }
 
     val backgrounds = listOf(
         "Transparent" to Color.TRANSPARENT,
@@ -97,7 +105,8 @@ object SubtitleOptions {
     fun typeface(context: Context, font: String): Typeface = cache.getOrPut(font) {
         when (font) {
             "Roboto" ->
-                if (Build.VERSION.SDK_INT >= 28) Typeface.create(Typeface.SANS_SERIF, 500, false) else Typeface.SANS_SERIF
+                if (Build.VERSION.SDK_INT >= 28) Typeface.create(Typeface.SANS_SERIF, 500, false)
+                else Typeface.create("sans-serif-medium", Typeface.NORMAL)
             else -> faces[font]?.let { face ->
                 try {
                     val builder = Typeface.Builder(context.assets, face.asset!!)
@@ -119,6 +128,9 @@ object SubtitleStyleStore {
         val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val size = p.getInt("sub_size_idx", 1).coerceIn(0, SubtitleOptions.sizes.lastIndex)
         val fade = p.getBoolean("sub_fade", false)
+        val legacy = p.getInt("sub_style_ver", 0) < 3
+        val stroke = p.getInt("sub_stroke_percent", 20).coerceIn(8, 32)
+        val bottom = p.getInt("sub_bottom_permille", 45).coerceIn(20, 400)
 
         val font = p.getString("sub_font_name", SubtitleOptions.DEFAULT_FONT)
             ?.takeIf { it in SubtitleOptions.fonts } ?: SubtitleOptions.DEFAULT_FONT
@@ -128,8 +140,9 @@ object SubtitleStyleStore {
             background = p.getInt("sub_bg_idx", SubtitleOptions.NO_BOX).coerceIn(0, SubtitleOptions.backgrounds.lastIndex),
             edge = p.getInt("sub_edge_idx", SubtitleOptions.OUTLINE).coerceIn(0, SubtitleOptions.edges.lastIndex),
             fade = fade,
-            strokePercent = p.getInt("sub_stroke_percent", 18).coerceIn(8, 32),
-            bottomPermille = p.getInt("sub_bottom_permille", 55).coerceIn(20, 400),
+            strokePercent = if (legacy && stroke == 18) 20 else stroke,
+            bottomPermille = if (legacy && bottom == 55) 45 else bottom,
+            italic = p.getBoolean("sub_italic", true),
             delayMs = p.getInt("sub_delay_ms", 0).coerceIn(-5000, 5000),
             outline = p.getInt("sub_outline_idx", 0).coerceIn(0, SubtitleOptions.outlineColors.lastIndex),
         )
@@ -143,7 +156,8 @@ object SubtitleStyleStore {
             .putInt("sub_edge_idx", style.edge)
             .putBoolean("sub_fade", style.fade)
             .putInt("sub_outline_idx", style.outline)
-            .putInt("sub_style_ver", 2)
+            .putInt("sub_style_ver", 3)
+            .putBoolean("sub_italic", style.italic)
             .putInt("sub_stroke_percent", style.strokePercent)
             .putInt("sub_bottom_permille", style.bottomPermille)
             .putInt("sub_delay_ms", style.delayMs)

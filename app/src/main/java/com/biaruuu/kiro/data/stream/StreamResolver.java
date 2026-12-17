@@ -42,27 +42,14 @@ public final class StreamResolver {
     private static final class Cached {
         final long at;
         final List<StreamSource> sources;
-        final boolean captionsReady;
 
-        Cached(long at, List<StreamSource> sources, boolean captionsReady) {
-            this.captionsReady = captionsReady;
+        Cached(long at, List<StreamSource> sources) {
             this.at = at;
             this.sources = sources;
         }
     }
 
     private static final java.util.concurrent.ConcurrentHashMap<String, Cached> CACHE = new java.util.concurrent.ConcurrentHashMap<>();
-
-    private static boolean filesStillThere(List<StreamSource> list) {
-        for (StreamSource s : list) {
-            for (SubtitleTrack t : s.getSubtitles()) {
-                if (t.getUrl().startsWith("file:") && !new java.io.File(android.net.Uri.parse(t.getUrl()).getPath()).exists()) {
-                    return false;
-                }
-            }
-        }
-        return true;
-    }
 
     private static String key(StreamRequest r) {
         return r.getAnimeId() + ":" + r.getEpisode();
@@ -89,31 +76,20 @@ public final class StreamResolver {
             @NonNull java.util.function.Consumer<List<StreamSource>> onVerified,
             @NonNull AniListApi.Callback<List<StreamSource>> callback) {
         final AtomicBoolean cancelled = new AtomicBoolean(false);
-        final Context app = context.getApplicationContext();
         Future<?> task = POOL.submit(() -> {
             try {
                 String cacheKey = request.isWaitForDubs() ? thoroughKey(request) : key(request);
                 Cached hit = CACHE.get(cacheKey);
-                if (hit != null && System.currentTimeMillis() - hit.at < CACHE_TTL_MS && filesStillThere(hit.sources)) {
-                    if (!languagesOnly && !hit.captionsReady) {
-                        List<StreamSource> prepared = new ArrayList<>(hit.sources);
-                        prefetchSubtitles(app, prepared);
-                        Cached ready = new Cached(hit.at, prepared, true);
-                        CACHE.replace(cacheKey, hit, ready);
-                        hit = ready;
-                    }
+                if (hit != null && System.currentTimeMillis() - hit.at < CACHE_TTL_MS) {
                     if (!cancelled.get()) callback.onSuccess(hit.sources);
                     return;
                 }
                 List<StreamSource> ranked = run(request, onVerified);
                 if (cancelled.get()) return;
                 if (!ranked.isEmpty()) {
-                    // Details needs track metadata, not the contents of caption files.
-                    // Keep the ranked sources warm for playback, which still prepares captions.
-                    if (!languagesOnly) prefetchSubtitles(app, ranked);
-                    Cached fresh = new Cached(System.currentTimeMillis(), ranked, !languagesOnly);
-                    CACHE.compute(key(request), (k, prior) -> languagesOnly && prior != null &&
-                            prior.captionsReady && fresh.at - prior.at < CACHE_TTL_MS ? prior : fresh);
+                    // Caption files load independently on the player's text loaders.
+                    Cached fresh = new Cached(System.currentTimeMillis(), ranked);
+                    CACHE.put(key(request), fresh);
                     if (request.isWaitForDubs()) CACHE.put(thoroughKey(request), fresh);
                 }
                 if (!cancelled.get()) callback.onSuccess(ranked);
@@ -276,122 +252,15 @@ public final class StreamResolver {
         return ranked;
     }
 
-    /**
-     * English and Japanese caption files of the first few streams are downloaded before the picture starts,
-     * so captions are on screen from the first second (a file on the phone, nothing to wait for) instead of
-     * being fetched from another server after play begins.
-     */
-    private static void prefetchSubtitles(Context context, List<StreamSource> ranked) {
-        java.io.File dir = new java.io.File(context.getCacheDir(), "subs");
-        dir.mkdirs();
-        int limit = Math.min(ranked.size(), 3);
-        List<Callable<Object[]>> jobs = new ArrayList<>();
-        for (int i = 0; i < limit; i++) {
-            final StreamSource src = ranked.get(i);
-            List<SubtitleTrack> tracks = src.getSubtitles();
-            for (int j = 0; j < tracks.size(); j++) {
-                final SubtitleTrack t = tracks.get(j);
-                String lang = t.getLanguage().toLowerCase(java.util.Locale.ROOT);
-                String label = t.getLabel().toLowerCase(java.util.Locale.ROOT);
-                boolean wanted = lang.startsWith("en") || lang.startsWith("ja") || label.startsWith("english") || label.startsWith("japanese");
-                if (!wanted) {
-                    continue;
-                }
-                final int si = i;
-                final int ti = j;
-                jobs.add(() -> new Object[]{si, ti, fetchSubtitle(dir, src, t)});
-            }
-        }
-        if (jobs.isEmpty()) {
-            return;
-        }
-        List<List<SubtitleTrack>> next = new ArrayList<>();
-        for (int i = 0; i < limit; i++) {
-            next.add(new ArrayList<>(ranked.get(i).getSubtitles()));
-        }
-        try {
-            for (Future<Object[]> f : POOL.invokeAll(jobs, 5, TimeUnit.SECONDS)) {
-                try {
-                    Object[] r = f.get();
-                    next.get((Integer) r[0]).set((Integer) r[1], (SubtitleTrack) r[2]);
-                } catch (Exception ignored) {
-                    // Not fetched in time: that track stays a normal address.
-                }
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-        for (int i = 0; i < limit; i++) {
-            ranked.set(i, ranked.get(i).withSubtitles(next.get(i)));
-        }
-    }
-
-    /** Cached caption file address -> the address it came from (so a host can share it with guests). */
-    public static final java.util.concurrent.ConcurrentHashMap<String, String> SUB_ORIGIN = new java.util.concurrent.ConcurrentHashMap<>();
-
-    private static SubtitleTrack fetchSubtitle(java.io.File dir, StreamSource src, SubtitleTrack t) {
-        String url = t.getUrl();
-        if (!url.startsWith("http")) {
-            return t;
-        }
-        String ext = t.getMimeType().contains("vtt") ? ".vtt" : ".srt";
-        java.io.File f = new java.io.File(dir, Integer.toHexString(url.hashCode()) + ext);
-        try {
-            if (!f.exists() || f.length() == 0) {
-                OkHttpClient client = HttpClientProvider.get().newBuilder().callTimeout(4, TimeUnit.SECONDS).build();
-                Request.Builder rb = new Request.Builder().url(url);
-                for (java.util.Map.Entry<String, String> h : src.getHeaders().entrySet()) {
-                    rb.header(h.getKey(), h.getValue());
-                }
-                try (Response r = client.newCall(rb.build()).execute()) {
-                    if (!r.isSuccessful() || r.body() == null) {
-                        return t;
-                    }
-                    byte[] b = r.body().bytes();
-                    if (b.length == 0 || b.length > 3_000_000) {
-                        return t;
-                    }
-                    String head = new String(b, 0, Math.min(b.length, 64), java.nio.charset.StandardCharsets.UTF_8).trim().toLowerCase(java.util.Locale.ROOT);
-                    if (head.startsWith("<")) {
-                        return t; // a web page, not captions
-                    }
-                    java.io.FileOutputStream out = new java.io.FileOutputStream(f);
-                    try {
-                        out.write(b);
-                    } finally {
-                        out.close();
-                    }
-                }
-            }
-            String local = android.net.Uri.fromFile(f).toString();
-            SUB_ORIGIN.put(local, url);
-            return new SubtitleTrack(local, t.getLabel(), t.getLanguage(), t.getMimeType());
-        } catch (Exception e) {
-            return t;
-        }
-    }
-
-    /**
-     * English captions that providers attach to a dub are the subbed episode's script (different words,
-     * sometimes different timing from what the actors say), so they are dropped. Captions that say
-     * they belong to the dub (CC / SDH) and captions in other languages stay. The Filipino dub brings its own.
-     */
-    private static StreamSource dubCaptions(StreamSource s) {
-        if (s.getProviderName().startsWith("Filipino") || s.getSubtitles().isEmpty()) {
-            return s;
-        }
-        List<SubtitleTrack> keep = new ArrayList<>();
-        for (SubtitleTrack t : s.getSubtitles()) {
+    // Prefer dub-specific scripts. Keep regular English available for manual selection.
+    private static StreamSource dubCaptions(StreamSource source) {
+        List<SubtitleTrack> tracks = new ArrayList<>(source.getSubtitles());
+        tracks.sort(java.util.Comparator.comparingInt(t -> {
             String label = t.getLabel().toLowerCase(java.util.Locale.ROOT);
-            boolean english = t.getLanguage().toLowerCase(java.util.Locale.ROOT).startsWith("en") || label.startsWith("english");
-            boolean forDub = label.contains("cc") || label.contains("sdh") || label.contains("dub") || label.contains("closed");
-            if (!english || forDub) {
-                keep.add(t);
-            }
-        }
-        return keep.size() == s.getSubtitles().size() ? s : s.withSubtitles(keep);
+            return label.contains("cc") || label.contains("sdh") || label.contains("closed") || label.contains("dub") ? 0 : 1;
+        }));
+        return source.withSubtitles(tracks);
     }
-
     /** Time to the first byte. Local files count as instant; unreachable addresses return null. */
     private static StreamSource probe(StreamSource source) throws Exception {
         if (source.getLatencyMs() >= 0) {

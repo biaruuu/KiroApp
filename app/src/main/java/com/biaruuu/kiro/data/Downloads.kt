@@ -27,7 +27,6 @@ import com.biaruuu.kiro.data.stream.StreamSource
 import com.biaruuu.kiro.data.stream.SubtitleTrack
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -546,15 +545,17 @@ object Downloads {
             val saved = JSONArray()
             source.subtitles.forEachIndexed { i, t ->
                 try {
-                    val ext = if (t.mimeType.contains("vtt", true)) "vtt" else "srt"
+                    val data = com.biaruuu.kiro.data.stream.CaptionFiles.load(t.url, hdrs, dir) ?: return@forEachIndexed
+                    val mime = com.biaruuu.kiro.data.stream.CaptionFiles.mime(data)
+                    val ext = when (mime) {
+                        "text/vtt" -> "vtt"
+                        "text/x-ssa" -> "ass"
+                        "application/ttml+xml" -> "ttml"
+                        else -> "srt"
+                    }
                     val file = File(dir, "${id.replace(':', '_')}_$i.$ext")
-                    HttpClientProvider.get().newCall(Request.Builder().url(t.url).apply { hdrs.forEach { (k, v) -> header(k, v) } }.build()).execute().use { r ->
-                        if (!r.isSuccessful) return@use
-                        r.body?.byteStream()?.use { input -> file.outputStream().use { input.copyTo(it) } }
-                    }
-                    if (file.length() > 0) {
-                        saved.put(JSONObject().put("path", file.absolutePath).put("label", t.label).put("lang", t.language).put("mime", t.mimeType))
-                    }
+                    file.writeBytes(data)
+                    saved.put(JSONObject().put("path", file.absolutePath).put("label", t.label).put("lang", t.language).put("mime", mime))
                 } catch (_: Exception) {
                 }
             }

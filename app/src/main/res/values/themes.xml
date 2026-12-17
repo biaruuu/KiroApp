@@ -6,4 +6,7 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:colorPrimary">@color/kiro_primary</item>
     </style>
+    <style name="Theme.Kiro.Starting" parent="Theme.Kiro">
+        <item name="android:windowBackground">@drawable/kiro_starting_window</item>
+    </style>
 </resources>
