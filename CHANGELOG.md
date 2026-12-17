@@ -1,3 +1,10 @@
+## [1.0.80]
+
+- The welcome page now uses Kiro’s black background, blue actions and a dark Google button.
+- Swipe through the same featured anime as Home, with HD artwork, title logos when available, and blue progress indicators. The old illustrated poster has been removed.
+- Sign-in stays accessible without a network connection or cached artwork.
+- Prerelease awaiting device testing.
+
 ## [1.0.79]
 
 - Smart captions keep ordinary dialogue upright and honor italics from the track. Regular and Italic override the full line. Both legacy settings start in Smart because 1.0.78 saved the same flag for default and explicitly selected italics.

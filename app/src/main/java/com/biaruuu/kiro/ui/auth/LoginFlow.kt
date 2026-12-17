@@ -48,35 +48,34 @@ import kotlinx.coroutines.launch
 
 private enum class Destination { Welcome, Login, Register, Reset, Guest, Terms, Privacy }
 private val Subtext = Color(0xFFB5B6BC)
-private val Ink = Color(0xFF10151C)
-private val LinkBlue = Color(0xFF165FCA)
 
 @Composable
-private fun Brand() {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(painterResource(R.drawable.ic_kiro_mark), null, Modifier.size(40.dp), tint = KiroBlue)
-        Text("Kiro", Modifier.padding(start = 9.dp), color = KiroBlue, fontFamily = CrBrand,
-            fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold)
+internal fun Brand(modifier: Modifier = Modifier, small: Boolean = false) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(R.drawable.ic_kiro_mark), null, Modifier.size(if (small) 32.dp else 40.dp), tint = KiroBlue)
+        Text("Kiro", Modifier.padding(start = 8.dp), color = if (small) Color.White else KiroBlue, fontFamily = CrBrand,
+            fontSize = if (small) 26.sp else 34.sp, lineHeight = if (small) 32.sp else 40.sp, fontWeight = FontWeight.Bold)
     }
 }
 
 @Composable
 private fun Action(
     label: String, enabled: Boolean, loading: Boolean = false, outline: Boolean = false,
-    google: Boolean = false, light: Boolean = false, onClick: () -> Unit,
+    google: Boolean = false, onClick: () -> Unit,
 ) {
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) .976f else 1f, tween(110), label = "press")
     val fg = when {
-        !enabled && !loading -> if (light) Color.Gray else Color(0xFF96979D)
-        google -> if (light) Ink else Color.White
-        outline -> if (light) LinkBlue else KiroBlue
+        !enabled && !loading -> Color(0xFF96979D)
+        google -> Color.White
+        outline -> KiroBlue
         else -> Color.Black
     }
     val shape = RoundedCornerShape(24.dp)
     val bg = when {
-        google || outline -> Color.Transparent
+        google -> Color(0xFF242529)
+        outline -> Color.Transparent
         enabled || loading -> KiroBlue
         else -> Color(0xFF242529)
     }
@@ -106,10 +105,10 @@ private fun Link(label: String, color: Color = KiroBlue, enabled: Boolean = true
 }
 
 @Composable
-private fun Notice(message: String?, error: Boolean = true, light: Boolean = false) {
+private fun Notice(message: String?, error: Boolean = true) {
     AnimatedVisibility(message != null, enter = fadeIn(tween(160)) + expandVertically(tween(160)), exit = fadeOut(tween(140))) {
         Text(message.orEmpty(), Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            color = if (!error) Subtext else if (light) Color(0xFFA01B24) else Color(0xFFFF6262),
+            color = if (!error) Subtext else Color(0xFFFF6262),
             fontFamily = CrBody, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
     }
 }
@@ -136,10 +135,10 @@ private fun FormPage(title: String, back: () -> Unit, content: @Composable Colum
 }
 
 @Composable
-private fun LegalLinks(light: Boolean, show: (Destination) -> Unit) {
-    val color = if (light) LinkBlue else KiroBlue
+private fun LegalLinks(show: (Destination) -> Unit) {
+    val color = KiroBlue
     Column(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("By continuing, you agree to Kiro’s", color = if (light) Color(0xFF525864) else Subtext,
+        Text("By continuing, you agree to Kiro’s", color = Subtext,
             fontFamily = CrBody, fontSize = 12.sp, lineHeight = 16.sp, textAlign = TextAlign.Center)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
             listOf(Destination.Terms, Destination.Privacy).forEachIndexed { index, page ->
@@ -212,15 +211,16 @@ internal fun LoginFlow(ready: Boolean, startAtLogin: Boolean) {
         }, label = "auth") { screen ->
         when (screen) {
             Destination.Welcome -> WelcomePage(ready) {
-                Brand()
-                Spacer(Modifier.height(18.dp))
-                Action("Create Account", idle, light = true) { go(Destination.Register) }
+                Action("Create Account", idle) { go(Destination.Register) }
                 Spacer(Modifier.height(10.dp))
-                Action("Log In", idle, outline = true, light = true) { go(Destination.Login) }
-                if (google) Action("Continue with Google", idle, googleBusy, google = true, light = true) { googleLogin() }
-                Notice(error, light = true)
-                Link("BROWSE FREE", Ink, idle) { go(Destination.Guest) }
-                LegalLinks(true, ::go)
+                Action("Log In", idle, outline = true) { go(Destination.Login) }
+                if (google) {
+                    Spacer(Modifier.height(10.dp))
+                    Action("Continue with Google", idle, googleBusy, google = true) { googleLogin() }
+                }
+                Notice(error)
+                Link("BROWSE FREE", Color.White, idle) { go(Destination.Guest) }
+                LegalLinks(::go)
             }
             Destination.Terms, Destination.Privacy -> CenteredPage {
                 Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
@@ -299,7 +299,7 @@ internal fun LoginFlow(ready: Boolean, startAtLogin: Boolean) {
                     }
                     Link(if (reset) "Back to login" else if (register) "Already have an account? Log in" else "New to Kiro? Create account",
                         enabled = idle) { go(if (register || reset) Destination.Login else Destination.Register) }
-                    LegalLinks(false, ::go)
+                    LegalLinks(::go)
                 }
             }
         }

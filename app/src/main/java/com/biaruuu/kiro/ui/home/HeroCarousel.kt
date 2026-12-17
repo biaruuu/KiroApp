@@ -178,7 +178,7 @@ internal fun HeroCarousel(
                 }
             }
 
-            PagePills(
+            SpotlightPagePills(
                 count = heroes.size, progress = progress,
                 state = pagerState,
                 modifier = Modifier
@@ -191,7 +191,7 @@ internal fun HeroCarousel(
 
 /** Pager and pills share one clock, including while paused or dragged. */
 @Composable
-private fun PagePills(count: Int, state: PagerState, progress: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
+internal fun SpotlightPagePills(count: Int, state: PagerState, progress: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
                       modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     // 40 x 8 dp each; on narrow screens they shrink so all of them still fit between the gutters.
