@@ -2,6 +2,28 @@ package com.biaruuu.kiro.ui.i18n
 
 /** Filipino (Tagalog) for every fixed sentence and label in the app. */
 internal val FIL_EXACT: Map<String, String> = mapOf(
+    "Create Account" to "Gumawa ng Account", "Log In" to "Mag-log In",
+    "BROWSE FREE" to "MAG-BROWSE NANG LIBRE",
+    "Terms of Service" to "Mga Tuntunin ng Serbisyo",
+    "By continuing, you agree to Kiro’s" to "Sa pagpapatuloy, sumasang-ayon ka sa mga sumusunod ng Kiro",
+    "Show password" to "Ipakita ang password", "Hide password" to "Itago ang password",
+    "Confirm password" to "Kumpirmahin ang password", "Passwords do not match." to "Hindi magkatugma ang mga password.",
+    "Reset Password" to "I-reset ang Password", "Back to login" to "Bumalik sa pag-log in",
+    "Send reset link" to "Ipadala ang link",
+    "If this email has an account, a reset link is on its way." to "Kung may account ang email na ito, ipapadala ang link para mag-reset.",
+    "Enter your email to request a password reset link." to "Ilagay ang email mo para humiling ng link sa pag-reset ng password.",
+    "Open the verification link sent to" to "Buksan ang link na ipinadala sa",
+    "Incorrect email or password." to "Mali ang email o password.",
+    "No internet connection." to "Walang koneksyon sa internet.",
+    "Too many attempts. Please try again later." to "Masyado nang maraming pagsubok. Subukan ulit mamaya.",
+    "Google sign-in failed. Please try again." to "Hindi nakapag-log in gamit ang Google. Subukan ulit.",
+    "An account with this email already exists." to "May account na gamit ang email na ito.",
+    "Password is too weak. Use at least 6 characters." to "Mahina ang password. Gumamit ng hindi bababa sa 6 na karakter.",
+    "Unable to sign in. Check your details and try again." to "Hindi makapag-log in. Suriin ang mga detalye at subukan muli.",
+    "Dialogue" to "Diyalogo", "Smart" to "Awtomatiko", "Regular" to "Karaniwan", "Italic" to "Pahilig",
+    "Italicize only the words marked by the subtitle track." to "Ipahilig lang ang mga salitang minarkahan sa subtitle.",
+    "Keep all dialogue upright." to "Huwag ipahilig ang diyalogo.",
+    "Italicize all dialogue." to "Ipahilig ang lahat ng diyalogo.",
     // Navigation and common
     "Filipino is in beta: some text may still show in English." to "Beta pa ang Filipino: may ilang text na maaaring English pa rin.",
     "Home" to "Home", "Search" to "Hanapin", "Schedule" to "Iskedyul", "Library" to "Library", "Me" to "Ako",

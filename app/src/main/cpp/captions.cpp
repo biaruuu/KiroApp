@@ -112,7 +112,10 @@ std::string normalize(std::string text) {
             const auto space = tail.find_first_of(" \t");
             const auto to = timeMs(tail.substr(0, space));
             if (from >= 0 && to > from) {
-                if (vtt && !timed && result == "WEBVTT\n") result += '\n';
+                // Missing separator after the WebVTT header or between dialogue
+                // blocks would otherwise swallow the next timestamp as text.
+                if (vtt && !timed && result.size() >= 2 && result[result.size()-2] != '\n' &&
+                    result.find('\n') == result.size() - 1) result += '\n';
                 if (!vtt && timed && result.size() >= 2 && result[result.size() - 2] != '\n') result += '\n';
                 result += stamp(from) + " --> " + stamp(to);
                 if (space != View::npos) result.append(tail.substr(space));
@@ -130,7 +133,7 @@ std::string normalize(std::string text) {
             }
         }
         // Ignore SubRip sequence numbers only when the following line is a timestamp.
-        if (!vtt && number(line) >= 0 && rest.substr(0, rest.find('\n')).find("-->") != View::npos) continue;
+        if (!vtt && number(line) >= 0 && rest.substr(0, 32).find("-->") < rest.find('\n')) continue;
         // Leave text, VTT cue identifiers, inline styling and positioning intact.
         result.append(line);
         result += '\n';

@@ -593,6 +593,8 @@ private fun PlaybackSession(
             exo.mediaItemCount > 0 && error == null && sources.firstOrNull()?.url == Downloads.playbackSource(context,animeId,current)?.url) return@LaunchedEffect
         // Stop the old episode at once and wait a moment, so tapping Next over and over only
         // ever looks up the episode you land on (and never hammers the streaming server).
+        captionSources.cancel()
+        playerView?.kiroCaptions()?.setCues(emptyList())
         exo.stop()
         exo.clearMediaItems()
         duration = 0
@@ -699,11 +701,12 @@ private fun PlaybackSession(
         if (!networkAllowed && Downloads.item(animeId,current)?.completed != true) return@LaunchedEffect
         val subtitles = captionSources.configure(source)
         val preference = com.biaruuu.kiro.data.AppSettings.subtitlePref(context)
-        if (preference != "off" && source.subtitles.isNotEmpty()) {
+        if (preference != "off" && subtitles.isNotEmpty()) {
             // Overlap the likely first track with video preparation. The loader
             // joins the same request through CaptionFiles if it gets there first.
             launch(kotlinx.coroutines.Dispatchers.IO) {
-                captionSources.warm(source, preference)
+                val preferred = subtitles.firstOrNull { it.language == preference } ?: subtitles.first()
+                captionSources.load(preferred.uri.toString())
             }
         }
         // Some servers only answer with their own Referer / Origin; the player adds them.
@@ -797,7 +800,7 @@ private fun PlaybackSession(
             edge = partyHostStyle.subEdge.coerceIn(0, SubtitleOptions.edges.lastIndex),
             fade = subStyle.fade,
             outline = subStyle.outline,
-            italic = subStyle.italic,
+            dialogue = subStyle.dialogue,
             delayMs = subStyle.delayMs,
         )
     } else subStyle
@@ -823,7 +826,8 @@ private fun PlaybackSession(
     // A broken external file should never trigger video failover. Try a supported
     // alternative in the same language, leaving the user's saved preference alone.
     val failedCaptions by captionSources.failed.collectAsStateWithLifecycle()
-    LaunchedEffect(failedCaptions, tracks) {
+    val captionsOnline by com.biaruuu.kiro.data.Connectivity.online.collectAsStateWithLifecycle()
+    LaunchedEffect(failedCaptions, tracks, captionsOnline, playerView, shownSubStyle.delayMs) {
         if (failedCaptions.isEmpty()) return@LaunchedEffect
         val active = exo.currentTracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
         val choices = active.flatMap { group ->
@@ -843,7 +847,15 @@ private fun PlaybackSession(
                 .setOverrideForType(TrackSelectionOverride(alternate.first.mediaTrackGroup, alternate.second))
                 .build()
         } else {
-            Toast.makeText(context, "Captions unavailable. Try another track or source.", Toast.LENGTH_SHORT).show()
+            val layer = playerView?.kiroCaptions() ?: return@LaunchedEffect
+            val id = group.getTrackFormat(index).id ?: return@LaunchedEffect
+            if (captionsOnline && networkAllowed) {
+                delay(900L)
+                recoverCaptions(id, captionSources, exo, layer, shownSubStyle.delayMs)
+            }
+            if (id in captionSources.failed.value) {
+                Toast.makeText(context, "Captions unavailable. Try another track or source.", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -909,6 +921,7 @@ private fun PlaybackSession(
         exo.addListener(listener)
         onDispose {
             saveProgress()
+            captionSources.cancel()
             exo.removeListener(listener)
             exo.release()
         }
@@ -2472,9 +2485,14 @@ private fun SubtitleStylePanel(style: SubtitleStyle, onChange: (SubtitleStyle) -
 
         item { SectionLabel("Dialogue") }
         item {
-            Chips(listOf("Italic", "Follow track"), if (style.italic) 0 else 1) {
-                onChange(style.copy(italic = it == 0))
+            Chips(DialogueMode.entries.map { it.label }, style.dialogue.ordinal) {
+                onChange(style.copy(dialogue = DialogueMode.entries[it]))
             }
+            Text(when (style.dialogue) {
+                DialogueMode.SMART -> "Italicize only the words marked by the subtitle track."
+                DialogueMode.REGULAR -> "Keep all dialogue upright."
+                DialogueMode.ITALIC -> "Italicize all dialogue."
+            }, color = MutedText, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
         }
         item { SectionLabel("Size") }
         item { Chips(SubtitleOptions.sizes.map { it.first }, style.size) { onChange(style.copy(size = it)) } }
@@ -2620,7 +2638,7 @@ private fun CaptionPreview(style: SubtitleStyle) {
             modifier = Modifier.fillMaxSize(),
             factory = { ctx -> OutlinedCaptionView(ctx).apply {
                 setCues(listOf(androidx.media3.common.text.Cue.Builder()
-                    .setText("Can you hear me?\n<i>I'm right here.</i>").build()))
+                    .setText("I can <i>finally</i> hear you.\n<i>Did you hear that?</i>").build()))
             } },
             update = { v -> v.applyKiroStyle(v.context, style) },
         )

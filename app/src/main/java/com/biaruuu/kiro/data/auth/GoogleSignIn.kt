@@ -14,6 +14,10 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 
 /** "Continue with Google": Credential Manager picks the account, Firebase turns it into a session. */
 object GoogleSignIn {
+    fun available(context: Context): Boolean {
+        val id = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
+        return id != 0 && context.getString(id).isNotBlank()
+    }
 
     /** Returns null on success, "" when the user backed out, or a message to show. */
     suspend fun signIn(activityContext: Context, verify: Boolean = false, link: Boolean = false): String? {
@@ -85,8 +89,7 @@ object GoogleSignIn {
                     when {
                         t.isSuccessful -> null
                         e is com.google.firebase.auth.FirebaseAuthWebException && e.errorCode == "ERROR_WEB_CONTEXT_CANCELED" -> ""
-                        e is com.google.firebase.auth.FirebaseAuthException -> "Google sign-in failed (${e.errorCode}). ${e.message.orEmpty().take(120)}"
-                        else -> "Google sign-in failed: ${e?.message.orEmpty().take(120)}"
+                        else -> "Google sign-in failed. Please try again."
                     },
                 )
             }

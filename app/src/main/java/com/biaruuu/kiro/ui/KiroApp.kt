@@ -90,7 +90,7 @@ fun KiroApp() {
         var showSplash by rememberSaveable { mutableStateOf(android.animation.ValueAnimator.areAnimatorsEnabled()) }
         // Start authentication and data loading behind the introduction.
         Box(Modifier.fillMaxSize()) {
-            AuthGate {
+            AuthGate(introFinished = !showSplash) {
                 Box(Modifier.fillMaxSize()) {
                     com.biaruuu.kiro.ui.me.ProfileAccess { KiroScaffold() }
                     com.biaruuu.kiro.ui.components.LiveAnnouncementOverlay()

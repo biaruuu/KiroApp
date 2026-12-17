@@ -1,3 +1,11 @@
+## [1.0.79]
+
+- Smart captions keep ordinary dialogue upright and honor italics from the track. Regular and Italic override the full line. Both legacy settings start in Smart because 1.0.78 saved the same flag for default and explicitly selected italics.
+- Improved handling of mixed styles, subtitle headers, track changes and failed caption requests. A recovered caption file follows the player clock without reopening the video.
+- New welcome carousel with original offline artwork, cached Home covers and a rounded white sign-in panel. Redesigned login, registration, email verification, guest and password reset screens.
+- Fixed registration failure handling and kept passwords out of saved screen state. Guest choice persists until you return to sign in.
+- Prerelease awaiting device testing.
+
 ## [1.0.78]
 
 - Kiro has a new blue cat logo and a short animated wink during startup. The app loads behind it.

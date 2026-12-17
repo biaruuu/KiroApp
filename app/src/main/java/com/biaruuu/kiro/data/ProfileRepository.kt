@@ -52,7 +52,7 @@ object ProfileRepository {
         val ref = FirebaseFirestore.getInstance().collection("users").document(userId)
         doc = ref
         listener = ref.addSnapshotListener { snap, err ->
-            if (err != null || snap == null) return@addSnapshotListener
+            if (doc !== ref || err != null || snap == null) return@addSnapshotListener
             // An empty answer from the cache only means "not downloaded yet"; wait for the server.
             if (!snap.exists() && snap.metadata.isFromCache && !prefs.getBoolean("profile_done_$userId", false)) {
                 return@addSnapshotListener

@@ -51,12 +51,14 @@ object AuthRepository {
         appContext = context.applicationContext
         if (!started) {
             started = true
+            _guest.value = context.getSharedPreferences("kiro_session", 0).getBoolean("guest", false)
             FirebaseAuth.getInstance().addAuthStateListener { publish(it.currentUser) }
         }
         return true
     }
 
     private fun publish(user: FirebaseUser?) {
+        if (user != null && _guest.value) requestLogin()
         val ctx = appContext
         if (ctx != null) {
             if (user != null && user.isEmailVerified) {
@@ -88,16 +90,21 @@ object AuthRepository {
     fun signUp(email: String, password: String, onDone: (String?) -> Unit) {
         val auth = FirebaseAuth.getInstance()
         auth.createUserWithEmailAndPassword(email.trim(), password).addOnCompleteListener { t ->
-            val user = t.result?.user
-            if (!t.isSuccessful || user == null) {
+            val user = if (t.isSuccessful) t.result?.user else null
+            if (user == null) {
                 onDone(message(t.exception))
                 return@addOnCompleteListener
             }
-            user.sendEmailVerification()
+            verificationError.value = null
+            user.sendEmailVerification().addOnFailureListener { error ->
+                if (auth.currentUser?.uid == user.uid) verificationError.value = message(error)
+            }
             // The state listener already moved us to the "verify your email" screen.
             onDone(null)
         }
     }
+
+    val verificationError = MutableStateFlow<String?>(null)
 
     fun resendVerification(onDone: (String?) -> Unit) {
         val user = FirebaseAuth.getInstance().currentUser
@@ -105,20 +112,28 @@ object AuthRepository {
             onDone("You are signed out.")
             return
         }
+        verificationError.value = null
         user.sendEmailVerification().addOnCompleteListener { t -> onDone(if (t.isSuccessful) null else message(t.exception)) }
     }
 
-    /** Asks Firebase again whether the address is verified. [onDone] gets true when it is. */
-    fun checkVerified(onDone: (Boolean) -> Unit) {
+    /** Refresh the ID token before attaching Firestore listeners for a newly verified user. */
+    fun checkVerified(onDone: (String?) -> Unit) {
         val user = FirebaseAuth.getInstance().currentUser
         if (user == null) {
-            onDone(false)
+            onDone("You are signed out.")
             return
         }
-        user.reload().addOnCompleteListener {
+        user.reload().addOnCompleteListener { task ->
+            if (!task.isSuccessful) return@addOnCompleteListener onDone(message(task.exception))
             val fresh = FirebaseAuth.getInstance().currentUser
-            publish(fresh)
-            onDone(fresh?.isEmailVerified == true)
+            if (fresh == null || fresh.uid != user.uid) return@addOnCompleteListener onDone("You are signed out.")
+            if (!fresh.isEmailVerified) return@addOnCompleteListener onDone("Not verified yet. Open the link in the email first.")
+            fresh.getIdToken(true).addOnCompleteListener { token ->
+                if (token.isSuccessful && FirebaseAuth.getInstance().currentUser?.uid == fresh.uid) {
+                    publish(fresh)
+                    onDone(null)
+                } else onDone(message(token.exception))
+            }
         }
     }
 
@@ -142,8 +157,9 @@ object AuthRepository {
         CloudSync.stop()
         Household.stop()
         appContext?.let { CloudSync.clearLocal(it) }
+        verificationError.value = null
+        requestLogin()
         FirebaseAuth.getInstance().signOut()
-        _guest.value = false
     }
 
     fun deleteAccount(reason: String, onDone: (String?) -> Unit) {
@@ -165,22 +181,23 @@ object AuthRepository {
     val guest: StateFlow<Boolean> = _guest.asStateFlow()
 
     fun continueAsGuest() {
+        appContext?.getSharedPreferences("kiro_session", 0)?.edit()?.putBoolean("guest", true)?.apply()
         _guest.value = true
     }
 
     fun requestLogin() {
+        appContext?.getSharedPreferences("kiro_session", 0)?.edit()?.remove("guest")?.apply()
         _guest.value = false
     }
 
     private fun message(e: Exception?): String = when (e) {
+        is FirebaseAuthWeakPasswordException -> "Password is too weak. Use at least 6 characters."
         is FirebaseAuthInvalidUserException, is FirebaseAuthInvalidCredentialsException ->
             "Incorrect email or password."
         is FirebaseAuthUserCollisionException -> "An account with this email already exists."
-        is FirebaseAuthWeakPasswordException -> "Password is too weak. Use at least 6 characters."
         is FirebaseNetworkException -> "No internet connection."
         is FirebaseTooManyRequestsException -> "Too many attempts. Please try again later."
-        is com.google.firebase.auth.FirebaseAuthException ->
-            "Something went wrong (${e.errorCode}). ${e.message.orEmpty().take(120)}"
+        is com.google.firebase.auth.FirebaseAuthException -> "Unable to sign in. Check your details and try again."
         else -> "Something went wrong. Please try again."
     }
 }

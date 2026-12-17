@@ -26,7 +26,7 @@ import androidx.media3.ui.CaptionStyleCompat
  * black outline (stroke drawn first, fill on top), centered, balanced line breaks, sitting just above
  * the bottom of the video. Media3's own SubtitleView can only draw a ~1dp outline, so this replaces it.
  *
- * Follow-track mode preserves inline emphasis. Bitmap subtitles use Media3's own layout.
+ * Smart mode preserves inline emphasis. Bitmap subtitles use Media3's own layout.
  */
 class OutlinedCaptionView @JvmOverloads constructor(
     context: Context,
@@ -43,6 +43,8 @@ class OutlinedCaptionView @JvmOverloads constructor(
 
     internal var bitmapLayer: androidx.media3.ui.SubtitleView? = null
     private var cues: List<Cue> = emptyList()
+    private var playerCues: List<Cue> = emptyList()
+    private var recovering = false
     private var blocks: List<Block> = emptyList()
     private var textSizePx = 40f
     private var options: SubtitleStyle? = null
@@ -70,6 +72,16 @@ class OutlinedCaptionView @JvmOverloads constructor(
     }
 
     fun setCues(newCues: List<Cue>) {
+        playerCues = newCues
+        if (!recovering) display(newCues)
+    }
+
+    internal fun showRecovery(recovered: List<Cue>?) {
+        recovering = recovered != null
+        display(recovered ?: playerCues)
+    }
+
+    private fun display(newCues: List<Cue>) {
         if (cues == newCues) return
         cues = newCues
         bitmapLayer?.setCues(cues.filter { it.bitmap != null })
@@ -90,8 +102,9 @@ class OutlinedCaptionView @JvmOverloads constructor(
         edgeType = SubtitleOptions.edges[style.edge].second
         boxColor = SubtitleOptions.backgrounds[style.background].second
         val face = SubtitleOptions.typeface(context, style.font)
-        fillPaint.typeface = if (style.italic) italicFace ?: face else face
-        fillPaint.textSkewX = if (style.italic && italicFace == null) -.20f else 0f
+        val forceItalic = style.dialogue == DialogueMode.ITALIC
+        fillPaint.typeface = if (forceItalic) italicFace ?: face else face
+        fillPaint.textSkewX = if (forceItalic && italicFace == null) -.20f else 0f
         strokePaint.typeface = fillPaint.typeface
         strokePaint.textSkewX = fillPaint.textSkewX
         applySize()
@@ -101,7 +114,7 @@ class OutlinedCaptionView @JvmOverloads constructor(
     private fun applySize() {
         val style = options ?: return
         val scale = SubtitleOptions.sizes[style.size].second / 18f
-        val size = minOf(height.toFloat(), width * .75f) * SubtitleOptions.HEIGHT_FRACTION *
+        val size = height * SubtitleOptions.HEIGHT_FRACTION *
             scale * SubtitleOptions.opticalScale(style.font)
         textSizePx = size
         fillPaint.textSize = size
@@ -184,31 +197,43 @@ class OutlinedCaptionView @JvmOverloads constructor(
 
     private fun clean(src: CharSequence): SpannableStringBuilder {
         val out = SpannableStringBuilder(src)
-        // Decoder spans are authoritative. Also accept unparsed SRT and SSA italic toggles.
-        var startItalic = -1
-        var offset = 0
-        for (match in ITALIC_MARKER.findAll(src)) {
-            val at = match.range.first - offset
-            out.delete(at, at + match.value.length)
-            offset += match.value.length
-            if (match.value.contains('/') || match.value.contains('0') || match.value == "\uE001") {
-                if (startItalic in 0 until at) out.setSpan(StyleSpan(Typeface.ITALIC), startItalic, at, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                startItalic = -1
-            } else if (startItalic == -1) startItalic = at
-        }
-        if (startItalic in 0 until out.length) out.setSpan(StyleSpan(Typeface.ITALIC), startItalic, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        val italic = italicFace
+        // Decode the source's style spans first, then apply inline SSA overrides.
+        // An explicit \i0 within an italic SSA style must be able to turn it off.
+        val smart = options?.dialogue == DialogueMode.SMART
+        val emphasis = BooleanArray(src.length)
         for (span in out.getSpans(0, out.length, Any::class.java)) {
-            when {
-                span is StyleSpan && span.style and Typeface.ITALIC != 0 -> {
-                    if (options?.italic != true) {
-                        out.setSpan(Italic(italic), out.getSpanStart(span), out.getSpanEnd(span), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    }
+            val start = out.getSpanStart(span)
+            val end = out.getSpanEnd(span)
+            when (span) {
+                is StyleSpan -> {
                     out.removeSpan(span)
+                    if (start >= end || start < 0) continue
+                    if (smart && span.style and Typeface.ITALIC != 0) emphasis.fill(true, start, end)
+                    if (span.style and Typeface.BOLD != 0) {
+                        out.setSpan(StyleSpan(Typeface.BOLD), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
                 }
-                span !is UnderlineSpan && (span !is StyleSpan || options?.italic == true) -> out.removeSpan(span)
+                is UnderlineSpan, is android.text.style.StrikethroughSpan -> Unit
+                else -> out.removeSpan(span)
             }
         }
+        val markers = ITALIC_MARKER.findAll(src).toList()
+        if (smart) {
+            for ((index, marker) in markers.withIndex()) {
+                val token = marker.value
+                if (token == "\uE002" || token.equals("</i>", true)) continue
+                val until = markers.getOrNull(index + 1)?.range?.first ?: src.length
+                emphasis.fill(token != "\uE001" && '0' !in token, marker.range.last + 1, until)
+            }
+            var at = 0
+            while (at < emphasis.size) {
+                if (!emphasis[at]) { at++; continue }
+                val start = at
+                while (at < emphasis.size && emphasis[at]) at++
+                out.setSpan(Italic(italicFace), start, at, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
+        for (marker in markers.asReversed()) out.delete(marker.range.first, marker.range.last + 1)
         var end = out.length
         while (end > 0 && out[end - 1].isWhitespace()) end--
         out.delete(end, out.length)
@@ -254,7 +279,7 @@ class OutlinedCaptionView @JvmOverloads constructor(
     }
 
     private companion object {
-        val ITALIC_MARKER = Regex("""(?i)</?i>|\{\\i[01]\}|[\uE000\uE001]""")
+        val ITALIC_MARKER = Regex("""(?i)</?i>|\{\\i[01]\}|[\uE000-\uE002]""")
     }
 }
 

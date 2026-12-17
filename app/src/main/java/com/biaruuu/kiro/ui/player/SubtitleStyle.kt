@@ -9,13 +9,17 @@ import android.os.Build
 import androidx.media3.ui.CaptionStyleCompat
 import java.util.concurrent.ConcurrentHashMap
 
+enum class DialogueMode(val label: String) {
+    SMART("Smart"), REGULAR("Regular"), ITALIC("Italic")
+}
+
 /**
  * How captions look. Font is a name from [SubtitleOptions.fonts] ;
  * size, background and edge are indexes into the option lists below.
  *
  * The defaults reproduce the anime-streaming look from the reference screenshots:
  * Trebuchet MS, white text, thick black outline, no box, centered near the bottom,
- * with italics kept for inner-thought lines.
+ * with italics only where the source requests them.
  */
 data class SubtitleStyle(
     val font: String = SubtitleOptions.DEFAULT_FONT,
@@ -29,7 +33,7 @@ data class SubtitleStyle(
     val strokePercent: Int = 20,
     val bottomPermille: Int = 45,
     val delayMs: Int = 0,
-    val italic: Boolean = true,
+    val dialogue: DialogueMode = DialogueMode.SMART,
 )
 
 object SubtitleOptions {
@@ -64,6 +68,8 @@ object SubtitleOptions {
     fun opticalScale(font: String): Float = when (font) {
         "Satoshi" -> .97f
         "Roboto" -> 1.01f
+        "Inter", "Open Sans", "Roboto Mono" -> .97f
+        "Montserrat", "Poppins" -> .96f
         else -> 1f
     }
 
@@ -142,7 +148,10 @@ object SubtitleStyleStore {
             fade = fade,
             strokePercent = if (legacy && stroke == 18) 20 else stroke,
             bottomPermille = if (legacy && bottom == 55) 45 else bottom,
-            italic = p.getBoolean("sub_italic", true),
+            // 1.0.78 saved true even if only the size changed. Both old states
+            // migrate to Smart unless a new, unambiguous mode has been saved.
+            dialogue = DialogueMode.entries.firstOrNull { it.name == p.getString("sub_dialogue_mode", null) }
+                ?: DialogueMode.SMART,
             delayMs = p.getInt("sub_delay_ms", 0).coerceIn(-5000, 5000),
             outline = p.getInt("sub_outline_idx", 0).coerceIn(0, SubtitleOptions.outlineColors.lastIndex),
         )
@@ -156,8 +165,9 @@ object SubtitleStyleStore {
             .putInt("sub_edge_idx", style.edge)
             .putBoolean("sub_fade", style.fade)
             .putInt("sub_outline_idx", style.outline)
-            .putInt("sub_style_ver", 3)
-            .putBoolean("sub_italic", style.italic)
+            .putInt("sub_style_ver", 4)
+            .putString("sub_dialogue_mode", style.dialogue.name)
+            .remove("sub_italic")
             .putInt("sub_stroke_percent", style.strokePercent)
             .putInt("sub_bottom_permille", style.bottomPermille)
             .putInt("sub_delay_ms", style.delayMs)

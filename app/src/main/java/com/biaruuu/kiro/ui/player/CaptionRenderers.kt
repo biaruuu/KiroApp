@@ -81,14 +81,19 @@ internal class CaptionParsers(
 
     private fun markItalics(data: ByteArray, offset: Int, length: Int): ByteArray? {
         val text = String(data, offset, length, Charsets.UTF_8)
-        if ('\uFFFD' in text || "\\i" !in text) return null
+        if ('\uFFFD' in text || ("\\i" !in text && "\\r" !in text)) return null
         return overrides.replace(text) { block ->
             val flag = italic.findAll(block.value).lastOrNull() ?: return@replace block.value
             val keep = italic.replace(block.value, "").removeSurrounding("{", "}")
-            (if (keep.isEmpty()) "" else "{$keep}") + if (flag.groupValues[1] == "1") "\uE000" else "\uE001"
+            val marker = when (flag.groupValues[1]) {
+                "1", "-1" -> "\uE000"
+                "0" -> "\uE001"
+                else -> "\uE002"
+            }
+            (if (keep.isEmpty()) "" else "{$keep}") + marker
         }.toByteArray()
     }
 
     private val overrides = Regex("""\{\\[^{}\r\n]{1,512}\}""")
-    private val italic = Regex("""\\i([01])(?=\\|\})""")
+    private val italic = Regex("""(?i)\\(?:i(-?1|0)|r)(?=\\|\})""")
 }

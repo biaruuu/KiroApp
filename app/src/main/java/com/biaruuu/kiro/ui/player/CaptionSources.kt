@@ -20,7 +20,7 @@ import java.io.File
 internal class CaptionSources(context: Context, private val media: DataSource.Factory) : DataSource.Factory {
     private val offlineDir = File(context.filesDir, "dl_subs")
     private var generation = 0L
-    private data class Request(val url: String, val headers: Map<String, String>)
+    private data class Request(val url: String, val headers: Map<String, String>, val session: CaptionFiles.Session)
     @Volatile private var requests = emptyMap<String, Request>()
     val failed = MutableStateFlow(emptySet<String>())
 
@@ -30,23 +30,30 @@ internal class CaptionSources(context: Context, private val media: DataSource.Fa
         failed.update { it + id }
     }
 
-    fun warm(source: StreamSource, language: String) {
-        val track = source.subtitles.firstOrNull { language.isNotBlank() && it.language == language }
-            ?: source.subtitles.firstOrNull() ?: return
-        if (!track.url.startsWith("http")) return
-        try {
-            CaptionFiles.load(track.url, source.headers, offlineDir)
-        } catch (_: Exception) {
-            // Only the active loader reports failures.
-        }
+    fun cancel() {
+        val active = requests
+        requests = emptyMap()
+        active.values.firstOrNull()?.session?.cancel()
+        failed.value = emptySet()
+    }
+
+    fun load(id: String, retry: Boolean = false): ByteArray? {
+        val item = requests[id] ?: return null
+        if (retry) item.session.retry(item.url)
+        return try {
+            CaptionFiles.load(item.url, item.headers, offlineDir, item.session)
+                ?.takeIf { requests[id] === item }
+        } catch (_: Exception) { null }
     }
 
     fun configure(source: StreamSource): List<MediaItem.SubtitleConfiguration> {
+        cancel()
         generation++
+        val session = CaptionFiles.Session()
         val next = mutableMapOf<String, Request>()
         val tracks = source.subtitles.distinctBy { it.url }.mapIndexed { index, track ->
             val id = "$PREFIX$generation/$index"
-            next[id] = Request(track.url, source.headers)
+            next[id] = Request(track.url, source.headers, session)
             MediaItem.SubtitleConfiguration.Builder(Uri.parse(id))
                 .setId(id)
                 // Ask for timed cues. The parser selects the actual codec from the bytes.
@@ -82,10 +89,7 @@ internal class CaptionSources(context: Context, private val media: DataSource.Fa
                 if (length == 0) return 0
                 if (bytes == null) {
                     val id = request.uri.toString()
-                    val item = requests[id]
-                    val content = try {
-                        item?.let { CaptionFiles.load(it.url, it.headers, offlineDir) }
-                    } catch (_: Exception) { null }
+                    val content = load(id)
                     if (content == null) failure(id)
                     bytes = content ?: "WEBVTT\n\n".toByteArray()
                     cursor = request.position.coerceIn(0L, bytes!!.size.toLong()).toInt()

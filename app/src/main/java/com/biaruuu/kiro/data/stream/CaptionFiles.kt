@@ -25,12 +25,32 @@ internal object CaptionFiles {
     }
     private val locks = Array(32) { Any() }
 
+    /** The prefetch and extractor for one episode share both in-flight and failed
+     * requests. Cancelling an episode never cancels an offline download. */
+    class Session {
+        private val calls = java.util.concurrent.ConcurrentHashMap.newKeySet<okhttp3.Call>()
+        private val misses = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        @Volatile private var closed = false
+        fun unavailable(url: String) = closed || url in misses
+        fun failed(url: String) { misses.add(url) }
+        fun retry(url: String) { misses.remove(url) }
+        fun begin(call: okhttp3.Call) {
+            calls.add(call)
+            if (closed) call.cancel()
+        }
+        fun end(call: okhttp3.Call) { calls.remove(call) }
+        fun cancel() {
+            closed = true
+            calls.forEach { it.cancel() }
+        }
+    }
+
     fun evict(url: String, headers: Map<String, String>) {
         cache.remove(Key(url, headers))
     }
 
     /** Synchronize only matching buckets. Playback and offline saves can share the same response. */
-    fun load(url: String, headers: Map<String, String>, offlineDir: File): ByteArray? {
+    fun load(url: String, headers: Map<String, String>, offlineDir: File, session: Session? = null): ByteArray? {
         val uri = Uri.parse(url)
         if (uri.scheme == "file") {
             val file = File(uri.path ?: return null).canonicalFile
@@ -40,27 +60,34 @@ internal object CaptionFiles {
         if (uri.scheme != "http" && uri.scheme != "https") return null
         val key = Key(url, headers)
         return synchronized(locks[key.hashCode() and 31]) {
+            if (session?.unavailable(url) == true) return@synchronized null
             cache.get(key)?.let { return@synchronized it }
             val request = Request.Builder().url(url).apply {
                 headers.forEach { (name, value) -> header(name, value) }
             }.build()
             var result: ByteArray? = null
             for (attempt in 0..1) {
-                if (Thread.currentThread().isInterrupted) break
+                if (Thread.currentThread().isInterrupted || session?.unavailable(url) == true) break
+                val spec = if (attempt == 0) request else request.newBuilder().header("Cache-Control", "no-cache").build()
+                val call = client.newCall(spec)
+                session?.begin(call)
                 try {
-                    val call = if (attempt == 0) request else request.newBuilder().header("Cache-Control", "no-cache").build()
-                    client.newCall(call).execute().use { response ->
+                    call.execute().use { response ->
                         if (response.isSuccessful && (response.body?.contentLength() ?: -1L) <= MAX) {
                             result = prepare(response.peekBody(MAX + 1L).bytes())
                         } else if (response.code in 400..499 && response.code != 408) {
+                            session?.failed(url)
                             return@synchronized null
                         }
                     }
                     if (result != null) break
                 } catch (_: IOException) {
                     // One bounded retry. No recursive player failover for a missing subtitle.
+                } finally {
+                    session?.end(call)
                 }
             }
+            if (result == null && !Thread.currentThread().isInterrupted) session?.failed(url)
             result?.also { cache.put(key, it) }
         }
     }
@@ -99,7 +126,7 @@ internal object CaptionFiles {
         return when {
             header.startsWith("WEBVTT") -> "text/vtt"
             header.startsWith("<") -> "application/ttml+xml"
-            header.startsWith("[") || header.startsWith(";") -> "text/x-ssa"
+            header.startsWith("[") || header.startsWith(";") || "[Events]" in header -> "text/x-ssa"
             else -> "application/x-subrip"
         }
     }
