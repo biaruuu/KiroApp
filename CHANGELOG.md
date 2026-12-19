@@ -1,3 +1,11 @@
+## [1.0.81]
+
+- Far fewer AniList requests: a search now sends one request instead of three, and the Seasons list is saved so opening another season of the same show no longer repeats the lookup.
+- When AniList asks the app to wait, Kiro now waits, shows saved data instead of an error, and tries again by itself.
+- Details and seasons load faster from saved data; "More like this" now arrives with the details page.
+- Admins can see live AniList request counts in Admin > Release.
+- Test build: not yet checked on a device.
+
 ## [1.0.80]
 
 - The welcome page now uses Kiro’s black background, blue actions and a dark Google button.

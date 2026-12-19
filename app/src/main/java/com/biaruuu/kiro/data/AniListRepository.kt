@@ -28,9 +28,9 @@ object AniListRepository {
     suspend fun search(
         query: String, genre: String?, sort: SortOrder, page: Int,
         formats: List<String>? = null, statuses: List<String>? = null,
-        season: String? = null, seasonYear: Int = 0,
+        season: String? = null, seasonYear: Int = 0, perPage: Int = 0,
     ): SearchResult =
-        await<SearchResult> { callback -> AniListApi.search(query, genre, sort, page, formats, statuses, season, seasonYear, callback) }
+        await<SearchResult> { callback -> AniListApi.search(query, genre, sort, page, formats, statuses, season, seasonYear, perPage, callback) }
 
     suspend fun genrePage(
         page: Int, genres: List<String>, tags: List<String>, sort: SortOrder,
@@ -72,8 +72,8 @@ object AniListRepository {
     suspend fun similar(id: Int): List<Anime> =
         await<List<Anime>> { callback -> AniListApi.loadSimilar(id, callback) }
 
-    suspend fun seasons(id: Int): List<SeasonEntry> =
-        await<List<SeasonEntry>> { callback -> FranchiseApi.load(id, callback) }
+    suspend fun seasons(id: Int, seedIds: List<Int>? = null): List<SeasonEntry> =
+        await<List<SeasonEntry>> { callback -> FranchiseApi.load(id, seedIds, callback) }
             .also { seasonCache[id] = it }
 
     suspend fun episodes(malId: Int): List<EpisodeInfo> =

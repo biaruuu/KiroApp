@@ -1230,6 +1230,7 @@ private fun ReleaseTab() {
                 }
             }
         }
+        item { AniListTrafficCard() }
         val rows = list
         if (rows == null) item { AdmEmpty("Loading…") }
         else if (rows.isEmpty()) item { AdmEmpty("No builds found.") }
@@ -1264,5 +1265,30 @@ private fun ReleaseTab() {
                 }
             }
         }
+    }
+}
+
+/** Live AniList request counts, so a test build can be checked on a phone. Memory only; resets daily. */
+@Composable
+private fun AniListTrafficCard() {
+    val g by com.biaruuu.kiro.data.AniListGate.state.collectAsState()
+    // The gate only publishes when something happens; tick once a second so "paused for N s" counts down.
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(1_000L)
+            now = System.currentTimeMillis()
+        }
+    }
+    val pausedFor = ((g.pausedUntilMs - now + 999) / 1000).coerceAtLeast(0)
+    AdmCard {
+        AdmSectionTitle("AniList traffic", "Requests this phone sent to AniList. Counts reset each day and when the app restarts.")
+        Spacer(Modifier.height(8.dp))
+        Text("Last 60 s: ${g.requestsLastMinute} requests  ·  waiting: ${g.queued}", color = AdmSoft, fontSize = 12.sp)
+        Text("Rate limited (429) today: ${g.rateLimited429Today}", color = if (g.rateLimited429Today > 0) AdmRed else AdmSoft, fontSize = 12.sp)
+        Text(if (pausedFor > 0) "Paused for $pausedFor s (AniList asked us to wait)" else "Not paused", color = if (pausedFor > 0) AdmRed else AdmSoft, fontSize = 12.sp)
+        Text("Saved copies used: ${g.cacheHits}  ·  network calls: ${g.networkCalls}  ·  shared: ${g.coalesced}", color = AdmSoft, fontSize = 12.sp)
+        val by = g.bySource.entries.sortedByDescending { it.value }.joinToString("  ·  ") { "${it.key} ${it.value}" }
+        Text("By screen: ${if (by.isEmpty()) "nothing yet" else by}", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
     }
 }

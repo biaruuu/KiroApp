@@ -48,6 +48,7 @@ class DetailViewModel(private val animeId: Int) : ViewModel() {
             loading = cachedDetail == null,
             episodes = cachedDetail?.episodes.orEmpty(),
             seasons = AniListRepository.cachedSeasons(animeId).orEmpty(),
+            similar = cachedDetail?.similar.orEmpty(),
         ),
     )
     val state: StateFlow<DetailUiState> = _state.asStateFlow()
@@ -195,16 +196,33 @@ class DetailViewModel(private val animeId: Int) : ViewModel() {
         }
     }
 
+    private var seasonsJob: Job? = null
+    private var detailRetries = 0
+
+    /**
+     * The season list is walked after the details are on screen (800 ms later, so the page itself
+     * is never queued behind it), unless a saved list exists. The relations the details answer
+     * already holds seed the first request. When AniList asks us to wait it retries by itself.
+     */
     private fun loadSeasons() {
-        if (_state.value.seasons.isNotEmpty()) return
-        viewModelScope.launch {
-            try {
-                val list = AniListRepository.seasons(animeId)
-                _state.update { it.copy(seasons = list) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // The dropdown just stays hidden.
+        if (_state.value.seasons.isNotEmpty() || seasonsJob?.isActive == true) return
+        seasonsJob = viewModelScope.launch {
+            if (!com.biaruuu.kiro.data.FranchiseApi.hasSaved(animeId)) {
+                kotlinx.coroutines.delay(800L)
+            }
+            val seeds = _state.value.detail?.related?.map { it.id }.orEmpty()
+            repeat(3) {
+                try {
+                    val list = AniListRepository.seasons(animeId, seeds)
+                    _state.update { it.copy(seasons = list) }
+                    return@launch
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: com.biaruuu.kiro.data.AniListGate.RateLimitedException) {
+                    kotlinx.coroutines.delay((e.retryAtMs - System.currentTimeMillis()).coerceIn(1_000L, 60_000L) + 500L)
+                } catch (_: Exception) {
+                    return@launch // The dropdown just stays hidden.
+                }
             }
         }
     }
@@ -222,8 +240,17 @@ class DetailViewModel(private val animeId: Int) : ViewModel() {
             try {
                 val detail = AniListRepository.loadDetail(animeId)
                 anilist = detail.trailerIds
-                _state.update { it.copy(base = detail.anime, detail = detail, loading = false) }
+                detailRetries = 0
+                _state.update {
+                    it.copy(
+                        base = detail.anime, detail = detail, loading = false,
+                        similar = if (it.similar.isEmpty()) detail.similar else it.similar,
+                    )
+                }
                 baseReady.complete(detail.anime)
+                loadSeasons()
+                // "More like this" arrives with the details answer; ask separately only if it came without.
+                if (detail.similar.isEmpty() && _state.value.similar.isEmpty()) loadSimilar()
                 publishTrailers()
                 loadEpisodeNames(detail.malId)
                 publishEpisodes(detail)
@@ -238,13 +265,19 @@ class DetailViewModel(private val animeId: Int) : ViewModel() {
                 _state.update {
                     it.copy(loading = false, error = if (it.detail == null) ApiErrors.userMessage(e) else null)
                 }
+                // AniList asked us to wait and nothing is saved: try again by itself, three times at most.
+                if (e is com.biaruuu.kiro.data.AniListGate.RateLimitedException && _state.value.detail == null && detailRetries < 3) {
+                    detailRetries++
+                    kotlinx.coroutines.delay((e.retryAtMs - System.currentTimeMillis()).coerceIn(1_000L, 60_000L) + 500L)
+                    load()
+                }
             }
         }
 
         // Use the catalog's MAL ID to overlap the name lookup with the Details request.
         loadEpisodeNames(_state.value.detail?.malId ?: AnimeCache.malId(animeId))
-        loadSeasons()
-        if (_state.value.similar.isEmpty()) loadSimilar()
+        // A saved details page already knows its seasons and "more like this".
+        if (_state.value.detail != null) loadSeasons()
         if (tmdb.isEmpty()) {
             viewModelScope.launch {
                 val anime = baseReady.await() ?: return@launch

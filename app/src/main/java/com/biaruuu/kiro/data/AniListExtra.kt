@@ -20,15 +20,35 @@ object AniListExtra {
     /** One episode airing at [airingAt] (epoch seconds). */
     class Airing(val anime: Anime, val episode: Int, val airingAt: Long)
 
-    private fun post(query: String, vars: JSONObject): JSONObject? = try {
-        val body = JSONObject().put("query", query).put("variables", vars).toString()
-            .toRequestBody("application/json; charset=utf-8".toMediaType())
-        val req = Request.Builder().url(ENDPOINT).header("Accept", "application/json").post(body).build()
-        HttpClientProvider.get().newCall(req).execute().use { r ->
-            if (!r.isSuccessful) null else JSONObject(r.body?.string().orEmpty()).optJSONObject("data")
+    private const val STALE_MS = 7L * 24 * 60 * 60 * 1000L
+
+    /** Every call goes through [AniListGate]; when AniList is busy the last saved answer is used. */
+    private fun post(
+        query: String,
+        vars: JSONObject,
+        priority: AniListGate.Priority = AniListGate.Priority.USER,
+    ): JSONObject? {
+        val payload = JSONObject().put("query", query).put("variables", vars).toString()
+        val key = ApiDiskCache.key(payload)
+        return try {
+            val reply = AniListGate.post(payload, "extra", priority)
+            if (reply.code !in 200..299) null
+            else {
+                ApiDiskCache.put(key, reply.body)
+                JSONObject(reply.body).optJSONObject("data")
+            }
+        } catch (e: java.io.IOException) {
+            val stale = ApiDiskCache.get(key, STALE_MS) ?: return null
+            try {
+                JSONObject(stale).optJSONObject("data")?.also {
+                    if (e is AniListGate.RateLimitedException) AniListGate.noteStaleUsed()
+                }
+            } catch (_: Exception) {
+                null
+            }
+        } catch (_: Exception) {
+            null
         }
-    } catch (_: Exception) {
-        null
     }
 
     private fun str(o: JSONObject?, k: String): String? = if (o == null || o.isNull(k)) null else o.optString(k)
@@ -84,11 +104,17 @@ object AniListExtra {
 
     /** Episodes of the given anime that aired in the window, or null if AniList can't be reached. */
     /** AniList format ("MOVIE" or "SERIES") and last-updated time (ms) for each id; null when offline. */
-    fun meta(ids: List<Int>): Map<Int, Pair<String, Long>>? {
+    private val metaTried = ConcurrentHashMap.newKeySet<Int>()
+
+    fun meta(allIds: List<Int>): Map<Int, Pair<String, Long>>? {
+        // Ask once per session: ids AniList has no format for would otherwise be re-asked on every list change.
+        val ids = allIds.filter { metaTried.add(it) }
+        if (ids.isEmpty()) return emptyMap()
         val out = HashMap<Int, Pair<String, Long>>()
         val q = "query(\$ids:[Int]){Page(perPage:50){media(id_in:\$ids,type:ANIME){id format updatedAt}}}"
         for (chunk in ids.chunked(50)) {
-            val page = post(q, JSONObject().put("ids", JSONArray(chunk)))?.optJSONObject("Page") ?: return null
+            val page = post(q, JSONObject().put("ids", JSONArray(chunk)), AniListGate.Priority.BACKGROUND)?.optJSONObject("Page")
+                ?: run { metaTried.removeAll(ids.toSet()); return null }
             val arr = page.optJSONArray("media") ?: continue
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
@@ -104,7 +130,7 @@ object AniListExtra {
         val q = "query(\$ids:[Int],\$s:Int,\$e:Int){Page(perPage:50){airingSchedules(mediaId_in:\$ids,airingAt_greater:\$s," +
             "airingAt_lesser:\$e,sort:TIME){episode airingAt media{$MEDIA}}}}"
         for (chunk in ids.chunked(40)) {
-            val data = post(q, JSONObject().put("ids", JSONArray(chunk)).put("s", fromSec).put("e", toSec))?.optJSONObject("Page")
+            val data = post(q, JSONObject().put("ids", JSONArray(chunk)).put("s", fromSec).put("e", toSec), AniListGate.Priority.BACKGROUND)?.optJSONObject("Page")
                 ?: return null
             out.addAll(airings(data.optJSONArray("airingSchedules")))
         }
@@ -117,7 +143,7 @@ object AniListExtra {
     fun recommendations(id: Int): List<Anime> {
         recCache[id]?.let { if (System.currentTimeMillis() - it.first < 30 * 60_000L) return it.second }
         val q = "query(\$id:Int){Media(id:\$id){recommendations(sort:RATING_DESC,perPage:16){nodes{rating mediaRecommendation{$MEDIA}}}}}"
-        val nodes = post(q, JSONObject().put("id", id))?.optJSONObject("Media")?.optJSONObject("recommendations")?.optJSONArray("nodes")
+        val nodes = post(q, JSONObject().put("id", id), AniListGate.Priority.BACKGROUND)?.optJSONObject("Media")?.optJSONObject("recommendations")?.optJSONArray("nodes")
             ?: return emptyList()
         val out = ArrayList<Anime>()
         for (i in 0 until nodes.length()) {

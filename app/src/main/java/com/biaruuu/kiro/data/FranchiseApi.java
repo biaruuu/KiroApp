@@ -1,6 +1,7 @@
 package com.biaruuu.kiro.data;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -33,7 +34,9 @@ public final class FranchiseApi {
     private static final MediaType JSON_TYPE = MediaType.get("application/json; charset=utf-8");
     private static final ExecutorService POOL = Executors.newCachedThreadPool();
     private static final int MAX_ENTRIES = 40;
-    private static final int MAX_ROUNDS = 12;
+    private static final int MAX_ROUNDS = 5;
+    private static final long FRANCHISE_TTL_MS = 24L * 60 * 60 * 1000L;
+    private static final long STALE_TTL_MS = 7L * 24 * 60 * 60 * 1000L;
 
     private FranchiseApi() {
     }
@@ -41,10 +44,21 @@ public final class FranchiseApi {
     @NonNull
     public static AniListApi.Cancelable load(
             int id, @NonNull AniListApi.Callback<List<SeasonEntry>> callback) {
+        return load(id, null, callback);
+    }
+
+    /**
+     * [seedIds] are the prequels / sequels the details answer already listed; they join the first
+     * round so the walk does not spend a request to learn them again.
+     */
+    @NonNull
+    public static AniListApi.Cancelable load(
+            int id, @Nullable List<Integer> seedIds,
+            @NonNull AniListApi.Callback<List<SeasonEntry>> callback) {
         final AtomicBoolean cancelled = new AtomicBoolean(false);
         POOL.execute(() -> {
             try {
-                List<SeasonEntry> result = walk(id, cancelled);
+                List<SeasonEntry> result = walk(id, seedIds, cancelled);
                 if (!cancelled.get()) {
                     callback.onSuccess(result);
                 }
@@ -57,12 +71,94 @@ public final class FranchiseApi {
         return () -> cancelled.set(true);
     }
 
-    private static List<SeasonEntry> walk(int startId, AtomicBoolean cancelled) throws Exception {
+    /** True when a fresh saved list exists, so the page can show it without waiting. */
+    public static boolean hasSaved(int id) {
+        return readCache(id, FRANCHISE_TTL_MS) != null;
+    }
+
+    private static String cacheKey(int id) {
+        return ApiDiskCache.key("franchise:v2:" + id);
+    }
+
+    @Nullable
+    private static List<SeasonEntry> readCache(int id, long maxAgeMs) {
+        String text = ApiDiskCache.get(cacheKey(id), maxAgeMs);
+        if (text == null) {
+            return null;
+        }
+        try {
+            JSONArray arr = new JSONArray(text);
+            List<SeasonEntry> list = new ArrayList<>();
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                list.add(new SeasonEntry(o.getInt("id"), o.getString("title"), o.optInt("sort"),
+                        o.optInt("eps"), o.optString("fmt", "")));
+            }
+            return list.isEmpty() ? null : list;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** The finished list is saved under EVERY member id, so another season opens without a walk. */
+    private static void writeCache(List<SeasonEntry> list) {
+        if (list.isEmpty()) {
+            return;
+        }
+        try {
+            JSONArray arr = new JSONArray();
+            for (SeasonEntry e : list) {
+                arr.put(new JSONObject().put("id", e.getId()).put("title", e.getTitle())
+                        .put("sort", e.getSortKey()).put("eps", e.getEpisodes()).put("fmt", e.getFormat()));
+            }
+            String text = arr.toString();
+            for (SeasonEntry e : list) {
+                ApiDiskCache.put(cacheKey(e.getId()), text);
+            }
+        } catch (Exception ignored) {
+            // Best effort.
+        }
+    }
+
+    private static List<SeasonEntry> walk(int startId, @Nullable List<Integer> seedIds, AtomicBoolean cancelled)
+            throws Exception {
+        List<SeasonEntry> saved = readCache(startId, FRANCHISE_TTL_MS);
+        if (saved != null) {
+            AniListGate.noteCacheHit();
+            return saved;
+        }
+        try {
+            List<SeasonEntry> list = walkNetwork(startId, seedIds, cancelled);
+            if (!cancelled.get()) {
+                writeCache(list);
+            }
+            return list;
+        } catch (java.io.IOException e) {
+            // AniList busy or offline: an older saved list is better than a hidden dropdown.
+            List<SeasonEntry> old = readCache(startId, STALE_TTL_MS);
+            if (old != null) {
+                if (e instanceof AniListGate.RateLimitedException) {
+                    AniListGate.noteStaleUsed();
+                }
+                return old;
+            }
+            throw e;
+        }
+    }
+
+    private static List<SeasonEntry> walkNetwork(int startId, @Nullable List<Integer> seedIds, AtomicBoolean cancelled)
+            throws Exception {
         Map<Integer, SeasonEntry> shown = new HashMap<>();
         Set<Integer> seen = new LinkedHashSet<>();
         List<Integer> frontier = new ArrayList<>();
         frontier.add(startId);
         seen.add(startId);
+        for (int i = 0; seedIds != null && i < seedIds.size() && seen.size() < 12; i++) {
+            Integer seed = seedIds.get(i);
+            if (seed != null && seen.add(seed)) {
+                frontier.add(seed);
+            }
+        }
 
         for (int round = 0; round < MAX_ROUNDS && !frontier.isEmpty() && !cancelled.get(); round++) {
             StringBuilder q = new StringBuilder("query {");
@@ -73,7 +169,7 @@ public final class FranchiseApi {
                         .append(" relations { edges { relationType(version: 2) node { id type format } } } }");
             }
             q.append(" }");
-            JSONObject data = post(q.toString()).optJSONObject("data");
+            JSONObject data = fetch(q.toString(), cancelled).optJSONObject("data");
             List<Integer> next = new ArrayList<>();
             for (int i = 0; data != null && i < frontier.size(); i++) {
                 JSONObject media = data.optJSONObject("a" + i);
@@ -143,26 +239,14 @@ public final class FranchiseApi {
         return d.optInt("year") * 10000 + d.optInt("month") * 100 + d.optInt("day");
     }
 
-    private static JSONObject post(String query) throws Exception {
-        return ApiDiskCache.metadata("franchise:" + query, 10 * 60_000L, () -> fetch(query));
-    }
-
-    private static JSONObject fetch(String query) throws Exception {
+    private static JSONObject fetch(String query, AtomicBoolean cancelled) throws Exception {
         JSONObject body = new JSONObject();
         body.put("query", query);
-        Request request = new Request.Builder()
-                .url(ENDPOINT)
-                .header("Accept", "application/json")
-                .post(RequestBody.create(body.toString(), JSON_TYPE))
-                .build();
-        try (Response r = HttpClientProvider.get().newCall(request).execute()) {
-            ResponseBody b = r.body();
-            String text = b != null ? b.string() : "{}";
-            // AniList answers 404 with partial data when one id is missing; the data is still usable.
-            if (!r.isSuccessful() && !text.contains("\"data\"")) {
-                throw new IOException("AniList error (HTTP " + r.code() + ")");
-            }
-            return new JSONObject(text);
+        AniListGate.Reply r = AniListGate.post(body.toString(), "franchise", AniListGate.Priority.USER, cancelled::get);
+        // AniList answers 404 with partial data when one id is missing; the data is still usable.
+        if ((r.code < 200 || r.code >= 300) && !r.body.contains("\"data\"")) {
+            throw new IOException("AniList error (HTTP " + r.code + ")");
         }
+        return new JSONObject(r.body);
     }
 }

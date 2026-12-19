@@ -29,6 +29,7 @@ class HomeViewModel : ViewModel() {
     val more: StateFlow<List<com.biaruuu.kiro.data.HomeSection>> = _more.asStateFlow()
     private val _latest = MutableStateFlow<List<Anime>>(emptyList())
     val latest = _latest.asStateFlow()
+    private var autoRetries = 0
 
     private suspend fun refreshLatest() {
         try {
@@ -82,6 +83,12 @@ class HomeViewModel : ViewModel() {
             } catch (e: Exception) {
                 releases.cancel()
                 _state.value = HomeUiState.Error(ApiErrors.userMessage(e))
+                // AniList asked us to wait and nothing is saved: try again by itself, twice at most.
+                if (e is com.biaruuu.kiro.data.AniListGate.RateLimitedException && autoRetries < 2) {
+                    autoRetries++
+                    kotlinx.coroutines.delay((e.retryAtMs - System.currentTimeMillis()).coerceIn(1_000L, 60_000L) + 500L)
+                    load()
+                }
                 return@launch
             }
             val groups = List(2) { emptyList<HomeSection>() }.toMutableList()

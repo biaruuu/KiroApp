@@ -15,7 +15,8 @@ object BecauseYouWatched {
         MyListStore.all(c).forEach { known.add(it.id) }
         WatchHistory.all(c).forEach { known.add(it.animeId) }
         WatchedStore.completed(c).forEach { known.add(it.id) }
-        for ((id, _) in seeds) {
+        // At most three lookups: each one is an AniList request.
+        for ((id, _) in seeds.take(3)) {
             val recs = AniListExtra.recommendations(id).filter { it.id !in known && it.id != id }
             if (recs.size >= 3) return listOf(Row("Recommended for you", recs.take(14)))
         }

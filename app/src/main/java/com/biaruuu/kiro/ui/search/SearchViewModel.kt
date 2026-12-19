@@ -145,24 +145,33 @@ class SearchViewModel : ViewModel() {
     }
     private val sectionPages = HashMap<String, Pair<Int, Int>>()
 
+    private var autoRetries = 0
+    private var inFlightQuery = ""
+
     /** Called on every keystroke of the Search page. */
     fun onSearchText(text: String) {
         _sections.update { it.copy(query = text) }
+        val q = text.trim()
+        val key = q.lowercase()
+        // Same words still being fetched (e.g. a trailing space): let that request finish.
+        if (key.isNotEmpty() && key == inFlightQuery && sectionsJob?.isActive == true) return
         sectionsJob?.cancel()
         moreJob?.cancel()
-        val q = text.trim()
-        if (q.isEmpty()) {
+        inFlightQuery = ""
+        autoRetries = 0
+        if (q.length < 2) {
             _sections.value = SearchSections(query = text)
             return
         }
-        sectionCache[q.lowercase()]?.let {
-            val pages = sectionPages[q.lowercase()] ?: (1 to 1)
+        sectionCache[key]?.let {
+            val pages = sectionPages[key] ?: (0 to 0)
             seriesPage = pages.first; moviesPage = pages.second
             _sections.value = it.copy(query = text, loading = false, loadingMore = false)
             return
         }
+        inFlightQuery = key
         sectionsJob = viewModelScope.launch {
-            delay(300)
+            delay(500)
             runSections(text)
         }
     }
@@ -171,12 +180,15 @@ class SearchViewModel : ViewModel() {
         val q = _sections.value.query
         if (q.isBlank()) return
         sectionsJob?.cancel()
+        autoRetries = 0
+        inFlightQuery = q.trim().lowercase()
         sectionsJob = viewModelScope.launch { runSections(q) }
     }
 
     fun clearSections() {
         sectionsJob?.cancel()
         moreJob?.cancel()
+        inFlightQuery = ""
         _sections.value = SearchSections()
     }
 
@@ -188,34 +200,46 @@ class SearchViewModel : ViewModel() {
         Result.failure(e)
     }
 
+    /**
+     * ONE AniList request per settled query (all formats, 30 results). Top Results, Series and Movies
+     * are split from it here. View All asks AniList for more only when the person scrolls there.
+     */
     private suspend fun runSections(raw: String) {
         val q = raw.trim()
         _sections.update { it.copy(loading = true, error = null) }
-        val (all, ser, mov) = kotlinx.coroutines.coroutineScope {
-            val a = async { safe { AniListRepository.search(q, null, SortOrder.POPULARITY, 1, null, null) } }
-            val s = async { safe { AniListRepository.search(q, null, SortOrder.POPULARITY, 1, SEARCH_SERIES_FORMATS, null) } }
-            val m = async { safe { AniListRepository.search(q, null, SortOrder.POPULARITY, 1, MOVIE_FORMATS, null) } }
-            Triple(a.await(), s.await(), m.await())
-        }
+        val r = safe { AniListRepository.search(q, null, SortOrder.POPULARITY, 1, null, null, perPage = 30) }
         if (_sections.value.query.trim() != q) return
-        val failed = listOf(all, ser, mov).all { it.isFailure }
+        val res = r.getOrNull()
+        val items = res?.items.orEmpty()
+        val more = res?.hasNext() ?: false
         val next = SearchSections(
             query = raw,
-            top = all.getOrNull()?.items.orEmpty(),
-            series = ser.getOrNull()?.items.orEmpty(),
-            seriesMore = ser.getOrNull()?.hasNext() ?: false,
-            movies = mov.getOrNull()?.items.orEmpty(),
-            moviesMore = mov.getOrNull()?.hasNext() ?: false,
+            top = items,
+            series = items.filter { it.format.orEmpty() in SEARCH_SERIES_FORMATS },
+            seriesMore = more,
+            movies = items.filter { it.format.orEmpty() in MOVIE_FORMATS },
+            moviesMore = more,
             loading = false,
             loaded = true,
-            error = if (failed) ApiErrors.userMessage(all.exceptionOrNull() ?: Exception()) else null,
+            error = if (res == null) ApiErrors.userMessage(r.exceptionOrNull() ?: Exception()) else null,
         )
-        seriesPage = 1
-        moviesPage = 1
+        // Page 0: the first View All fetch asks for page 1 of that format, so nothing between the
+        // split results and page 2 is skipped. Duplicates are dropped when it arrives.
+        seriesPage = 0
+        moviesPage = 0
         _sections.value = next
-        if (!failed) {
+        inFlightQuery = ""
+        if (res != null) {
             sectionCache[q.lowercase()] = next
-            sectionPages[q.lowercase()] = 1 to 1
+            sectionPages[q.lowercase()] = 0 to 0
+        } else {
+            val e = r.exceptionOrNull()
+            // AniList asked us to wait and nothing is saved: try again by itself once the wait is over.
+            if (e is com.biaruuu.kiro.data.AniListGate.RateLimitedException && autoRetries < 2) {
+                autoRetries++
+                delay((e.retryAtMs - System.currentTimeMillis()).coerceIn(1_000L, 60_000L) + 500L)
+                if (_sections.value.query.trim() == q) runSections(raw)
+            }
         }
     }
 

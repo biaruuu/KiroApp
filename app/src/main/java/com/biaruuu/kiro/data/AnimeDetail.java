@@ -28,6 +28,7 @@ public final class AnimeDetail {
         public List<EpisodeInfo> streamingEpisodes = new ArrayList<>();
         public Map<Integer, Long> airTimes = Collections.emptyMap();
         public List<RelatedAnime> related = new ArrayList<>();
+        public List<Anime> similar = new ArrayList<>();
         public List<String> cast = new ArrayList<>();
         public List<CreditEntry> credits = new ArrayList<>();
 
@@ -50,6 +51,7 @@ public final class AnimeDetail {
     private final List<EpisodeInfo> streamingEpisodes;
     private final Map<Integer, Long> airTimes;
     private final List<RelatedAnime> related;
+    private final List<Anime> similar;
     private final List<String> cast;
     private final List<CreditEntry> credits;
     private final List<EpisodeInfo> episodes;
@@ -71,6 +73,7 @@ public final class AnimeDetail {
         this.streamingEpisodes = Collections.unmodifiableList(b.streamingEpisodes);
         this.airTimes = b.airTimes;
         this.related = Collections.unmodifiableList(b.related);
+        this.similar = Collections.unmodifiableList(b.similar);
         this.cast = Collections.unmodifiableList(b.cast);
         this.credits = Collections.unmodifiableList(b.credits);
         this.episodes = Collections.unmodifiableList(buildEpisodes());
@@ -91,6 +94,7 @@ public final class AnimeDetail {
         b.streamingEpisodes = new ArrayList<>(streamingEpisodes);
         b.airTimes = airTimes;
         b.related = new ArrayList<>(related);
+        b.similar = new ArrayList<>(similar);
         b.cast = new ArrayList<>(cast);
         b.credits = new ArrayList<>(credits);
         return b.build();
@@ -112,6 +116,7 @@ public final class AnimeDetail {
         b.streamingEpisodes = new ArrayList<>(streamingEpisodes);
         b.airTimes = airTimes;
         b.related = new ArrayList<>(related);
+        b.similar = new ArrayList<>(similar);
         b.cast = new ArrayList<>(cast);
         b.credits = new ArrayList<>(credits);
         return b.build();
@@ -222,6 +227,12 @@ public final class AnimeDetail {
     @NonNull
     public List<RelatedAnime> getRelated() {
         return related;
+    }
+
+    /** Titles AniList users recommend for this one, delivered with the details answer. */
+    @NonNull
+    public List<Anime> getSimilar() {
+        return similar;
     }
 
     /** "Yoshitsugu Matsuoka as Kirito" style lines. */

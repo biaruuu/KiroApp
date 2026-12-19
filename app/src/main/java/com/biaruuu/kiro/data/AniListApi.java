@@ -142,11 +142,13 @@ public final class AniListApi {
                     + " airingAt episode media { ...M isAdult tags { name rank isMediaSpoiler } } } } } "
                     + MEDIA_FIELDS;
 
+    // Requests may now wait in AniListGate's line, so the pool must not be a small fixed one.
     private static final java.util.concurrent.ExecutorService IO =
-            java.util.concurrent.Executors.newFixedThreadPool(3);
-    /** Lists (home, search) may be 10 minutes old; the details page, with its airing times, 2. */
-    static final long LIST_TTL_MS = 10 * 60 * 1000L;
-    private static final long DETAIL_TTL_MS = 2 * 60 * 1000L;
+            java.util.concurrent.Executors.newCachedThreadPool();
+    /** Lists may be 30 minutes old, search answers 15, the details page 30 (saved copies up to 7 days when AniList is busy). */
+    static final long LIST_TTL_MS = 30 * 60 * 1000L;
+    private static final long SEARCH_TTL_MS = 15 * 60 * 1000L;
+    private static final long DETAIL_TTL_MS = 30 * 60 * 1000L;
     private static final long STALE_TTL_MS = 7L * 24 * 60 * 60 * 1000L;
 
     private static final String DETAIL_QUERY =
@@ -163,12 +165,14 @@ public final class AniListApi {
                     + " nextAiringEpisode { episode airingAt }"
                     + " streamingEpisodes { title thumbnail }"
                     + " airingSchedule(perPage: 100) { nodes { episode airingAt } }"
-                    + " relations { edges { relationType node { id type title { romaji english } } } }"
+                    + " relations { edges { relationType node { id type format title { romaji english } } } }"
+                    + " recommendations(perPage: 18, sort: RATING_DESC) { nodes { mediaRecommendation { ...M } } }"
                     + " characters(sort: [ROLE, RELEVANCE], perPage: 6) {"
                     + " edges { node { name { full } }"
                     + " voiceActors(language: JAPANESE, sort: RELEVANCE) { name { full } } } }"
                     + " staff(sort: RELEVANCE, perPage: 25) { edges { role node { name { full } } } }"
-                    + " } }";
+                    + " } } "
+                    + MEDIA_FIELDS;
 
     private static final Pattern EPISODE_TITLE =
             Pattern.compile("^(?:Episode|Ep\\.?|E)\\s*(\\d+)\\s*[-\u2013:.]*\\s*(.*)$",
@@ -308,6 +312,21 @@ public final class AniListApi {
             @Nullable String season,
             int seasonYear,
             @NonNull Callback<SearchResult> callback) {
+        return search(query, genre, sort, page, formats, statuses, season, seasonYear, SEARCH_PAGE_SIZE, callback);
+    }
+
+    @NonNull
+    public static Cancelable search(
+            @NonNull String query,
+            @Nullable String genre,
+            @NonNull SortOrder sort,
+            int page,
+            @Nullable List<String> formats,
+            @Nullable List<String> statuses,
+            @Nullable String season,
+            int seasonYear,
+            int perPage,
+            @NonNull Callback<SearchResult> callback) {
         String text = query.trim();
         JSONObject variables = new JSONObject();
         try {
@@ -318,7 +337,7 @@ public final class AniListApi {
                 variables.put("genre", genre);
             }
             variables.put("page", page);
-            variables.put("perPage", SEARCH_PAGE_SIZE);
+            variables.put("perPage", perPage > 0 ? perPage : SEARCH_PAGE_SIZE);
             if (sort == SortOrder.RECENT) {
                 variables.put("sort", new JSONArray().put("START_DATE_DESC"));
                 // Skip announced-but-unreleased titles so the newest entries are real releases.
@@ -493,6 +512,19 @@ public final class AniListApi {
     // HTTP
     // ---------------------------------------------------------------------------------------
 
+    /** Which part of the app is asking, for the gate's counters and priority. */
+    private static String sourceOf(String query) {
+        if (query.equals(DETAIL_QUERY) || query.contains("recommendations(perPage:18")) return "detail";
+        if (query.startsWith("query Search")) return "search";
+        if (query.startsWith("query Home")) return "home";
+        return "other";
+    }
+
+    /** Taps wait in line for AniList; rows that load below the fold give way to them. */
+    private static AniListGate.Priority priorityOf(String query) {
+        return query.startsWith("query HomeMore") ? AniListGate.Priority.BACKGROUND : AniListGate.Priority.USER;
+    }
+
     @NonNull
     private static <T> Cancelable post(
             @NonNull String query,
@@ -511,63 +543,11 @@ public final class AniListApi {
         }
 
         final String key = ApiDiskCache.key(payload);
-        final long ttl = query.equals(DETAIL_QUERY) ? DETAIL_TTL_MS : LIST_TTL_MS;
+        final long ttl = query.equals(DETAIL_QUERY) ? DETAIL_TTL_MS
+                : query.startsWith("query Search") ? SEARCH_TTL_MS : LIST_TTL_MS;
+        final String source = sourceOf(query);
+        final AniListGate.Priority priority = priorityOf(query);
         final java.util.concurrent.atomic.AtomicBoolean cancelled = new java.util.concurrent.atomic.AtomicBoolean(false);
-        final java.util.concurrent.atomic.AtomicReference<Call> live = new java.util.concurrent.atomic.AtomicReference<>();
-
-        Runnable network = () -> {
-            if (cancelled.get()) {
-                return;
-            }
-            Request request = new Request.Builder()
-                    .url(ENDPOINT)
-                    .header("Accept", "application/json")
-                    .post(RequestBody.create(payload, JSON_TYPE))
-                    .build();
-            final Call call = HttpClientProvider.get().newCall(request);
-            live.set(call);
-            if (cancelled.get()) { call.cancel(); return; }
-            call.enqueue(new okhttp3.Callback() {
-                @Override
-                public void onFailure(@NonNull Call c, @NonNull IOException e) {
-                    if (cancelled.get() || c.isCanceled()) {
-                        return;
-                    }
-                    // Offline or AniList down: show the last answer we have instead of an error.
-                    String stale = ApiDiskCache.get(key, STALE_TTL_MS);
-                    if (stale != null) {
-                        try {
-                            callback.onSuccess(parse(200, stale, parser));
-                            return;
-                        } catch (Exception ignored) {
-                            // fall through to the real error
-                        }
-                    }
-                    callback.onError(e);
-                }
-
-                @Override
-                public void onResponse(@NonNull Call c, @NonNull Response response) {
-                    final T result;
-                    try (Response r = response) {
-                        ResponseBody body = r.body();
-                        String text = body != null ? body.string() : "";
-                        result = parse(r.code(), text, parser);
-                        if (r.isSuccessful()) {
-                            ApiDiskCache.put(key, text);
-                        }
-                    } catch (Exception e) {
-                        if (!cancelled.get() && !c.isCanceled()) {
-                            callback.onError(e);
-                        }
-                        return;
-                    }
-                    if (!cancelled.get()) {
-                        callback.onSuccess(result);
-                    }
-                }
-            });
-        };
 
         IO.execute(() -> {
             if (cancelled.get()) return;
@@ -575,21 +555,64 @@ public final class AniListApi {
             if (fresh != null) {
                 try {
                     T result = parse(200, fresh, parser);
+                    AniListGate.noteCacheHit();
                     if (!cancelled.get()) callback.onSuccess(result);
                     return;
                 } catch (Exception ignored) {
                     // Ignore unreadable cache entries.
                 }
             }
-            network.run();
-        });
-        return () -> {
-            cancelled.set(true);
-            Call c = live.get();
-            if (c != null) {
-                c.cancel();
+            // AniList asked us to wait: show what we saved instead of queueing behind the pause.
+            if (AniListGate.pausedForMs() > 0 && deliverStale(key, parser, callback, cancelled, true)) {
+                return;
             }
-        };
+            final AniListGate.Reply reply;
+            try {
+                reply = AniListGate.post(payload, source, priority, cancelled::get);
+            } catch (IOException e) {
+                if (cancelled.get()) return;
+                // Busy, offline or AniList down: the last answer we saved beats an error.
+                if (deliverStale(key, parser, callback, cancelled, e instanceof AniListGate.RateLimitedException)) {
+                    return;
+                }
+                callback.onError(e);
+                return;
+            }
+            final T result;
+            try {
+                result = parse(reply.code, reply.body, parser);
+                if (reply.code >= 200 && reply.code < 300) {
+                    ApiDiskCache.put(key, reply.body);
+                }
+            } catch (Exception e) {
+                if (!cancelled.get()) callback.onError(e);
+                return;
+            }
+            if (!cancelled.get()) {
+                callback.onSuccess(result);
+            }
+        });
+        return () -> cancelled.set(true);
+    }
+
+    /** Answers from the saved copy (up to 7 days old). Returns false when there is none. */
+    private static <T> boolean deliverStale(
+            String key, Parser<T> parser, Callback<T> callback,
+            java.util.concurrent.atomic.AtomicBoolean cancelled, boolean busy) {
+        String stale = ApiDiskCache.get(key, STALE_TTL_MS);
+        if (stale == null) {
+            return false;
+        }
+        try {
+            T result = parse(200, stale, parser);
+            if (busy) {
+                AniListGate.noteStaleUsed();
+            }
+            if (!cancelled.get()) callback.onSuccess(result);
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     private static <T> T parse(int code, String text, Parser<T> parser) throws IOException {
@@ -766,6 +789,18 @@ public final class AniListApi {
                 b.related.add(new RelatedAnime(node.optInt("id"), name, type));
             }
         }
+
+        JSONObject recs = m.optJSONObject("recommendations");
+        JSONArray recNodes = recs != null ? recs.optJSONArray("nodes") : null;
+        JSONArray recMedia = new JSONArray();
+        for (int i = 0; recNodes != null && i < recNodes.length(); i++) {
+            JSONObject node = recNodes.optJSONObject(i);
+            JSONObject rm = node != null ? node.optJSONObject("mediaRecommendation") : null;
+            if (rm != null) {
+                recMedia.put(rm);
+            }
+        }
+        b.similar = parseMedia(recMedia);
 
         JSONObject characters = m.optJSONObject("characters");
         JSONArray characterEdges = characters != null ? characters.optJSONArray("edges") : null;

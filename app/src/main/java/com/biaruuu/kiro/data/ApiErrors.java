@@ -13,6 +13,9 @@ public final class ApiErrors {
 
     @NonNull
     public static String userMessage(@NonNull Throwable t) {
+        if (t instanceof AniListGate.RateLimitedException) {
+            return "AniList is busy. Trying again in " + ((AniListGate.RateLimitedException) t).secondsLeft() + " s.";
+        }
         if (t instanceof UnknownHostException) {
             return "No internet connection. Check your network and try again.";
         }
