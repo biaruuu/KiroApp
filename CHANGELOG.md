@@ -1,3 +1,7 @@
+## [1.0.86]
+- Build setup: ad ids can now be supplied from the project's secrets. Nothing else changed.
+- Test build: not yet checked on a device.
+
 ## [1.0.85]
 - Subtitles now use the Satoshi font by default, with the same look as before. The "Subtitle style" menu was removed from the player, so captions look the same for everyone.
 - Ads: Kiro now shows a short full-screen Google ad before an episode starts, at most once every 6 minutes. The first video you start is ad-free, nothing plays over a video, and watch parties have no ads. Where required (EU/UK), a privacy choice form is shown first. Profiles under 18 get child-appropriate ads.

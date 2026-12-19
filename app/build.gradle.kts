@@ -18,8 +18,8 @@ android {
         applicationId = "com.biaruuu.kiro"
         minSdk = 26
         targetSdk = 35
-        versionCode = 317
-        versionName = "1.0.85"
+        versionCode = 318
+        versionName = "1.0.86"
         // TMDB key: GitHub secret TMDB_API_KEY in CI, or -PTMDB_API_KEY / env var locally.
         val tmdbKey = (System.getenv("TMDB_API_KEY") ?: project.findProperty("TMDB_API_KEY") as String? ?: "").trim()
         buildConfigField("String", "TMDB_API_KEY", "\"$tmdbKey\"")
@@ -27,10 +27,11 @@ android {
         // AdMob. These are Google's public TEST ids, so a build shows labelled test ads and earns nothing.
         // Put your own ids in gradle.properties (ADMOB_APP_ID, ADMOB_INTERSTITIAL_ID) or as env vars / CI secrets.
         // Ad ids are not secret, but never ship test ids to everyone if you want income.
-        val admobApp = (System.getenv("ADMOB_APP_ID") ?: project.findProperty("ADMOB_APP_ID") as String?
-            ?: "ca-app-pub-3940256099942544~3347511713").trim()
-        val admobInterstitial = (System.getenv("ADMOB_INTERSTITIAL_ID") ?: project.findProperty("ADMOB_INTERSTITIAL_ID") as String?
-            ?: "ca-app-pub-3940256099942544/1033173712").trim()
+        // An unset GitHub secret arrives as an empty string, so blank values fall back to the test ids.
+        val admobApp = listOf(System.getenv("ADMOB_APP_ID"), project.findProperty("ADMOB_APP_ID") as String?)
+            .firstOrNull { !it.isNullOrBlank() }?.trim() ?: "ca-app-pub-3940256099942544~3347511713"
+        val admobInterstitial = listOf(System.getenv("ADMOB_INTERSTITIAL_ID"), project.findProperty("ADMOB_INTERSTITIAL_ID") as String?)
+            .firstOrNull { !it.isNullOrBlank() }?.trim() ?: "ca-app-pub-3940256099942544/1033173712"
         manifestPlaceholders["admobAppId"] = admobApp
         buildConfigField("String", "ADMOB_INTERSTITIAL_ID", "\"$admobInterstitial\"")
         buildConfigField("boolean", "ADMOB_TEST", "${admobApp.startsWith("ca-app-pub-3940256099942544")}")
