@@ -1,6 +1,6 @@
 [package]
 name = "kiro_core"
-version = "1.0.86"
+version = "1.0.87"
 edition = "2021"
 description = "Native helpers for the Kiro anime streaming app"
 license = "MIT"

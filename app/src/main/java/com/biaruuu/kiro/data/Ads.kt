@@ -21,7 +21,7 @@ import com.google.android.ump.UserMessagingPlatform
  * Google AdMob, to help pay for the app and its servers.
  *
  * One full-screen ad may appear right BEFORE an episode starts playing. Never during playback, never in a watch
- * party, never for the developer account. The first start of each session is free, then at most one ad every
+ * party, the developer account only ever sees Google's labelled test ad. The first start of each session is free, then at most one ad every
  * [GAP_MS]. If no ad is ready the video simply starts: ads never make anyone wait.
  *
  * The consent form (UMP) is shown where the law asks for it (EEA/UK). Profiles marked under 18 get
@@ -37,6 +37,8 @@ object Ads {
     private var ad: InterstitialAd? = null
     private var shownAt = 0L
     private var starts = 0
+    private var adIsTest = false
+    private const val TEST_UNIT = "ca-app-pub-3940256099942544/1033173712"
 
     fun start(activity: Activity) {
         if (started) return
@@ -89,10 +91,13 @@ object Ads {
         loading = true
         try {
             configure()
+            // The developer's own phone always gets Google's test ad, never the real one: tapping your own
+            // real ads can get an AdMob account banned.
+            val test = Rollout.isAdminNow() || BuildConfig.ADMOB_TEST
             InterstitialAd.load(
-                context, BuildConfig.ADMOB_INTERSTITIAL_ID, AdRequest.Builder().build(),
+                context, if (test) TEST_UNIT else BuildConfig.ADMOB_INTERSTITIAL_ID, AdRequest.Builder().build(),
                 object : InterstitialAdLoadCallback() {
-                    override fun onAdLoaded(loaded: InterstitialAd) { loading = false; ad = loaded }
+                    override fun onAdLoaded(loaded: InterstitialAd) { loading = false; ad = loaded; adIsTest = test }
                     override fun onAdFailedToLoad(error: LoadAdError) { loading = false; ad = null }
                 },
             )
@@ -109,10 +114,14 @@ object Ads {
     fun beforePlayback(context: Context, go: () -> Unit) {
         val activity = activityOf(context)
         starts++
+        val admin = Rollout.isAdminNow()
+        // Admin: a real ad that loaded before the account was recognised is dropped for a test one.
+        if (admin && ad != null && !adIsTest) { ad = null }
         val ready = ad
-        val due = System.currentTimeMillis() - shownAt >= GAP_MS
-        val allowed = starts > 1 && due && ready != null && activity != null &&
-            WatchParty.session.value == null && !Rollout.isAdminNow()
+        // The developer sees a test ad on every start (after 30 s) so it can be checked; everyone else follows the normal rules.
+        val due = System.currentTimeMillis() - shownAt >= (if (admin) 30_000L else GAP_MS)
+        val allowed = (admin || starts > 1) && due && ready != null && activity != null &&
+            WatchParty.session.value == null
         if (!allowed) {
             if (ready == null) activity?.let { load(it.applicationContext) }
             go(); return

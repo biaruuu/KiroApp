@@ -1,3 +1,7 @@
+## [1.0.87]
+- Ads: the developer account now sees Google's labelled test ad (at most every 30 seconds) so ads can be checked safely. Everyone else is unchanged.
+- Test build: not yet checked on a device.
+
 ## [1.0.86]
 - Build setup: ad ids can now be supplied from the project's secrets. Nothing else changed.
 - Test build: not yet checked on a device.
