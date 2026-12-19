@@ -103,3 +103,35 @@ exports.kiroCleanup = onDocumentCreated({
   // Retain a minimal write barrier against still-valid ID tokens.
   await job.set({done:true});
 });
+
+// Developer only: remove or block somebody's account. Removing reuses the same retryable cleanup as
+// "delete my account" (kiroDeletions tombstone -> kiroCleanup). Nothing here trusts the client but the signed token.
+const ADMIN_EMAIL = "yurischevalier@gmail.com";
+exports.kiroAdminRemove = onCall(async req => {
+  const email = req.auth?.token.email;
+  if (!req.auth || req.auth.token.email_verified !== true || email !== ADMIN_EMAIL)
+    throw new HttpsError("permission-denied","Only the developer can do this.");
+  const target = req.data?.uid;
+  if (typeof target !== "string" || !/^[\w-]{6,128}$/.test(target))
+    throw new HttpsError("invalid-argument","Invalid account.");
+  if (target === req.auth.uid) throw new HttpsError("failed-precondition","You cannot remove your own account here.");
+  try {
+    const user = await getAuth().getUser(target);
+    if (user.email === ADMIN_EMAIL) throw new HttpsError("failed-precondition","That is the developer account.");
+  } catch (e) {
+    if (e instanceof HttpsError) throw e;
+    if (e.code !== "auth/user-not-found") throw new HttpsError("internal","Could not look up the account.");
+  }
+  const {FieldValue,Timestamp} = require("firebase-admin/firestore");
+  const hourAgo = Timestamp.fromMillis(Date.now() - 3600000);
+  // One range filter only, so no composite index is needed.
+  const recent = (await db.collection("adminAudit").where("at",">",hourAgo).get()).docs.filter(d => d.get("action") === "remove");
+  if (recent.length >= 10) throw new HttpsError("resource-exhausted","Limit reached: 10 removals per hour.");
+  // The person sees a clear message, then the cleanup deletes their data and sign-in.
+  await db.doc("blocked/"+target).set({kind:"removed",at:FieldValue.serverTimestamp()});
+  await db.doc("kiroDeletions/"+target).create({requested:Date.now(),byAdmin:true}).catch(e => {
+    if (e.code !== 6 && !/ALREADY_EXISTS/.test(String(e.message))) throw e;
+  });
+  await db.collection("adminAudit").add({action:"remove",targetUid:target,at:FieldValue.serverTimestamp()});
+  return {ok:true};
+});

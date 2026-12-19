@@ -64,7 +64,7 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 ctx, 1, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             val notification = NotificationCompat.Builder(ctx, CHANNEL)
-                .setSmallIcon(R.drawable.fluent_arrow_download_regular)
+                .setSmallIcon(R.drawable.ic_kiro_mark)
                 .setContentTitle(com.biaruuu.kiro.ui.i18n.I18n.tr("Update required: Kiro ${release.version}"))
                 .setContentText(com.biaruuu.kiro.ui.i18n.I18n.tr("Please update to the latest version to keep using Kiro."))
                 .setStyle(
@@ -74,7 +74,7 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                                 .joinToString("") { "\n• " + it.drop(2).replace("**", "").replace("`", "") },
                     ),
                 )
-                .setColor(0xFF5865F2.toInt())
+                .setColor(0xFF3D8BFF.toInt())
                 .setContentIntent(pending)
                 .addAction(R.drawable.fluent_arrow_download_regular, com.biaruuu.kiro.ui.i18n.I18n.tr("Update now"), pending)
                 .setAutoCancel(true)

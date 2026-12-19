@@ -11,17 +11,25 @@ object Presence {
     val watching = MutableStateFlow<Watching?>(null)
 
     fun write(uid: String, online: Boolean) {
-        val w = watching.value.takeIf { Household.active.value.share }
+        val playing = watching.value
+        val share = Household.active.value.share
+        val w = playing.takeIf { share }
         val data = hashMapOf<String, Any?>(
-            "username" to ProfileRepository.profile.value.username.ifBlank { "User" },
+            "username" to ProfileRepository.profile.value.username.ifBlank { "User" }.take(60),
             "online" to online,
+            // The phone's clock can be wrong, so the admin panel trusts seenAt (the server's time).
             "lastSeen" to System.currentTimeMillis(),
-            "version" to BuildConfig.VERSION_NAME,
+            "seenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+            "version" to BuildConfig.VERSION_NAME.take(20),
+            "versionCode" to BuildConfig.VERSION_CODE,
             "watching" to if (online && w != null) {
-                mapOf("animeId" to w.animeId, "title" to w.title, "episode" to w.episode)
+                mapOf("animeId" to w.animeId, "title" to w.title.take(200), "episode" to w.episode)
             } else null,
+            // Watching, but the person keeps it private: the title is never sent, only that it is hidden.
+            "hidden" to (online && playing != null && !share),
         )
         FirebaseFirestore.getInstance().collection("presence").document(uid).set(data)
+            .addOnFailureListener { /* best effort: the live socket still tells the developer */ }
         // The same news goes over the live socket, so the developer sees it the moment it happens.
         val p = ProfileRepository.profile.value
         GlobalSocket.sendPresence(

@@ -99,6 +99,7 @@ fun KiroApp() {
             }
             // An old version cannot be used: this page covers everything until the app is updated.
             UpdateGate()
+            AccountBlockedGate()
             if (showSplash) KiroSplash { showSplash = false }
         }
     }
@@ -230,13 +231,15 @@ private fun KiroScaffold() {
     val signedInUid = (authState as? com.biaruuu.kiro.data.auth.AuthState.SignedIn)?.uid
     val watchingNow by com.biaruuu.kiro.data.Presence.watching.collectAsState()
     val myName by com.biaruuu.kiro.data.ProfileRepository.profile.collectAsState()
-    LaunchedEffect(lifecycleOwner, signedInUid) {
-        if (signedInUid.isNullOrEmpty()) return@LaunchedEffect
+    val accountKind by com.biaruuu.kiro.data.AccountStatus.kind.collectAsState()
+    LaunchedEffect(lifecycleOwner, signedInUid, accountKind) {
+        if (signedInUid.isNullOrEmpty() || accountKind != null) return@LaunchedEffect
         lifecycleOwner.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
             try {
                 while (true) {
                     com.biaruuu.kiro.data.Presence.write(signedInUid, true)
-                    kotlinx.coroutines.delay(120_000L)
+                    // Every 45 s; the admin panel counts someone as online for about two beats.
+                    kotlinx.coroutines.delay(45_000L)
                 }
             } finally {
                 com.biaruuu.kiro.data.Presence.write(signedInUid, false)
@@ -255,7 +258,7 @@ private fun KiroScaffold() {
         }
     }
     LaunchedEffect(watchingNow, myName.username) {
-        if (!signedInUid.isNullOrEmpty()) com.biaruuu.kiro.data.Presence.write(signedInUid, true)
+        if (!signedInUid.isNullOrEmpty() && accountKind == null) com.biaruuu.kiro.data.Presence.write(signedInUid, true)
     }
     // A tap on a "new episode" notification opens that anime.
     val deepLink by com.biaruuu.kiro.data.DeepLink.request.collectAsState()

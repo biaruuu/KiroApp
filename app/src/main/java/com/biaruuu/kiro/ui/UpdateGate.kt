@@ -75,6 +75,8 @@ fun UpdateGate() {
                     if (UpdateChecker.isNewer(it)) UpdateWorker.notifyIfNew(context, it)
                     else androidx.core.app.NotificationManagerCompat.from(context).cancel(UpdateWorker.NOTIFICATION_ID)
                 }
+                // The developer can also set a oldest-allowed build; it carries its own link, so it works without GitHub.
+                UpdateChecker.applyMinimum(com.biaruuu.kiro.data.Rollout.minimum())
                 delay(60_000L)
             }
         }
@@ -124,7 +126,7 @@ fun UpdateGate() {
             Spacer(Modifier.height(26.dp))
             Box(
                 Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(25.dp))
-                    .background(if (busy) KiroSurface else Color(0xFF5865F2))
+                    .background(if (busy) KiroSurface else com.biaruuu.kiro.ui.theme.KiroBlue)
                     .clickable(enabled = !busy) { busy = true; ApkInstaller.start(context, r.apkUrl, r.version) },
                 contentAlignment = Alignment.Center,
             ) {

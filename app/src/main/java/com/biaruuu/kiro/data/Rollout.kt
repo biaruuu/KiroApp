@@ -53,4 +53,43 @@ object Rollout {
             .addOnSuccessListener { value = code; at = System.currentTimeMillis(); done(null) }
             .addOnFailureListener { done(it.message ?: "Couldn't save") }
     }
+
+    /**
+     * The oldest build allowed to run (Firestore `config/minimum`). It carries its own download link and notes,
+     * so the "Please update" page still works when GitHub cannot be asked.
+     */
+    class Minimum(val code: Int, val version: String, val apkUrl: String, val notes: String)
+
+    private var minimumValue: Minimum? = null
+    private var minimumAt = 0L
+
+    suspend fun minimum(force: Boolean = false): Minimum? {
+        val now = System.currentTimeMillis()
+        if (!force && now - minimumAt < 45_000L) return minimumValue
+        val r = withTimeoutOrNull(6_000L) {
+            suspendCancellableCoroutine<Result<Minimum?>> { c ->
+                FirebaseFirestore.getInstance().document("config/minimum").get()
+                    .addOnSuccessListener {
+                        val code = (it.getLong("code") ?: 0L).toInt()
+                        val m = if (!it.exists() || code <= 0) null
+                        else Minimum(code, it.getString("version").orEmpty(), it.getString("apkUrl").orEmpty(), it.getString("notes").orEmpty())
+                        if (c.isActive) c.resume(Result.success(m))
+                    }
+                    .addOnFailureListener { if (c.isActive) c.resume(Result.failure(it)) }
+            }
+        }
+        val got = r?.getOrNull()
+        if (r != null && r.isSuccess) { minimumValue = got; minimumAt = now } else minimumAt = now - 30_000L // keep the last answer, retry soon
+        return minimumValue
+    }
+
+    /** Developer only (the rules check it too). */
+    fun setMinimum(m: Minimum?, done: (String?) -> Unit) {
+        val ref = FirebaseFirestore.getInstance().document("config/minimum")
+        val task = if (m == null) ref.delete() else ref.set(
+            hashMapOf<String, Any>("code" to m.code, "version" to m.version, "apkUrl" to m.apkUrl, "notes" to m.notes.take(3000), "at" to System.currentTimeMillis()),
+        )
+        task.addOnSuccessListener { minimumValue = m; minimumAt = System.currentTimeMillis(); done(null) }
+            .addOnFailureListener { done(it.message ?: "Couldn't save") }
+    }
 }

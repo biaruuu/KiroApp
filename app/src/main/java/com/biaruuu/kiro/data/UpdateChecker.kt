@@ -183,7 +183,31 @@ object UpdateChecker {
         latestVersion = release.version
         val newer = isNewer(release)
         unread.value = newer && release.version != seenVersion(c)
-        required.value = if (newer && release.apkUrl.isNotEmpty()) release else null
+        required.value = if (newer && release.apkUrl.isNotEmpty()) release
+        else minimumRelease?.takeIf { it.code > BuildConfig.VERSION_CODE }
+    }
+
+    /** Built from the developer's `config/minimum`; keeps the gate up even when GitHub cannot be reached. */
+    @Volatile private var minimumRelease: Release? = null
+
+    /** Only downloads from the project's GitHub releases are ever offered, even if the setting were tampered with. */
+    private fun trustedApk(url: String): Boolean {
+        val u = try { java.net.URI(url) } catch (_: Exception) { return false }
+        val host = u.host?.lowercase() ?: return false
+        return u.scheme == "https" && (host == "github.com" || host.endsWith(".githubusercontent.com") || host == "githubusercontent.com")
+    }
+
+    /** Called with the current minimum. Blocks the app when this build is older than it. */
+    fun applyMinimum(min: Rollout.Minimum?) {
+        val rel = min?.takeIf { it.code > BuildConfig.VERSION_CODE && trustedApk(it.apkUrl) }
+            ?.let { Release(it.version.ifBlank { "latest" }, it.notes, it.apkUrl, "", it.code) }
+        val old = minimumRelease
+        minimumRelease = rel
+        if (rel != null) {
+            if (required.value == null || (required.value?.code ?: 0) < rel.code) required.value = rel
+        } else if (old != null && required.value === old) {
+            required.value = null
+        }
     }
 
     fun markSeen(c: Context) {

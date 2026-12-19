@@ -67,9 +67,7 @@ private val AdmChip = com.biaruuu.kiro.ui.theme.KiroOutline
 private val AdmSoft = Color(0xFFD0D0D4)
 private val AdmRed = Color(0xFFFF6B6B)
 private val Green = Color(0xFF3DDC84)
-private const val ONLINE_WINDOW_MS = 165_000L
 
-private class PresenceUser(val uid: String, val name: String, val online: Boolean, val lastSeen: Long, val version: String, val watching: String?, val title: String = "", val episode: Int = 0)
 private class Letter(val id: String, val name: String, val message: String, val version: String, val createdAt: Long, val topic: String)
 private class Report(val id: String, val title: String, val episode: Int, val provider: String, val tried: String, val quality: String, val problem: String, val device: String, val version: String, val createdAt: Long)
 
@@ -77,17 +75,17 @@ private class Report(val id: String, val title: String, val episode: Int, val pr
 
 /** Every tab sits in a centred column so it reads well on tablets and landscape too. */
 @Composable
-private fun AdmTabFrame(content: @Composable () -> Unit) {
+internal fun AdmTabFrame(content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Box(Modifier.widthIn(max = 640.dp).fillMaxSize()) { content() }
     }
 }
 
 @Composable
-private fun AdmSectionTitle(title: String, hint: String? = null, count: Int? = null) {
+internal fun AdmSectionTitle(title: String, hint: String? = null, count: Int? = null) {
     Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, color = KiroText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(title, color = KiroText, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = com.biaruuu.kiro.ui.theme.CrBrand)
             if (count != null) {
                 Spacer(Modifier.width(8.dp))
                 Text(count.toString(), color = Muted, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(AdmChip).padding(horizontal = 8.dp, vertical = 2.dp))
@@ -98,45 +96,45 @@ private fun AdmSectionTitle(title: String, hint: String? = null, count: Int? = n
 }
 
 @Composable
-private fun AdmLabel(text: String) {
+internal fun AdmLabel(text: String) {
     Text(text.uppercase(), color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
 }
 
 @Composable
-private fun AdmCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+internal fun AdmCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    // Flat panel like the rest of the app: no outline, a step lighter than the black page.
     Column(
-        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Card)
-            .border(1.dp, AdmHair, RoundedCornerShape(14.dp)).padding(14.dp),
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0xFF141519)).padding(14.dp),
     ) { content() }
 }
 
 @Composable
-private fun AdmEmpty(text: String) {
+internal fun AdmEmpty(text: String) {
     Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
         Text(text, color = Muted, fontSize = 14.sp)
     }
 }
 
 @Composable
-private fun AdmTag(text: String, strong: Boolean = false) {
+internal fun AdmTag(text: String, strong: Boolean = false) {
     Text(
-        text, color = if (strong) Color.Black else AdmSoft, fontSize = 11.sp, fontWeight = FontWeight.Medium,
-        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (strong) Color.White else AdmChip).padding(horizontal = 8.dp, vertical = 3.dp),
+        text, color = if (strong) Color.White else AdmSoft, fontSize = 11.sp, fontWeight = FontWeight.Medium,
+        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(if (strong) com.biaruuu.kiro.ui.theme.KiroBlue else Color(0xFF23252B)).padding(horizontal = 8.dp, vertical = 3.dp),
     )
 }
 
 /** A pill the admin can tap to pick one option. */
 @Composable
-private fun AdmPill(label: String, on: Boolean, onClick: () -> Unit) {
+internal fun AdmPill(label: String, on: Boolean, onClick: () -> Unit) {
     Text(
-        label, color = if (on) Color.Black else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-        modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(if (on) Color.White else AdmChip).clickable(onClick = onClick)
+        label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+        modifier = Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(20.dp)).background(if (on) com.biaruuu.kiro.ui.theme.KiroBlue else Color(0xFF23252B)).clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
     )
 }
 
 @Composable
-private fun AdmTextAction(label: String, color: Color = Color.White, onClick: () -> Unit) {
+internal fun AdmTextAction(label: String, color: Color = com.biaruuu.kiro.ui.theme.KiroBlue, onClick: () -> Unit) {
     Text(
         label, color = color, fontSize = 13.sp, fontWeight = FontWeight.Medium,
         modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 8.dp),
@@ -168,7 +166,7 @@ private fun AdmDeleteAction(label: String = "Delete", what: String, onConfirm: (
 private fun AdmSecondaryButton(label: String, onClick: () -> Unit) {
     Text(
         label, color = KiroText, fontSize = 14.sp, fontWeight = FontWeight.Medium,
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(AdmChip).clickable(onClick = onClick).padding(vertical = 14.dp),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF23252B)).clickable(onClick = onClick).padding(vertical = 14.dp),
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
     )
 }
@@ -176,14 +174,14 @@ private fun AdmSecondaryButton(label: String, onClick: () -> Unit) {
 @Composable
 private fun AdmStat(value: String, label: String, modifier: Modifier = Modifier) {
     Column(
-        modifier = modifier.clip(RoundedCornerShape(14.dp)).background(Card).border(1.dp, AdmHair, RoundedCornerShape(14.dp)).padding(vertical = 14.dp, horizontal = 14.dp),
+        modifier = modifier.clip(RoundedCornerShape(8.dp)).background(Color(0xFF141519)).padding(vertical = 14.dp, horizontal = 14.dp),
     ) {
         Text(value, color = KiroText, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
         Text(label, color = Muted, fontSize = 12.sp)
     }
 }
 
-private val AdmListPad = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp)
+internal val AdmListPad = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp)
 
 /** The developer's tools: who is online and watching, letters from users, and announcements. */
 @Composable
@@ -228,7 +226,7 @@ fun AdminPage() {
         val reg = FirebaseFirestore.getInstance().collection("presence").addSnapshotListener { snap, _ ->
             if (snap == null) return@addSnapshotListener
             val t = System.currentTimeMillis()
-            onlineCount = snap.documents.count { it.getBoolean("online") == true && t - (it.getLong("lastSeen") ?: 0L) < ONLINE_WINDOW_MS }
+            onlineCount = snap.documents.count { parsePresence(it).fresh(t) }
         }
         onDispose { reg.remove() }
     }
@@ -236,13 +234,14 @@ fun AdminPage() {
     var section by remember { mutableStateOf<Int?>(null) }
     androidx.activity.compose.BackHandler(enabled = section != null) { section = null }
     val tools = listOf(
-        Triple("Online", "Who is using Kiro right now and what they are watching", maxOf(onlineCount, liveOnline?.users?.size ?: 0)),
-        Triple("Letters", "Messages users sent from the app", letterCount),
-        Triple("Reports", "Broken episode reports from the player", reportCount),
-        Triple("Announce", "Send news to every user's Notifications", 0),
-        Triple("Designs", "Publish avatar decorations", 0),
-        Triple("Filipino dub", "Add Filipino dub episodes", 0),
-        Triple("Release", "Test a new version first, then make it live for everyone", 0),
+        AdmTool(0, "Online", "Who is using Kiro right now and what they are watching", maxOf(onlineCount, liveOnline?.users?.size ?: 0), "Users"),
+        AdmTool(7, "Versions", "Who runs an older build, and require updates", 0, "Users"),
+        AdmTool(1, "Letters", "Messages users sent from the app", letterCount, "Inbox"),
+        AdmTool(2, "Reports", "Broken episode reports from the player", reportCount, "Inbox"),
+        AdmTool(3, "Announce", "Send news to every user's Notifications", 0, "Publish"),
+        AdmTool(4, "Designs", "Publish avatar decorations", 0, "Publish"),
+        AdmTool(5, "Filipino dub", "Add Filipino dub episodes", 0, "Publish"),
+        AdmTool(6, "Release", "Test a new version first, then make it live for everyone", 0, "Publish"),
     )
     Column(modifier = Modifier.fillMaxSize()) {
         if (rulesError != null) {
@@ -253,55 +252,32 @@ fun AdminPage() {
             )
         }
         val current = section
-        if (current == null) {
+        val tool = tools.firstOrNull { it.index == current }
+        if (tool == null) {
             AdmTabFrame {
-                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val cols = if (maxWidth >= 520.dp) 2 else 1
-                    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = AdmListPad, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        item {
-                            AdmSectionTitle("Admin", "Pick a tool.")
-                            Spacer(Modifier.height(4.dp))
+                LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 32.dp)) {
+                    tools.groupBy { it.group }.forEach { (group, rows) ->
+                        item(key = "h:$group") {
+                            Text(
+                                group, color = Color.White, fontSize = 16.sp, fontFamily = com.biaruuu.kiro.ui.theme.CrBrand, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 4.dp),
+                            )
                         }
-                        items(tools.indices.toList().chunked(cols)) { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                row.forEach { i ->
-                                    val (name, hint, n) = tools[i]
-                                    AdmCard(Modifier.weight(1f).clickable { section = i }) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(name, color = KiroText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                                            if (n > 0) AdmTag(if (n > 99) "99+" else n.toString(), strong = true)
-                                            Spacer(Modifier.width(8.dp))
-                                            Text("›", color = Muted, fontSize = 18.sp)
-                                        }
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(hint, color = Muted, fontSize = 12.sp, lineHeight = 17.sp)
-                                    }
-                                }
-                                if (row.size < cols) Spacer(Modifier.weight((cols - row.size).toFloat()))
-                            }
-                        }
+                        items(rows, key = { "t:${it.index}" }) { t -> AdmRow(t.name, t.hint, t.count) { section = t.index } }
                     }
                 }
             }
         } else {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    "‹", color = KiroText, fontSize = 26.sp,
-                    modifier = Modifier.clip(CircleShape).clickable { section = null }.padding(horizontal = 14.dp, vertical = 2.dp),
-                )
-                Text(tools[current].first, color = KiroText, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            }
+            com.biaruuu.kiro.ui.library.ListsPageHeader(title = tool.name, back = true, onClose = { section = null })
             AdmTabFrame {
-                when (current) {
+                when (tool.index) {
                     0 -> OnlineTab()
                     1 -> LettersTab()
                     2 -> ReportsTab()
                     3 -> AnnounceTab()
                     4 -> DesignsTab()
                     5 -> TagalogTab()
+                    7 -> VersionsTab()
                     else -> ReleaseTab()
                 }
             }
@@ -309,187 +285,27 @@ fun AdminPage() {
     }
 }
 
+private class AdmTool(val index: Int, val name: String, val hint: String, val count: Int, val group: String)
+
+/** One flat row of the admin home: title, one line of help, a blue count when something is waiting. */
 @Composable
-private fun OnlineTab() {
-    val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("kiro_global", android.content.Context.MODE_PRIVATE) }
-    var token by remember { mutableStateOf(prefs.getString("admin_token", "").orEmpty().trim()) }
-    var draft by remember { mutableStateOf("") }
-    val roster by com.biaruuu.kiro.data.GlobalSocket.roster.collectAsState()
-    val rosterError by com.biaruuu.kiro.data.GlobalSocket.rosterError.collectAsState()
-    val connected by com.biaruuu.kiro.data.GlobalSocket.connected.collectAsState()
-    // The server pushes the list the moment someone arrives, leaves or starts a video.
-    DisposableEffect(token) {
-        if (token.isNotBlank()) com.biaruuu.kiro.data.GlobalSocket.adminWatch(token)
-        onDispose { com.biaruuu.kiro.data.GlobalSocket.adminStop() }
-    }
-    LaunchedEffect(connected) { if (connected && token.isNotBlank()) com.biaruuu.kiro.data.GlobalSocket.adminWatch(token) }
-
-    // People who were here earlier (from the saved list), shown below the live ones.
-    var known by remember { mutableStateOf<List<PresenceUser>>(emptyList()) }
-    DisposableEffect(Unit) {
-        val reg = FirebaseFirestore.getInstance().collection("presence").addSnapshotListener { snap, _ ->
-            if (snap == null) return@addSnapshotListener
-            known = snap.documents.map { d ->
-                val w = d.get("watching") as? Map<*, *>
-                PresenceUser(
-                    d.id, d.getString("username").orEmpty().ifBlank { "User" }, d.getBoolean("online") == true, d.getLong("lastSeen") ?: 0L,
-                    d.getString("version").orEmpty(), null, (w?.get("title") as? String).orEmpty(), (w?.get("episode") as? Number)?.toInt() ?: 0,
-                )
-            }
-        }
-        onDispose { reg.remove() }
-    }
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(15_000L); now = System.currentTimeMillis() } }
-
-    var waited by remember { mutableStateOf(false) }
-    LaunchedEffect(token, connected) { waited = false; kotlinx.coroutines.delay(8_000L); waited = true }
-
-    var filter by remember { mutableIntStateOf(0) }
-    val socketUsers = roster?.users.orEmpty()
-    val socketIds = socketUsers.map { it.uid }.toSet()
-    // People on older builds (or when the live feed is not answering) still show up from the saved list.
-    val saved = known.filter { it.online && now - it.lastSeen < ONLINE_WINDOW_MS && it.uid !in socketIds }
-        .map { com.biaruuu.kiro.data.GlobalSocket.Peer(it.uid, it.name, "", "", it.version, it.title, it.episode, 0L) }
-    val live = socketUsers + saved
-    val watching = live.filter { it.title.isNotEmpty() }
-    val browsing = live.filter { it.title.isEmpty() }
-    val total = maxOf(roster?.total ?: 0, live.size)
-    val guests = (total - live.size).coerceAtLeast(0)
-    val shown = when (filter) { 1 -> watching; 2 -> browsing; else -> watching + browsing }
-    val liveIds = live.map { it.uid }.toSet()
-    val recent = known.filter { it.uid !in liveIds }.sortedByDescending { it.lastSeen }.take(20)
-
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-        val cols = if (maxWidth >= 520.dp) 2 else 1
-        LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = AdmListPad, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item {
-                AdmCard {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        val pulse by androidx.compose.animation.core.rememberInfiniteTransition(label = "pulse").animateFloat(
-                            0.35f, 1f,
-                            androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(900), androidx.compose.animation.core.RepeatMode.Reverse),
-                            label = "pulse",
-                        )
-                        Box(Modifier.size(10.dp).clip(CircleShape).background(if (connected && roster != null) Green.copy(alpha = pulse) else Color(0xFF55555A)))
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (!connected) "Connecting…" else if (roster != null) "Live" else if (waited) "Saved list · not live" else "Waiting for the live list…", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text("$total", color = KiroText, fontSize = 44.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
-                        Spacer(Modifier.width(8.dp))
-                        Text("online now", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp))
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AdmStat(watching.size.toString(), "Watching", Modifier.weight(1f))
-                        AdmStat(browsing.size.toString(), "Browsing", Modifier.weight(1f))
-                        AdmStat(guests.toString(), "Signed out", Modifier.weight(1f))
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    AdmStat(known.size.toString(), "Total users", Modifier.fillMaxWidth())
-                }
-            }
-            if (roster == null && waited && connected && token.isNotBlank() && rosterError == null) {
-                item {
-                    AdmCard {
-                        Text("The live connection isn't answering yet.", color = KiroText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "Redeploy the Kiro server (kirobackend) on Render and make sure ADMIN_TOKEN is set. Until then this list comes from the saved presence, which refreshes about every 30 seconds.",
-                            color = Muted, fontSize = 12.sp, lineHeight = 17.sp,
-                        )
-                    }
-                }
-            }
-            if (token.isBlank() || rosterError != null) {
-                item {
-                    AdmCard {
-                        AdmSectionTitle("Connect", rosterError ?: "Enter your admin token once to see who is online, live. It is the same one used for live prompts.")
-                        Spacer(Modifier.height(10.dp))
-                        UnderlineField(
-                            value = draft, onChange = { draft = it }, hint = "Admin token (ADMIN_TOKEN on the server)",
-                            keyboardType = KeyboardType.Password, imeAction = ImeAction.Done, onImeAction = {}, autoFocus = false,
-                            transformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        AdmTextAction("Connect") {
-                            val t = draft.trim()
-                            if (t.isNotEmpty()) { prefs.edit().putString("admin_token", t).apply(); token = t; draft = "" }
-                        }
-                    }
-                }
-            } else {
-                item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AdmPill("All ${live.size}", filter == 0) { filter = 0 }
-                        AdmPill("Watching ${watching.size}", filter == 1) { filter = 1 }
-                        AdmPill("Browsing ${browsing.size}", filter == 2) { filter = 2 }
-                    }
-                }
-                if (shown.isEmpty()) {
-                    item { Text(if (roster == null) "Loading…" else "Nobody here right now.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp)) }
-                }
-                items(shown.chunked(cols), key = { row -> row.first().uid }) { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        row.forEach { u -> LivePeerCard(u, now, Modifier.weight(1f)) }
-                        if (row.size < cols) Spacer(Modifier.weight((cols - row.size).toFloat()))
-                    }
-                }
-            }
-            if (recent.isNotEmpty()) {
-                item { AdmLabel("Earlier") }
-                item {
-                    AdmCard {
-                        recent.forEachIndexed { i, u ->
-                            if (i > 0) Box(Modifier.fillMaxWidth().height(0.5.dp).background(AdmHair))
-                            Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(u.name, color = AdmSoft, fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f))
-                                if (u.version.isNotEmpty()) { AdmTag("v${u.version}"); Spacer(Modifier.width(8.dp)) }
-                                Text(ago(u.lastSeen), color = Muted, fontSize = 12.sp)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LivePeerCard(u: com.biaruuu.kiro.data.GlobalSocket.Peer, now: Long, modifier: Modifier) {
-    AdmCard(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            com.biaruuu.kiro.ui.components.DecoratedAvatar(u.avatar, u.name, 40.dp, u.decoration)
-            Spacer(Modifier.width(12.dp))
+private fun AdmRow(title: String, hint: String, count: Int, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(u.name, color = KiroText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                if (u.title.isNotEmpty()) {
-                    Text(
-                        "Watching · ${u.title}${if (u.episode > 0) " · Ep ${u.episode}" else ""}",
-                        color = Green, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    )
-                } else {
-                    Text("Browsing", color = Muted, fontSize = 12.sp)
-                }
+                Text(title, color = Color.White, fontSize = 16.sp, fontFamily = com.biaruuu.kiro.ui.theme.CrBrand, fontWeight = FontWeight.Bold)
+                Text(hint, color = com.biaruuu.kiro.ui.library.ListMuted, fontSize = 13.sp, lineHeight = 18.sp, fontFamily = com.biaruuu.kiro.ui.theme.CrBody)
             }
-            Spacer(Modifier.width(8.dp))
-            Column(horizontalAlignment = Alignment.End) {
-                if (u.version.isNotEmpty()) AdmTag("v${u.version}")
-                if (u.since > 0L) Text(span(now - u.since), color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+            if (count > 0) {
+                Text(
+                    if (count > 99) "99+" else count.toString(), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(com.biaruuu.kiro.ui.theme.KiroBlue).padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+                Spacer(Modifier.width(8.dp))
             }
+            Text("›", color = com.biaruuu.kiro.ui.library.ListMuted, fontSize = 22.sp)
         }
-    }
-}
-
-private fun span(ms: Long): String {
-    val m = (ms / 60_000L).coerceAtLeast(0)
-    return when {
-        m < 1 -> "just now"
-        m < 60 -> "${m}m"
-        else -> "${m / 60}h ${m % 60}m"
+        Box(Modifier.fillMaxWidth().height(1.dp).background(com.biaruuu.kiro.ui.library.ListDivider))
     }
 }
 
@@ -672,11 +488,37 @@ private fun LiveAnnounceCard() {
 
 @Composable
 private fun AnnounceTab() {
-    val context = LocalContext.current
     val announcements by Announcements.list.collectAsState()
+    val card by Announcements.admin.collectAsState()
     var title by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<String?>(null) }
+    // 0 = everyone, 1 = only phones on an older build than the live one, 2 = only people with Kiro open right now.
+    var audience by remember { mutableIntStateOf(0) }
+    var confirm by remember { mutableStateOf(false) }
+    val (liveCode, _) = rememberLiveBuild().value
+    val olderThan = maxOf(liveCode, com.biaruuu.kiro.BuildConfig.VERSION_CODE)
+    val toast = com.biaruuu.kiro.ui.components.KiroToast
+    val audienceName = when (audience) { 1 -> "people on older builds"; 2 -> "people with Kiro open now"; else -> "every user" }
+
+    fun send() {
+        val col = FirebaseFirestore.getInstance().collection("announcements")
+        val id = editing
+        val fail = { e: Exception -> toast.show("Couldn't save: ${e.message}", com.biaruuu.kiro.ui.components.KiroToast.Kind.Error) }
+        if (id == null) {
+            val doc = hashMapOf<String, Any>("title" to title.trim(), "body" to body.trim(), "createdAt" to System.currentTimeMillis())
+            if (audience == 1) doc["maxBuild"] = olderThan
+            if (audience == 2) doc["liveOnly"] = true
+            col.add(doc)
+                .addOnSuccessListener { toast.show("Announcement sent.", com.biaruuu.kiro.ui.components.KiroToast.Kind.Success) }
+                .addOnFailureListener(fail)
+        } else {
+            col.document(id).update(mapOf("title" to title.trim(), "body" to body.trim()))
+                .addOnSuccessListener { toast.show("Announcement updated.", com.biaruuu.kiro.ui.components.KiroToast.Kind.Success) }
+                .addOnFailureListener(fail)
+        }
+        title = ""; body = ""; editing = null; audience = 0
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().imePadding(),
@@ -686,7 +528,7 @@ private fun AnnounceTab() {
         item { LiveAnnounceCard() }
         item {
             AdmCard {
-                AdmSectionTitle(if (editing == null) "New announcement" else "Edit announcement", "Appears in every user's Notifications, right away for anyone with Kiro open.")
+                AdmSectionTitle(if (editing == null) "New announcement" else "Edit announcement", "Appears in Notifications, and as a system notification for anyone with Kiro open.")
                 Spacer(Modifier.height(10.dp))
                 UnderlineField(
                     value = title, onChange = { if (it.length <= 80) title = it }, hint = "Title",
@@ -698,26 +540,43 @@ private fun AnnounceTab() {
                     keyboardType = KeyboardType.Text, imeAction = ImeAction.Default, onImeAction = {}, autoFocus = false, singleLine = false,
                 )
                 Text("${body.length}/1000", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+                if (editing == null) {
+                    AdmLabel("Audience")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AdmPill("Everyone", audience == 0) { audience = 0 }
+                        AdmPill("Older builds", audience == 1) { audience = 1 }
+                        AdmPill("Online now", audience == 2) { audience = 2 }
+                    }
+                    Text(
+                        when (audience) {
+                            1 -> "Only phones running a build older than $olderThan."
+                            2 -> "Only people with Kiro open now; others see it only if they open the app within 10 minutes."
+                            else -> "Everyone with Kiro, now or the next time they open it."
+                        },
+                        color = Muted, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+                if (title.isNotBlank() || body.isNotBlank()) {
+                    AdmLabel("Preview")
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {
+                        com.biaruuu.kiro.ui.components.DecoratedAvatar(card?.avatar.orEmpty(), card?.username?.ifBlank { null } ?: "Developer", 40.dp, card?.decoration)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(title.ifBlank { "Title" }, color = Color.White, fontSize = 15.sp, fontFamily = com.biaruuu.kiro.ui.theme.CrBrand, fontWeight = FontWeight.Bold)
+                            Text(
+                                body.ifBlank { "Message" }, color = com.biaruuu.kiro.ui.library.ListMuted, fontSize = 13.sp, lineHeight = 18.sp,
+                                fontFamily = com.biaruuu.kiro.ui.theme.CrBody, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                        }
+                        Text("just now", color = com.biaruuu.kiro.ui.library.ListMuted, fontSize = 12.sp)
+                    }
+                }
                 Spacer(Modifier.height(12.dp))
                 PrimaryButton(
-                    label = if (editing == null) "Send to all users" else "Save changes",
+                    label = if (editing == null) "Send to $audienceName" else "Save changes",
                     enabled = title.isNotBlank() && body.isNotBlank(),
                     busy = false,
-                    onClick = {
-                        val col = FirebaseFirestore.getInstance().collection("announcements")
-                        val id = editing
-                        val fail = { e: Exception -> com.biaruuu.kiro.ui.components.KiroToast.show("Couldn't save: ${e.message}", com.biaruuu.kiro.ui.components.KiroToast.Kind.Error) }
-                        if (id == null) {
-                            col.add(hashMapOf("title" to title.trim(), "body" to body.trim(), "createdAt" to System.currentTimeMillis()))
-                                .addOnSuccessListener { com.biaruuu.kiro.ui.components.KiroToast.show("Announcement sent.", com.biaruuu.kiro.ui.components.KiroToast.Kind.Success) }
-                                .addOnFailureListener(fail)
-                        } else {
-                            col.document(id).update(mapOf("title" to title.trim(), "body" to body.trim()))
-                                .addOnSuccessListener { com.biaruuu.kiro.ui.components.KiroToast.show("Announcement updated.", com.biaruuu.kiro.ui.components.KiroToast.Kind.Success) }
-                                .addOnFailureListener(fail)
-                        }
-                        title = ""; body = ""; editing = null
-                    },
+                    onClick = { if (editing == null) confirm = true else send() },
                 )
                 if (editing != null) {
                     Spacer(Modifier.height(4.dp))
@@ -732,7 +591,11 @@ private fun AnnounceTab() {
         }
         items(announcements, key = { it.id }) { a ->
             AdmCard {
-                Text(a.title, color = KiroText, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(a.title, color = KiroText, fontSize = 15.sp, fontFamily = com.biaruuu.kiro.ui.theme.CrBrand, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f, fill = false))
+                    if (a.maxBuild > 0) { Spacer(Modifier.width(8.dp)); AdmTag("Builds below ${a.maxBuild}") }
+                    if (a.liveOnly) { Spacer(Modifier.width(8.dp)); AdmTag("Online only") }
+                }
                 Spacer(Modifier.height(3.dp))
                 Text(a.body, color = AdmSoft, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 4)
                 Spacer(Modifier.height(6.dp))
@@ -745,6 +608,16 @@ private fun AnnounceTab() {
                 }
             }
         }
+    }
+    if (confirm) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirm = false },
+            containerColor = Card,
+            title = { Text("Send to $audienceName?", color = KiroText, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
+            text = { Text("It cannot be unsent, but you can edit or delete it afterwards.", color = AdmSoft, fontSize = 14.sp) },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { confirm = false; send() }) { Text("Send", color = com.biaruuu.kiro.ui.theme.KiroBlue) } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { confirm = false }) { Text("Cancel", color = Muted) } },
+        )
     }
 }
 
@@ -1199,8 +1072,11 @@ private fun ReleaseTab() {
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var tick by remember { mutableIntStateOf(0) }
+    var minimum by remember { mutableStateOf<com.biaruuu.kiro.data.Rollout.Minimum?>(null) }
+    var requireAsk by remember { mutableStateOf<com.biaruuu.kiro.data.UpdateChecker.Release?>(null) }
     LaunchedEffect(tick) {
         live = com.biaruuu.kiro.data.Rollout.allowed(force = true)
+        minimum = com.biaruuu.kiro.data.Rollout.minimum(force = true)
         list = com.biaruuu.kiro.data.UpdateChecker.all()
     }
     val mine = com.biaruuu.kiro.BuildConfig.VERSION_CODE
@@ -1213,9 +1089,16 @@ private fun ReleaseTab() {
                 )
                 Spacer(Modifier.height(8.dp))
                 Text("This phone: build $mine  ·  live for everyone: build ${if (live > 0) live else "none yet"}", color = AdmSoft, fontSize = 12.sp)
+                Text(
+                    minimum?.let { "Required minimum: build ${it.code}${if (it.version.isNotBlank()) " (v${it.version})" else ""}. Older builds are blocked until they update." } ?: "No minimum required: people see the update page only for newer live builds.",
+                    color = if (minimum != null) AdmSoft else Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp),
+                )
                 status?.let { Text(it, color = if (it.startsWith("Done") || it.startsWith("Found") || it.startsWith("No newer")) Muted else AdmRed, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
                 val ctx = LocalContext.current
                 val scope = rememberCoroutineScope()
+                if (minimum != null) AdmTextAction("Remove requirement", AdmRed) {
+                    com.biaruuu.kiro.data.Rollout.setMinimum(null) { err -> status = err ?: "Done: requirement removed."; if (err == null) tick++ }
+                }
                 AdmTextAction("Check for a new build now") {
                     scope.launch {
                         com.biaruuu.kiro.data.Rollout.allowed(force = true)
@@ -1230,7 +1113,20 @@ private fun ReleaseTab() {
                 }
             }
         }
+        item { AdmLabel("Diagnostics") }
         item { AniListTrafficCard() }
+        item {
+            requireAsk?.let { r ->
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { requireAsk = null },
+                    containerColor = Card,
+                    title = { Text("Require ${r.version}?", color = KiroText, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
+                    text = { Text("Everyone on an older build will be blocked until they update.", color = AdmSoft, fontSize = 14.sp) },
+                    confirmButton = { androidx.compose.material3.TextButton(onClick = { requireAsk = null; requireRelease(r, live) { tick++ } }) { Text("Require it", color = com.biaruuu.kiro.ui.theme.KiroBlue) } },
+                    dismissButton = { androidx.compose.material3.TextButton(onClick = { requireAsk = null }) { Text("Cancel", color = Muted) } },
+                )
+            }
+        }
         val rows = list
         if (rows == null) item { AdmEmpty("Loading…") }
         else if (rows.isEmpty()) item { AdmEmpty("No builds found.") }
@@ -1254,7 +1150,11 @@ private fun ReleaseTab() {
                                 com.biaruuu.kiro.data.Rollout.set(r.code) { err -> busy = false; status = err ?: "Done: ${r.version} is live."; if (err == null) tick++ }
                             }
                         }
-                    } else if (r.code < live) {
+                    }
+                    if (r.code > (minimum?.code ?: 0) && r.apkUrl.isNotBlank()) {
+                        AdmTextAction("Require this version") { requireAsk = r }
+                    }
+                    if (isLive && r.code < live) {
                         AdmTextAction("Pull back to this", Muted) {
                             if (!busy) {
                                 busy = true; status = null

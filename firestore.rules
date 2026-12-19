@@ -11,7 +11,8 @@ service cloud.firestore {
 
     function owns(uid) {
       return request.auth != null && request.auth.uid == uid
-        && !exists(/databases/$(database)/documents/kiroDeletions/$(uid));
+        && !exists(/databases/$(database)/documents/kiroDeletions/$(uid))
+        && !exists(/databases/$(database)/documents/blocked/$(uid));
     }
     function validKey(key) {
       return key.matches('[1-9][0-9]{0,9}_[1-9][0-9]{0,6}');
@@ -149,9 +150,36 @@ service cloud.firestore {
     }
 
     // Who is online and what they watch: each user writes their own, only the developer can read.
+    // Only these fields, with sane sizes; the time is the server's, never the phone's.
     match /presence/{uid} {
-      allow write: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['username','online','lastSeen','seenAt','version','versionCode','watching','hidden'])
+        && request.resource.data.get('username','') is string && request.resource.data.get('username','').size() <= 60
+        && request.resource.data.get('online',false) is bool
+        && request.resource.data.get('version','') is string && request.resource.data.get('version','').size() <= 20
+        && request.resource.data.get('versionCode',0) is int
+        && request.resource.data.get('hidden',false) is bool
+        && (!('seenAt' in request.resource.data) || request.resource.data.seenAt == request.time)
+        && (request.resource.data.get('watching',null) == null
+          || (request.resource.data.watching is map
+            && request.resource.data.watching.keys().hasOnly(['animeId','title','episode'])
+            && request.resource.data.watching.get('title','') is string
+            && request.resource.data.watching.get('title','').size() <= 200));
+      allow delete: if (request.auth != null && request.auth.uid == uid) || isAdmin();
       allow read: if isAdmin();
+    }
+
+    // Accounts the developer blocked or removed. The person can read their own entry (to show
+    // "This account was removed" instead of errors); only the developer, or the server, writes it.
+    match /blocked/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow list, write: if isAdmin();
+    }
+
+    // What the developer did to accounts (written by the server, readable only by the developer).
+    match /adminAudit/{id} {
+      allow read: if isAdmin();
+      allow write: if false;
     }
 
     // Watch parties: the host writes the playback state, anyone signed in who knows the 6 letter

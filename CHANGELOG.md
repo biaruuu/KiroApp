@@ -1,3 +1,12 @@
+## [1.0.82]
+
+- Older versions of Kiro now have to update: a full-screen "Please update Kiro" page lists what's new, and the developer can require a minimum version for everyone.
+- Notifications have a new flat look with New and Earlier sections, an Update button for new versions, and a clearer system notification with the Kiro mark.
+- Developer announcements can be sent to everyone, only to people on older versions, or only to people with Kiro open.
+- If the developer removes or blocks an account, that person now sees a clear message and can sign out instead of seeing errors.
+- Admin: a redesigned flat panel, a more accurate live Online and Watching list, a Versions overview, and account block and remove tools.
+- Test build: not yet checked on a device.
+
 ## [1.0.81]
 
 - Far fewer AniList requests: a search now sends one request instead of three, and the Seasons list is saved so opening another season of the same show no longer repeats the lookup.

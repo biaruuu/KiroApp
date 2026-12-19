@@ -47,6 +47,11 @@ import com.biaruuu.kiro.data.Announcements
 import com.biaruuu.kiro.data.UpdateChecker
 import com.biaruuu.kiro.ui.auth.Avatar
 import com.biaruuu.kiro.ui.theme.KiroAccent
+import com.biaruuu.kiro.ui.theme.KiroBlue
+import com.biaruuu.kiro.ui.theme.CrBody
+import com.biaruuu.kiro.ui.theme.CrBrand
+import com.biaruuu.kiro.ui.library.ListDivider
+import com.biaruuu.kiro.ui.library.ListMuted
 
 private val Muted = com.biaruuu.kiro.ui.theme.KiroOnSurfaceMuted
 private val Card = com.biaruuu.kiro.ui.theme.KiroSurface
@@ -96,95 +101,130 @@ fun NotificationsPage(onOpen: (String) -> Unit) {
             .sortedByDescending { it.time }
     }
     if (entries.isEmpty()) {
-        Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-            Text("No notifications right now. Check your connection and try again.", color = Muted, fontSize = 14.sp)
+        Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            EmptyNotificationsArt()
+            Spacer(Modifier.height(20.dp))
+            Text("No notifications right now", color = Color.White, fontSize = 18.sp, fontFamily = CrBrand, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "News from the developer and new versions of Kiro show up here. Check your connection and try again.",
+                color = ListMuted, fontSize = 14.sp, lineHeight = 20.sp, fontFamily = CrBody, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
         }
         return
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-    ) {
-        items(entries, key = { it.key }) { e ->
-            val a = e.announcement
-            val r = e.release
-            val newer = r != null && UpdateChecker.isNewer(r)
-            val unread = if (a != null) a.createdAt > seenAnnouncement else r != null && UpdateChecker.isNewer(r) && r.version != seenVersion
-            val open = a != null && e.key in expanded
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        if (r != null) onOpen("release-${r.version}")
-                        else if (e.key in expanded) expanded.remove(e.key) else expanded.add(e.key)
-                    }
-                    .padding(vertical = 16.dp),
+    val (fresh, earlier) = entries.partition { e ->
+        val a = e.announcement
+        val r = e.release
+        if (a != null) a.createdAt > seenAnnouncement else r != null && UpdateChecker.isNewer(r) && r.version != seenVersion
+    }
+
+    @Composable
+    fun NotificationRow(e: Entry, unread: Boolean) {
+        val a = e.announcement
+        val r = e.release
+        val newer = r != null && UpdateChecker.isNewer(r)
+        val open = a != null && e.key in expanded
+        Column(
+            Modifier.fillMaxWidth().clickable {
+                if (r != null) onOpen("release-${r.version}")
+                else if (e.key in expanded) expanded.remove(e.key) else expanded.add(e.key)
+            },
+        ) {
+            androidx.compose.foundation.layout.Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.Top,
             ) {
-                DeveloperHeader(admin, ago(e.time), unread)
-                Spacer(Modifier.height(10.dp))
-                if (a != null) {
-                    if (a.title.isNotBlank()) {
-                        Text(a.title, color = KiroText, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                        Spacer(Modifier.height(3.dp))
+                com.biaruuu.kiro.ui.components.DecoratedAvatar(admin?.avatar.orEmpty(), admin?.username?.ifBlank { null } ?: "Developer", 40.dp, admin?.decoration)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                        val context = LocalContext.current
+                        Text(
+                            admin?.username?.ifBlank { null } ?: "Developer", color = ListMuted, fontSize = 12.sp, fontFamily = CrBody,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        VerifiedBadge(13.dp)
                     }
-                    Text(
-                        a.body, color = Color(0xFFB4B4BA), fontSize = 13.sp, lineHeight = 19.sp,
-                        maxLines = if (open) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
-                    )
-                } else if (r != null) {
-                    Text(
-                        if (newer) "Kiro ${r.version} is available" else "Kiro ${r.version}",
-                        color = KiroText, fontSize = 15.sp, fontWeight = FontWeight.Medium,
-                    )
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        preview(r.notes), color = Color(0xFFB4B4BA), fontSize = 13.sp, lineHeight = 18.sp,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    )
-                    if (newer) {
-                        Spacer(Modifier.height(6.dp))
-                        Text("Tap to update", color = KiroAccent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Spacer(Modifier.height(2.dp))
+                    if (a != null) {
+                        if (a.title.isNotBlank()) Text(a.title, color = Color.White, fontSize = 15.sp, fontFamily = CrBrand, fontWeight = FontWeight.Bold)
+                        Text(
+                            a.body, color = ListMuted, fontSize = 13.sp, lineHeight = 19.sp, fontFamily = CrBody,
+                            maxLines = if (open) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    } else if (r != null) {
+                        Text(
+                            if (newer) "Kiro ${r.version} is available" else "Kiro ${r.version}",
+                            color = Color.White, fontSize = 15.sp, fontFamily = CrBrand, fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            preview(r.notes), color = ListMuted, fontSize = 13.sp, lineHeight = 18.sp, fontFamily = CrBody,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp),
+                        )
+                        if (newer) {
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                "Update", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(KiroBlue)
+                                    .clickable { onOpen("release-${r.version}") }.padding(horizontal = 18.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(ago(e.time), color = ListMuted, fontSize = 12.sp, fontFamily = CrBody)
+                    if (unread) {
+                        Spacer(Modifier.height(8.dp))
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(KiroBlue))
                     }
                 }
             }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(com.biaruuu.kiro.ui.theme.KiroOutline))
+            Box(Modifier.fillMaxWidth().padding(start = 68.dp).height(1.dp).background(ListDivider))
+        }
+    }
+
+    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        if (fresh.isNotEmpty()) {
+            item(key = "h:new") { SectionHeader("New") }
+            items(fresh, key = { it.key }) { e -> NotificationRow(e, true) }
+        }
+        if (earlier.isNotEmpty()) {
+            item(key = "h:earlier") { SectionHeader("Earlier") }
+            items(earlier, key = { it.key }) { e -> NotificationRow(e, false) }
         }
     }
 }
 
-/** Avatar, name with the blue verified tick, a Developer badge and the developer's email. */
 @Composable
-private fun DeveloperHeader(card: com.biaruuu.kiro.data.AdminCard?, time: String, unread: Boolean) {
-    val name = card?.username?.ifBlank { null } ?: "Developer"
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        com.biaruuu.kiro.ui.components.DecoratedAvatar(card?.avatar.orEmpty(), name, 40.dp, card?.decoration)
-        Spacer(Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val context = LocalContext.current
-                Text(
-                    name, color = KiroText, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    fontFamily = com.biaruuu.kiro.data.NameStyles.family(context, card?.nameFont.orEmpty()),
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Spacer(Modifier.width(5.dp))
-                VerifiedBadge()
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    "Dev",
-                    color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Medium,
-                )
-            }
-            Text(Admin.EMAIL, color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun SectionHeader(text: String) {
+    Text(text, color = Color.White, fontSize = 16.sp, fontFamily = CrBrand, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, top = 18.dp, bottom = 2.dp))
+}
+
+/** Our own small drawing for "nothing here yet": an envelope with a blue dot. */
+@Composable
+private fun EmptyNotificationsArt() {
+    androidx.compose.foundation.Canvas(Modifier.size(96.dp)) {
+        val w = size.width
+        val h = size.height
+        drawCircle(Color(0xFF141519), radius = w / 2)
+        val l = w * 0.22f
+        val r = w * 0.78f
+        val t = h * 0.32f
+        val b = h * 0.68f
+        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+        drawRoundRect(ListMuted, androidx.compose.ui.geometry.Offset(l, t), androidx.compose.ui.geometry.Size(r - l, b - t), androidx.compose.ui.geometry.CornerRadius(6.dp.toPx()), style = stroke)
+        val flap = androidx.compose.ui.graphics.Path().apply {
+            moveTo(l + 2.dp.toPx(), t + 3.dp.toPx())
+            lineTo(w / 2, h * 0.52f)
+            lineTo(r - 2.dp.toPx(), t + 3.dp.toPx())
         }
-        Column(horizontalAlignment = Alignment.End) {
-            if (unread) Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFFFF4D4F)))
-            if (time.isNotEmpty()) {
-                Spacer(Modifier.height(if (unread) 4.dp else 0.dp))
-                Text(time, color = Muted, fontSize = 11.sp)
-            }
-        }
+        drawPath(flap, ListMuted, style = stroke)
+        drawCircle(KiroBlue, radius = 7.dp.toPx(), center = androidx.compose.ui.geometry.Offset(r, t))
     }
 }
 
