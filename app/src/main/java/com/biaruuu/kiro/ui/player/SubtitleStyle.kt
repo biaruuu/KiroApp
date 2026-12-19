@@ -39,7 +39,7 @@ data class SubtitleStyle(
 object SubtitleOptions {
     /** Captions default to Trebuchet MS, like the reference. */
     const val TREBUCHET = "Trebuchet MS"
-    const val DEFAULT_FONT = TREBUCHET
+    const val DEFAULT_FONT = "Satoshi"
 
     /** Font name, bundled file (null = not a file) and the weight to use for variable fonts. */
     private data class Face(val asset: String?, val weight: Int)
@@ -130,32 +130,9 @@ object SubtitleOptions {
 object SubtitleStyleStore {
     private const val PREFS = "kiro_user_data"
 
-    fun load(context: Context): SubtitleStyle {
-        val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val size = p.getInt("sub_size_idx", 1).coerceIn(0, SubtitleOptions.sizes.lastIndex)
-        val fade = p.getBoolean("sub_fade", false)
-        val legacy = p.getInt("sub_style_ver", 0) < 3
-        val stroke = p.getInt("sub_stroke_percent", 20).coerceIn(8, 32)
-        val bottom = p.getInt("sub_bottom_permille", 45).coerceIn(20, 400)
-
-        val font = p.getString("sub_font_name", SubtitleOptions.DEFAULT_FONT)
-            ?.takeIf { it in SubtitleOptions.fonts } ?: SubtitleOptions.DEFAULT_FONT
-        return SubtitleStyle(
-            font = font,
-            size = size,
-            background = p.getInt("sub_bg_idx", SubtitleOptions.NO_BOX).coerceIn(0, SubtitleOptions.backgrounds.lastIndex),
-            edge = p.getInt("sub_edge_idx", SubtitleOptions.OUTLINE).coerceIn(0, SubtitleOptions.edges.lastIndex),
-            fade = fade,
-            strokePercent = if (legacy && stroke == 18) 20 else stroke,
-            bottomPermille = if (legacy && bottom == 55) 45 else bottom,
-            // 1.0.78 saved true even if only the size changed. Both old states
-            // migrate to Smart unless a new, unambiguous mode has been saved.
-            dialogue = DialogueMode.entries.firstOrNull { it.name == p.getString("sub_dialogue_mode", null) }
-                ?: DialogueMode.SMART,
-            delayMs = p.getInt("sub_delay_ms", 0).coerceIn(-5000, 5000),
-            outline = p.getInt("sub_outline_idx", 0).coerceIn(0, SubtitleOptions.outlineColors.lastIndex),
-        )
-    }
+    /** Captions look the same for everyone: Kiro's own style, Satoshi font. Nothing a viewer picked earlier applies. */
+    @Suppress("UNUSED_PARAMETER")
+    fun load(context: Context): SubtitleStyle = SubtitleStyle()
 
     fun save(context: Context, style: SubtitleStyle) {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()

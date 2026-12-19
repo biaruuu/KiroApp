@@ -18,11 +18,22 @@ android {
         applicationId = "com.biaruuu.kiro"
         minSdk = 26
         targetSdk = 35
-        versionCode = 316
-        versionName = "1.0.84"
+        versionCode = 317
+        versionName = "1.0.85"
         // TMDB key: GitHub secret TMDB_API_KEY in CI, or -PTMDB_API_KEY / env var locally.
         val tmdbKey = (System.getenv("TMDB_API_KEY") ?: project.findProperty("TMDB_API_KEY") as String? ?: "").trim()
         buildConfigField("String", "TMDB_API_KEY", "\"$tmdbKey\"")
+
+        // AdMob. These are Google's public TEST ids, so a build shows labelled test ads and earns nothing.
+        // Put your own ids in gradle.properties (ADMOB_APP_ID, ADMOB_INTERSTITIAL_ID) or as env vars / CI secrets.
+        // Ad ids are not secret, but never ship test ids to everyone if you want income.
+        val admobApp = (System.getenv("ADMOB_APP_ID") ?: project.findProperty("ADMOB_APP_ID") as String?
+            ?: "ca-app-pub-3940256099942544~3347511713").trim()
+        val admobInterstitial = (System.getenv("ADMOB_INTERSTITIAL_ID") ?: project.findProperty("ADMOB_INTERSTITIAL_ID") as String?
+            ?: "ca-app-pub-3940256099942544/1033173712").trim()
+        manifestPlaceholders["admobAppId"] = admobApp
+        buildConfigField("String", "ADMOB_INTERSTITIAL_ID", "\"$admobInterstitial\"")
+        buildConfigField("boolean", "ADMOB_TEST", "${admobApp.startsWith("ca-app-pub-3940256099942544")}")
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
@@ -116,5 +127,7 @@ dependencies {
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
+    // Google AdMob (ads) and the consent form (UMP) it needs for users in the EEA/UK.
+    implementation("com.google.android.gms:play-services-ads:23.6.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 }

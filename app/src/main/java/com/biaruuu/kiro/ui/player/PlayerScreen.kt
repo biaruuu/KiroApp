@@ -376,7 +376,7 @@ private fun PlaybackSession(
     var boostDb by remember { mutableIntStateOf(prefs.getInt("audio_boost_db", 0)) }
     var hdrOn by remember { mutableStateOf(prefs.getBoolean("hdr_tunneling", false)) }
     var preferredAudio by remember { mutableStateOf<String?>(null) }
-    var subStyle by remember { mutableStateOf(SubtitleStyleStore.load(context)) }
+    val subStyle = remember { SubtitleStyleStore.load(context) }
     var playerView by remember { mutableStateOf<PlayerView?>(null) }
     var quality by remember { mutableIntStateOf(0) } // 0 = Auto, otherwise a video height
     val latestSources by rememberUpdatedState(sources)
@@ -1491,12 +1491,6 @@ private fun PlaybackSession(
                         item {
                             MenuRow("Quality", if (quality == 0) "Auto" else "${quality}p") { panel = Panel.Quality }
                         }
-                        item {
-                            MenuRow(
-                                "Subtitle style",
-                                shownSubStyle.font,
-                            ) { if (!guestBlocked()) panel = Panel.SubStyle }
-                        }
                         item { MenuRow("Audio boost", if (boostDb == 0) "Off" else "+$boostDb dB") { panel = Panel.Boost } }
                         item { MenuRow("HDR & Dolby Vision", if (hdrOn) "On" else "Auto") { panel = Panel.Hdr } }
                         item { MenuRow("Playback speed", if (speed == 1f) "Normal" else "${speed}x") { if (!guestBlocked()) panel = Panel.Speed } }
@@ -1522,10 +1516,7 @@ private fun PlaybackSession(
                             }
                         }
                     }
-                    Panel.SubStyle -> SubtitleStylePanel(subStyle) { new ->
-                        subStyle = new
-                        SubtitleStyleStore.save(context, new)
-                    }
+                    Panel.SubStyle -> Unit // subtitle style is fixed by Kiro; viewers cannot change it
                     Panel.Tracks -> Unit
                     Panel.Chat -> Column(Modifier.fillMaxSize()) {
                         com.biaruuu.kiro.ui.party.VoiceControls(Modifier.padding(horizontal = 16.dp, vertical = 12.dp))

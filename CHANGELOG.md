@@ -1,3 +1,8 @@
+## [1.0.85]
+- Subtitles now use the Satoshi font by default, with the same look as before. The "Subtitle style" menu was removed from the player, so captions look the same for everyone.
+- Ads: Kiro now shows a short full-screen Google ad before an episode starts, at most once every 6 minutes. The first video you start is ad-free, nothing plays over a video, and watch parties have no ads. Where required (EU/UK), a privacy choice form is shown first. Profiles under 18 get child-appropriate ads.
+- Test build: not yet checked on a device. This build uses Google's test ads until real ad ids are added.
+
 ## [1.0.84]
 - English audio / English captions chips now come from the phone's saved copy of Kiro's shared database first, so they show with no wait. The newest data is fetched in the background and updates the page.
 - Every episode a user checks teaches the shared database automatically, and marks are refreshed after a few days so new English dubs get picked up.
