@@ -6,7 +6,9 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -33,7 +35,7 @@ import kotlin.coroutines.resume
 object SharedLangs {
     private const val COLLECTION = "langFacts"
     private const val RECHECK_MS = 10 * 60_000L
-    private const val WAIT_MS = 2_500L
+    private const val WAIT_MS = 1_200L
     private const val FLUSH_MS = 4_000L
     private const val REFRESH_DAYS = 3
     private const val MAX_WRITES = 150
@@ -42,6 +44,8 @@ object SharedLangs {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val loadedAt = ConcurrentHashMap<Int, Long>()
     private val inFlight = ConcurrentHashMap<Int, Deferred<Unit>>()
+    /** Completes as soon as the phone's own copy was read (milliseconds); the server answer follows in the background. */
+    private val first = ConcurrentHashMap<Int, CompletableDeferred<Unit>>()
 
     /** What the shared document already holds (encoded), so unchanged marks are not written again. */
     private val known = ConcurrentHashMap<Int, ConcurrentHashMap<Int, Int>>()
@@ -52,28 +56,43 @@ object SharedLangs {
     private fun today(): Int = (System.currentTimeMillis() / DAY_MS).toInt()
     private fun mask(f: EpFact) = (if (f.enAudio) 1 else 0) or (if (f.enSubs) 2 else 0) or (if (f.ja) 4 else 0)
 
-    /** Reads the title's shared marks (once per 10 minutes) and waits at most 2.5 s for them. Never throws. */
+    /** Reads the title's shared marks (once per 10 minutes) and waits at most 1.2 s (usually milliseconds, from the phone's own copy). Never throws. */
     suspend fun ensureLoaded(context: Context, animeId: Int) {
         if (System.currentTimeMillis() - (loadedAt[animeId] ?: 0L) < RECHECK_MS) return
         val app = context.applicationContext
-        val job = inFlight.computeIfAbsent(animeId) {
+        val gate = first.computeIfAbsent(animeId) { CompletableDeferred() }
+        inFlight.computeIfAbsent(animeId) {
             scope.async {
-                try { fetch(app, animeId) } catch (_: Exception) { } finally {
+                try { fetch(app, animeId, gate) } catch (_: Exception) { } finally {
                     loadedAt[animeId] = System.currentTimeMillis()
+                    gate.complete(Unit)
+                    first.remove(animeId)
                     inFlight.remove(animeId)
                 }
             }
         }
-        withTimeoutOrNull(WAIT_MS) { job.await() }
+        withTimeoutOrNull(WAIT_MS) { gate.await() } // later server answers still arrive in the background
     }
 
-    private suspend fun fetch(app: Context, animeId: Int) {
-        val snap = suspendCancellableCoroutine<DocumentSnapshot?> { c ->
-            FirebaseFirestore.getInstance().collection(COLLECTION).document(animeId.toString()).get()
+    private suspend fun fetch(app: Context, animeId: Int, gate: CompletableDeferred<Unit>) {
+        val ref = FirebaseFirestore.getInstance().collection(COLLECTION).document(animeId.toString())
+        // Phone's own copy first: it answers in milliseconds, so the chips never wait on the network.
+        val cached = suspendCancellableCoroutine<DocumentSnapshot?> { c ->
+            ref.get(Source.CACHE)
+                .addOnSuccessListener { if (c.isActive) c.resume(it) }
+                .addOnFailureListener { if (c.isActive) c.resume(null) }
+        }
+        if (cached != null && cached.exists()) { apply(app, animeId, cached); gate.complete(Unit) }
+        // Then the newest from the server (new episodes, new dubs). Late answers still update the page.
+        val fresh = suspendCancellableCoroutine<DocumentSnapshot?> { c ->
+            ref.get(Source.SERVER)
                 .addOnSuccessListener { if (c.isActive) c.resume(it) }
                 .addOnFailureListener { if (c.isActive) c.resume(null) }
         } ?: return
-        if (!snap.exists()) return
+        if (fresh.exists()) apply(app, animeId, fresh)
+    }
+
+    private fun apply(app: Context, animeId: Int, snap: DocumentSnapshot) {
         val eps = snap.get("eps") as? Map<*, *> ?: return
         val now = today()
         val parsed = HashMap<Int, Pair<Int, Long>>()

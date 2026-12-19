@@ -239,7 +239,6 @@ fun AdminPage() {
         AdmTool(1, "Letters", "Messages users sent from the app", letterCount, "Inbox"),
         AdmTool(2, "Reports", "Broken episode reports from the player", reportCount, "Inbox"),
         AdmTool(3, "Announce", "Send news to every user's Notifications", 0, "Publish"),
-        AdmTool(4, "Designs", "Publish avatar decorations", 0, "Publish"),
         AdmTool(5, "Filipino dub", "Add Filipino dub episodes", 0, "Publish"),
         AdmTool(6, "Release", "Test a new version first, then make it live for everyone", 0, "Publish"),
     )
@@ -275,7 +274,6 @@ fun AdminPage() {
                     1 -> LettersTab()
                     2 -> ReportsTab()
                     3 -> AnnounceTab()
-                    4 -> DesignsTab()
                     5 -> TagalogTab()
                     7 -> VersionsTab()
                     else -> ReleaseTab()
@@ -618,100 +616,6 @@ private fun AnnounceTab() {
             confirmButton = { androidx.compose.material3.TextButton(onClick = { confirm = false; send() }) { Text("Send", color = com.biaruuu.kiro.ui.theme.KiroBlue) } },
             dismissButton = { androidx.compose.material3.TextButton(onClick = { confirm = false }) { Text("Cancel", color = Muted) } },
         )
-    }
-}
-
-/** Publish new avatar decorations and library looks (PNG, animated PNG, GIF or WebP, up to 5 MB). Users get them at once. */
-@Composable
-private fun DesignsTab() {
-    val context = LocalContext.current
-    val published by com.biaruuu.kiro.data.Designs.remote.collectAsState()
-    var type by remember { mutableStateOf(com.biaruuu.kiro.data.Designs.DECORATION) }
-    var name by remember { mutableStateOf("") }
-    var picked by remember { mutableStateOf<ByteArray?>(null) }
-    var publishing by remember { mutableStateOf(false) }
-    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            val bytes = try { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } } catch (_: Exception) { null }
-            when {
-                bytes == null -> com.biaruuu.kiro.ui.components.KiroToast.show("Couldn't read that file.", com.biaruuu.kiro.ui.components.KiroToast.Kind.Error)
-                bytes.size > com.biaruuu.kiro.data.Designs.MAX_BYTES ->
-                    com.biaruuu.kiro.ui.components.KiroToast.show("Too large (%.1f MB). The limit is 5 MB.".format(bytes.size / 1048576.0), com.biaruuu.kiro.ui.components.KiroToast.Kind.Error)
-                else -> picked = bytes
-            }
-        }
-    }
-    val types = listOf(
-        com.biaruuu.kiro.data.Designs.DECORATION to "Avatar Decoration",
-    )
-
-    LazyColumn(modifier = Modifier.fillMaxSize().imePadding(), contentPadding = AdmListPad, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item {
-            AdmCard {
-                AdmSectionTitle("Publish a design", "Up to 5 MB. Shows up for every user right away. Animated PNG, GIF and WebP all play.")
-                Spacer(Modifier.height(12.dp))
-                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(types) { (id, label) -> AdmPill(label, type == id) { type = id } }
-                }
-                Spacer(Modifier.height(10.dp))
-                UnderlineField(
-                    value = name, onChange = { if (it.length <= 30) name = it }, hint = "Name",
-                    keyboardType = KeyboardType.Text, imeAction = ImeAction.Done, onImeAction = {}, autoFocus = false,
-                )
-                Spacer(Modifier.height(14.dp))
-                val bytes = picked
-                if (bytes != null) {
-                    Box(Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF000000)), contentAlignment = Alignment.Center) {
-                        com.biaruuu.kiro.ui.components.AnimatedAsset(
-                            com.biaruuu.kiro.data.Design("preview", type, name, bytes = bytes),
-                            if (type == com.biaruuu.kiro.data.Designs.DECORATION) Modifier.size(120.dp) else Modifier.fillMaxSize(),
-                            crop = type == com.biaruuu.kiro.data.Designs.LIBRARY_EFFECT,
-                        )
-                    }
-                    Text("%.2f MB".format(bytes.size / 1048576.0), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
-                }
-                AdmSecondaryButton(if (bytes == null) "Choose image" else "Choose a different image") { pick.launch("image/*") }
-                Spacer(Modifier.height(10.dp))
-                PrimaryButton(
-                    label = "Publish",
-                    enabled = picked != null && name.isNotBlank() && !publishing,
-                    busy = publishing,
-                    onClick = {
-                        val data = picked ?: return@PrimaryButton
-                        publishing = true
-                        com.biaruuu.kiro.data.Designs.publish(type, name.trim(), data) { error ->
-                            publishing = false
-                            if (error == null) {
-                                picked = null; name = ""
-                                com.biaruuu.kiro.ui.components.KiroToast.show("Published.", com.biaruuu.kiro.ui.components.KiroToast.Kind.Success)
-                            } else {
-                                com.biaruuu.kiro.ui.components.KiroToast.show("Couldn't publish: $error", com.biaruuu.kiro.ui.components.KiroToast.Kind.Error)
-                            }
-                        }
-                    },
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            AdmSectionTitle("Published", count = published.size)
-        }
-        if (published.isEmpty()) {
-            item { Text("Nothing published yet.", color = Muted, fontSize = 13.sp) }
-        }
-        items(published, key = { it.id }) { d ->
-            AdmCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    com.biaruuu.kiro.ui.components.AnimatedAsset(d, Modifier.size(52.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(d.name, color = KiroText, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-                        Text(types.firstOrNull { it.first == d.type }?.second ?: d.type, color = Muted, fontSize = 12.sp)
-                    }
-                    AdmDeleteAction(what = "\"${d.name}\" will disappear for every user.") {
-                        com.biaruuu.kiro.data.Designs.delete(d.id)
-                    }
-                }
-            }
-        }
     }
 }
 

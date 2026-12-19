@@ -1,3 +1,9 @@
+## [1.0.84]
+- English audio / English captions chips now come from the phone's saved copy of Kiro's shared database first, so they show with no wait. The newest data is fetched in the background and updates the page.
+- Every episode a user checks teaches the shared database automatically, and marks are refreshed after a few days so new English dubs get picked up.
+- Admin: removed the unused Designs (avatar decoration) publisher.
+- Test build: not yet checked on a device.
+
 ## [1.0.83]
 - English audio and English captions are now saved in Kiro's own database, one note per title, and shared between users. The details page shows the "EN mic" and "EN subtitles" chips right away instead of waiting for each episode to load. Only yes/no marks are stored, never video links.
 - Marks older than a week are checked again, because English dubs often arrive later.
