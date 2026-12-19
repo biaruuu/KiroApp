@@ -390,10 +390,10 @@ internal fun OnlineTab() {
             if (onlineShown.isEmpty()) item {
                 Text(if (q.isNotEmpty() || filter != 0) "Nobody matches." else "Nobody is online right now.", color = ListMuted, fontSize = 13.sp, fontFamily = CrBody, modifier = Modifier.padding(16.dp))
             }
-            items(onlineShown, key = { "o:" + it.uid }) { r -> UserLine(r, now, blocked[r.uid], r.uid == me) }
+            items(onlineShown.filter { blocked[it.uid] != "removed" }, key = { "o:" + it.uid }) { r -> UserLine(r, now, blocked[r.uid], r.uid == me) }
             if (earlierShown.isNotEmpty()) {
                 item { Text("Earlier", color = Color.White, fontSize = 16.sp, fontFamily = CrBrand, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, top = 24.dp, bottom = 4.dp)) }
-                items(earlierShown, key = { "e:" + it.uid }) { r -> UserLine(r, now, blocked[r.uid], r.uid == me) }
+                items(earlierShown.filter { blocked[it.uid] != "removed" }, key = { "e:" + it.uid }) { r -> UserLine(r, now, blocked[r.uid], r.uid == me) }
             }
         }
     }
@@ -422,6 +422,7 @@ private fun UserLine(r: OnlineRow, now: Long, blocked: String?, isMe: Boolean) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(r.name, color = Color.White, fontSize = 15.sp, fontFamily = CrBrand, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     if (blocked == "blocked") { Spacer(Modifier.width(6.dp)); AdmTag("Blocked") }
+                    if (blocked == "removed") { Spacer(Modifier.width(6.dp)); AdmTag("Removing") }
                 }
                 when {
                     r.title.isNotEmpty() -> Text(
@@ -443,7 +444,7 @@ private fun UserLine(r: OnlineRow, now: Long, blocked: String?, isMe: Boolean) {
                 }
                 if (r.online) Text(if (r.since > 0L) spanText(now - r.since) else agoShort(r.seenMs, now), color = ListMuted, fontSize = 11.sp, fontFamily = CrBody)
             }
-            if (isMe) Spacer(Modifier.width(12.dp)) else UserMenu(r.uid, r.name, blocked)
+            if (isMe || blocked == "removed") Spacer(Modifier.width(12.dp)) else UserMenu(r.uid, r.name, blocked)
         }
         Box(Modifier.fillMaxWidth().padding(start = 68.dp).height(1.dp).background(ListDivider))
     }

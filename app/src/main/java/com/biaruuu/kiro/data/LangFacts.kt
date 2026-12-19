@@ -125,6 +125,33 @@ object LangFacts {
         }
     }
 
+    /**
+     * Marks other phones already found (see [SharedLangs]): chips show at once and those episodes need no stream lookup.
+     * Only fills episodes this phone has no fresher answer for. [eps] maps episode -> (mask, day it was checked in ms).
+     */
+    fun seedShared(context: Context, animeId: Int, eps: Map<Int, Pair<Int, Long>>) {
+        val app = context.applicationContext
+        load(app)
+        var changed = false
+        synchronized(this) {
+            val now = System.currentTimeMillis()
+            val episodes = entries.getOrPut(animeId) { HashMap() }
+            for ((ep, v) in eps) {
+                val (m, day) = v
+                val savedAt = minOf(day, now)
+                if (m == 0 || now - savedAt >= WEEK_MS) continue
+                val old = episodes[ep]
+                if (old != null && old.fresh(now) && !old.empty && old.savedAt >= savedAt) continue
+                val fact = EpFact(m and 1 != 0, m and 2 != 0, m and 4 != 0)
+                episodes[ep] = Entry(savedAt, fact, empty = false, partial = false)
+                flows[animeId to ep]?.value = fact
+                changed = true
+            }
+            if (changed) summaries[animeId]?.value = summarize(animeId, now)
+        }
+        if (changed) persist(app)
+    }
+
     /** Early provider results only add confirmed tracks. A complete lookup replaces the preview. */
     fun record(context: Context, animeId: Int, episode: Int, sources: List<StreamSource>, partial: Boolean = false) {
         val app = context.applicationContext
@@ -147,12 +174,16 @@ object LangFacts {
             summaries[animeId]?.value = summarize(animeId, now)
             if (!partial) persist(app)
         }
+        // A finished lookup that found streams is shared, so the next phone needs no lookup of its own.
+        if (!partial && sources.isNotEmpty()) SharedLangs.contribute(animeId, episode, found)
     }
 
     /** Queue only visible episodes. Recheck after waiting in case the player already provided the answer. */
     suspend fun ensureEpisode(context: Context, request: StreamRequest): Unit = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         load(app)
+        // Marks other phones already shared arrive first (at most 2.5 s), so most episodes need no stream lookup.
+        SharedLangs.ensureLoaded(app, request.animeId)
         val k = request.animeId to request.episode
         fun cached() = entries[k.first]?.get(k.second)?.let { !it.partial && it.fresh(System.currentTimeMillis()) } == true
         if (!synchronized(this@LangFacts) { !cached() && inFlight.add(k) }) return@withContext

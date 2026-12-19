@@ -1,3 +1,9 @@
+## [1.0.83]
+- English audio and English captions are now saved in Kiro's own database, one note per title, and shared between users. The details page shows the "EN mic" and "EN subtitles" chips right away instead of waiting for each episode to load. Only yes/no marks are stored, never video links.
+- Marks older than a week are checked again, because English dubs often arrive later.
+- Admin: removing an account now takes the person off the Online list immediately and they cannot reappear while the removal finishes.
+- Test build: not yet checked on a device.
+
 ## [1.0.82]
 
 - Older versions of Kiro now have to update: a full-screen "Please update Kiro" page lists what's new, and the developer can require a minimum version for everyone.

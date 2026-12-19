@@ -1155,6 +1155,7 @@ private fun EpisodeLanguageChecks(
     val targets = remember(primary, visible, numbersByKey) {
         (listOfNotNull(primary) + visible.flatMap { numbersByKey[it].orEmpty() }).distinct()
     }
+    LaunchedEffect(anime.id) { com.biaruuu.kiro.data.SharedLangs.ensureLoaded(app, anime.id) }
     targets.forEach { number ->
         androidx.compose.runtime.key(anime.id, number) {
             LaunchedEffect(Unit) {

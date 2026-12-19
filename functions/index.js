@@ -129,6 +129,7 @@ exports.kiroAdminRemove = onCall(async req => {
   if (recent.length >= 10) throw new HttpsError("resource-exhausted","Limit reached: 10 removals per hour.");
   // The person sees a clear message, then the cleanup deletes their data and sign-in.
   await db.doc("blocked/"+target).set({kind:"removed",at:FieldValue.serverTimestamp()});
+  await db.doc("presence/"+target).delete().catch(() => {});
   await db.doc("kiroDeletions/"+target).create({requested:Date.now(),byAdmin:true}).catch(e => {
     if (e.code !== 6 && !/ALREADY_EXISTS/.test(String(e.message))) throw e;
   });
