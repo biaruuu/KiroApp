@@ -1,3 +1,7 @@
+## [1.0.88]
+- Removed the ads feature completely (Google AdMob and its consent form). Kiro shows no ads.
+- Test build: not yet checked on a device.
+
 ## [1.0.87]
 - Ads: the developer account now sees Google's labelled test ad (at most every 30 seconds) so ads can be checked safely. Everyone else is unchanged.
 - Test build: not yet checked on a device.

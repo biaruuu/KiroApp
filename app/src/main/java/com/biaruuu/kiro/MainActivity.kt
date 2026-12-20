@@ -20,7 +20,6 @@ class MainActivity : ComponentActivity() {
         )
         com.biaruuu.kiro.ui.i18n.I18n.init(this)
         handleIntent(intent)
-        com.biaruuu.kiro.data.Ads.start(this)
         setContent {
             KiroTheme {
                 // After a crash the next launch shows the error first, so it can be copied and sent.

@@ -189,9 +189,6 @@ private fun KiroScaffold() {
             }
         } else if (route == "room" && backStack.contains("room")) {
             while (backStack.lastOrNull() != "room") popTop()
-        } else if (route.startsWith("p:")) {
-            // An ad may play just before a video starts (never during one). Not ready or too soon: play at once.
-            com.biaruuu.kiro.data.Ads.beforePlayback(partyToastContext) { backStack.add(route) }
         } else {
             backStack.add(route)
         }
