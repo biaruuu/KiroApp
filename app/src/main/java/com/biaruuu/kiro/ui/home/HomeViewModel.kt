@@ -7,6 +7,7 @@ import com.biaruuu.kiro.data.HomeContent
 import com.biaruuu.kiro.data.HomeSection
 import com.biaruuu.kiro.data.Anime
 import com.biaruuu.kiro.data.ApiErrors
+import com.biaruuu.kiro.data.Catalog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,6 +31,9 @@ class HomeViewModel : ViewModel() {
     private val _latest = MutableStateFlow<List<Anime>>(emptyList())
     val latest = _latest.asStateFlow()
     private var autoRetries = 0
+    /** When AniList last answered. A live answer from Kiro's database never replaces a newer AniList one. */
+    private var anilistAt = 0L
+    private var anilistMoreAt = 0L
 
     private suspend fun refreshLatest() {
         try {
@@ -49,6 +53,20 @@ class HomeViewModel : ViewModel() {
     }
 
     init {
+        // Kiro's own database: rows paint at once from the phone's saved copy and then change live when the
+        // sync job updates them. AniList (below) stays the fallback and the quick refresh.
+        viewModelScope.launch {
+            Catalog.homeContent().collect { content ->
+                if (content != null && System.currentTimeMillis() - anilistAt > CATALOG_FRESH_MS) {
+                    _state.value = HomeUiState.Success(content)
+                }
+            }
+        }
+        viewModelScope.launch {
+            Catalog.moreSections().collect { rows ->
+                if (rows.isNotEmpty() && System.currentTimeMillis() - anilistMoreAt > CATALOG_FRESH_MS) _more.value = rows
+            }
+        }
         load()
         // Keep the Top 10 live: quietly reload every few minutes while the app is open.
         viewModelScope.launch {
@@ -57,6 +75,7 @@ class HomeViewModel : ViewModel() {
                 if (_state.value is HomeUiState.Success) {
                     try {
                         _state.value = HomeUiState.Success(AniListRepository.loadHome())
+                        anilistAt = System.currentTimeMillis()
                         refreshLatest()
                     } catch (e: CancellationException) {
                         throw e
@@ -70,18 +89,23 @@ class HomeViewModel : ViewModel() {
 
     private companion object {
         const val REFRESH_MS = 5 * 60 * 1000L
+        const val CATALOG_FRESH_MS = 2 * 60 * 1000L
     }
 
     fun load() {
-        _state.value = HomeUiState.Loading
+        // Rows already shown from Kiro's database stay on screen while AniList answers.
+        if (_state.value !is HomeUiState.Success) _state.value = HomeUiState.Loading
         viewModelScope.launch {
             val releases = launch { refreshLatest() }
             try {
                 _state.value = HomeUiState.Success(AniListRepository.loadHome())
+                anilistAt = System.currentTimeMillis()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 releases.cancel()
+                // Rows from my database are good enough: no error screen when AniList is busy.
+                if (_state.value is HomeUiState.Success) return@launch
                 _state.value = HomeUiState.Error(ApiErrors.userMessage(e))
                 // AniList asked us to wait and nothing is saved: try again by itself, twice at most.
                 if (e is com.biaruuu.kiro.data.AniListGate.RateLimitedException && autoRetries < 2) {
@@ -96,6 +120,7 @@ class HomeViewModel : ViewModel() {
                 try {
                     groups[group] = AniListRepository.loadHomeGroup(group)
                     _more.value = groups.flatten()
+                    anilistMoreAt = System.currentTimeMillis()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {

@@ -109,11 +109,13 @@ object AniListRepository {
     private val metaCache = java.util.concurrent.ConcurrentHashMap<Int, TmdbMeta>()
 
     /** Cached title logo / score / age rating of an anime. */
-    fun cachedMeta(animeId: Int): TmdbMeta? = metaCache[animeId]
+    fun cachedMeta(animeId: Int): TmdbMeta? = metaCache[animeId] ?: Catalog.cachedMeta(animeId)
 
+    /** Kiro's own database first (title logo already saved there), then TMDB. Whatever TMDB gives is saved for everyone. */
     suspend fun tmdbMeta(anime: Anime): TmdbMeta =
-        metaCache[anime.id] ?: await<TmdbMeta> { callback -> TrailerApi.findTmdbMeta(anime, callback) }
-            .also { if (it !== TmdbMeta.EMPTY) metaCache[anime.id] = it }
+        metaCache[anime.id] ?: Catalog.metaFor(anime.id)?.also { metaCache[anime.id] = it }
+            ?: await<TmdbMeta> { callback -> TrailerApi.findTmdbMeta(anime, callback) }
+                .also { if (it !== TmdbMeta.EMPTY) metaCache[anime.id] = it }
 
     suspend fun jikanTrailers(malId: Int): List<String> =
         await<List<String>> { callback -> TrailerApi.findJikan(malId, callback) }

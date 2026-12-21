@@ -1,3 +1,10 @@
+## [1.0.89]
+- Kiro now keeps its own copy of anime info and title logos in its database. Home rows show up straight away from that copy and change live when new anime or new episodes are added, even when AniList is busy.
+- New anime are added to the database automatically by a free scheduled job, and the whole list is refreshed again and again.
+- Title logos found once are saved for everyone, so cards no longer wait for them.
+- Only public anime facts and yes/no marks for which providers have a title are stored, never video links.
+- Test build: not yet checked on a device.
+
 ## [1.0.88]
 - Removed the ads feature completely (Google AdMob and its consent form). Kiro shows no ads.
 - Test build: not yet checked on a device.

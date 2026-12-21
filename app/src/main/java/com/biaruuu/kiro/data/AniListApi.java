@@ -931,6 +931,7 @@ public final class AniListApi {
                 str(o, "status"));
         AnimeCache.rememberMalId(anime.getId(), intOrZero(o, "idMal"));
         AnimeCache.put(anime);
+        Catalog.noteAnime(anime);
         return anime;
     }
 

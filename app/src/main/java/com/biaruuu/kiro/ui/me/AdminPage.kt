@@ -1019,6 +1019,7 @@ private fun ReleaseTab() {
         }
         item { AdmLabel("Diagnostics") }
         item { AniListTrafficCard() }
+        item { CatalogCard() }
         item {
             requireAsk?.let { r ->
                 androidx.compose.material3.AlertDialog(
@@ -1094,5 +1095,47 @@ private fun AniListTrafficCard() {
         Text("Saved copies used: ${g.cacheHits}  ·  network calls: ${g.networkCalls}  ·  shared: ${g.coalesced}", color = AdmSoft, fontSize = 12.sp)
         val by = g.bySource.entries.sortedByDescending { it.value }.joinToString("  ·  ") { "${it.key} ${it.value}" }
         Text("By screen: ${if (by.isEmpty()) "nothing yet" else by}", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+
+/** Kiro's own anime catalog: when the free sync job last ran, what it did, and where this phone's cards came from. */
+@Composable
+private fun CatalogCard() {
+    val stats by com.biaruuu.kiro.data.Catalog.stats.collectAsState()
+    val gate by com.biaruuu.kiro.data.AniListGate.state.collectAsState()
+    var last by remember { mutableStateOf<Map<String, Any?>?>(null) }
+    var denied by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        val reg = try {
+            FirebaseFirestore.getInstance().document("catalogMeta/sync").addSnapshotListener { snap, err ->
+                denied = err != null
+                last = snap?.data
+            }
+        } catch (_: Exception) { null }
+        onDispose { reg?.remove() }
+    }
+    val lastRun = (last?.get("lastRun") as? com.google.firebase.Timestamp)?.toDate()?.time
+    val ago = lastRun?.let { ((System.currentTimeMillis() - it) / 60_000L).coerceAtLeast(0) }
+    AdmCard {
+        AdmSectionTitle("Catalog", "Kiro's own copy of anime info and title logos. Updates every 15 minutes.")
+        Spacer(Modifier.height(8.dp))
+        when {
+            denied -> Text("Cannot read the sync status. Publish the latest firestore.rules.", color = AdmRed, fontSize = 12.sp)
+            last == null -> Text("The sync job has not run yet. Start it from GitHub > Actions > Catalog sync > Run workflow.", color = Muted, fontSize = 12.sp)
+            else -> {
+                Text(
+                    "Last run: ${if (ago == null) "unknown" else if (ago < 1) "just now" else "$ago min ago"}  ·  added ${last?.get("lastAdded") ?: 0}  ·  saved ${last?.get("lastWritten") ?: 0}",
+                    color = AdmSoft, fontSize = 12.sp,
+                )
+                Text("Titles in the catalog: ${last?.get("docCount") ?: 0}", color = AdmSoft, fontSize = 12.sp)
+                val err = (last?.get("lastError") as? String).orEmpty()
+                Text(if (err.isEmpty()) "No errors" else "Last problem: $err", color = if (err.isEmpty()) AdmSoft else AdmRed, fontSize = 12.sp)
+            }
+        }
+        Text(
+            "This phone: from its own copy ${stats.phone}  ·  from my database ${stats.database}  ·  from AniList ${gate.networkCalls}  ·  reads ${stats.reads}  ·  writes ${stats.writes}",
+            color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp),
+        )
     }
 }

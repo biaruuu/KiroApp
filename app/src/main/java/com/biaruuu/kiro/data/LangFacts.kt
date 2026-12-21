@@ -175,7 +175,10 @@ object LangFacts {
             if (!partial) persist(app)
         }
         // A finished lookup that found streams is shared, so the next phone needs no lookup of its own.
-        if (!partial && sources.isNotEmpty()) SharedLangs.contribute(animeId, episode, found)
+        if (!partial && sources.isNotEmpty()) {
+            SharedLangs.contribute(animeId, episode, found)
+            Catalog.noteProviders(animeId, episode, sources)
+        }
     }
 
     /** Queue only visible episodes. Recheck after waiting in case the player already provided the answer. */
