@@ -27,6 +27,7 @@ public class KiroApplication extends Application implements ImageLoaderFactory {
         // iOS-style emoji everywhere in chat, even on Android (vanniktech/Emoji).
         com.biaruuu.kiro.ui.party.EmojiSetupKt.installIosEmoji();
         com.biaruuu.kiro.data.ApiDiskCache.init(this);
+        com.biaruuu.kiro.data.Catalog.init(this);
         com.biaruuu.kiro.data.LangFacts.INSTANCE.warm(this);
         // The Filipino dub library stays in sync live, so it is ready the moment a stream is looked up.
         com.biaruuu.kiro.data.TagalogDub.INSTANCE.init(this);

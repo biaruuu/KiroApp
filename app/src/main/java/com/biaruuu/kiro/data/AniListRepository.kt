@@ -111,7 +111,7 @@ object AniListRepository {
     /** Cached title logo / score / age rating of an anime. */
     fun cachedMeta(animeId: Int): TmdbMeta? = metaCache[animeId] ?: Catalog.cachedMeta(animeId)
 
-    /** Kiro's own database first (title logo already saved there), then TMDB. Whatever TMDB gives is saved for everyone. */
+    /** Kiro's own database first (title logo already saved there), then TMDB. The sync job fills that database. */
     suspend fun tmdbMeta(anime: Anime): TmdbMeta =
         metaCache[anime.id] ?: Catalog.metaFor(anime.id)?.also { metaCache[anime.id] = it }
             ?: await<TmdbMeta> { callback -> TrailerApi.findTmdbMeta(anime, callback) }

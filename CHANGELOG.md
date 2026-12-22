@@ -1,3 +1,9 @@
+## [1.0.90]
+- Kiro's anime catalog (info, title logos and Home rows) now lives in its own Supabase database. Home shows the saved rows at once and they change live when new anime are added.
+- Phones only read the catalog; they can't change it. A scheduled job adds and refreshes the anime.
+- Sign-in, lists, parties and everything else stay as before.
+- Test build: not yet checked on a device.
+
 ## [1.0.89]
 - Kiro now keeps its own copy of anime info and title logos in its database. Home rows show up straight away from that copy and change live when new anime or new episodes are added, even when AniList is busy.
 - New anime are added to the database automatically by a free scheduled job, and the whole list is refreshed again and again.

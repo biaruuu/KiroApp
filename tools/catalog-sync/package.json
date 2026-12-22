@@ -2,8 +2,7 @@
   "name": "kiro-catalog-sync",
   "private": true,
   "version": "1.0.0",
-  "description": "Scheduled job that keeps Kiro's anime catalog in Firestore fresh.",
+  "description": "Scheduled job that keeps Kiro's anime catalog in Supabase fresh.",
   "main": "sync.js",
-  "engines": { "node": ">=20" },
-  "dependencies": { "firebase-admin": "^12.7.0" }
+  "engines": { "node": ">=20" }
 }

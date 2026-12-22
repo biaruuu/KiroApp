@@ -1,9 +1,8 @@
 // Kiro catalog sync. Runs from GitHub Actions every 15 minutes (see .github/workflows/catalog-sync.yml).
-// Keeps Firestore `catalog/{anilistId}`, `catalogSections/{key}` and `catalogFeed/latest` fresh from AniList,
+// Keeps the Supabase tables `catalog`, `catalog_sections` and `catalog_feed` fresh from AniList,
 // and fills TMDB title artwork. Public anime facts only: never stream links, never user data.
 // One polite caller: ~25 requests/min, honours 429 / Retry-After, stops early when rate limited. No proxies.
 "use strict";
-const admin = require("firebase-admin");
 
 const ANILIST = "https://graphql.anilist.co";
 const TMDB = "https://api.themoviedb.org/3";
@@ -11,17 +10,31 @@ const TMDB_KEY = (process.env.TMDB_API_KEY || "").trim();
 const GAP_MS = 2400;                 // ~25 requests a minute
 const RUN_BUDGET_MS = 9 * 60_000;    // the workflow times out at 12 minutes
 const LOCK_MS = 12 * 60_000;
-const BACKFILL_PAGES_PER_RUN = 2;    // 2 x 50 titles
+const BACKFILL_PAGES_PER_RUN = 4;    // 4 x 50 titles
 const BACKFILL_LAST_PAGE = 120;      // top ~6000 by popularity cycle through
-const TMDB_PER_RUN = 20;
+const TMDB_PER_RUN = 40;
 const TMDB_FRESH_MS = 30 * 86400_000;
 const TMDB_MISS_MS = 7 * 86400_000;
 const STARTED = Date.now();
 
-admin.initializeApp();
-const db = admin.firestore();
-const FieldValue = admin.firestore.FieldValue;
-const Timestamp = admin.firestore.Timestamp;
+const SUPABASE_URL = (process.env.SUPABASE_URL || "https://zfbkthxyvpqyckredjbo.supabase.co").replace(/\/$/, "");
+const SECRET = (process.env.SUPABASE_SECRET_KEY || "").trim();
+
+// Small REST helper. The secret key only travels in the apikey header and is never printed.
+async function sb(path, { method = "GET", body, prefer } = {}) {
+  const headers = { apikey: SECRET, "Content-Type": "application/json" };
+  if (prefer) headers.Prefer = prefer;
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  if (!res.ok) throw new Error(`Supabase ${res.status} on ${path.split("?")[0]}: ${(await res.text()).slice(0, 200)}`);
+  return res;
+}
+const select = async (path) => (await sb(path)).json();
+async function upsert(table, rows, key) {
+  for (let i = 0; i < rows.length; i += 200) {
+    await sb(`${table}?on_conflict=${key}`, { method: "POST", body: rows.slice(i, i + 200), prefer: "resolution=merge-duplicates,return=minimal" });
+  }
+  state.written += rows.length;
+}
 
 const state = { requests: 0, rateLimited: false, errors: [], written: 0, added: 0, read: 0 };
 let lastCall = 0;
@@ -72,67 +85,65 @@ const MEDIA = `fragment M on Media { id idMal title { romaji english native } fo
 const clip = (s, n) => (typeof s === "string" ? s.slice(0, n) : null);
 function toDoc(m) {
   const next = m.nextAiringEpisode;
-  const doc = {
+  return {
     id: m.id,
-    idMal: m.idMal || 0,
-    titleRomaji: clip(m.title && m.title.romaji, 300) || "",
-    titleEnglish: clip(m.title && m.title.english, 300) || "",
-    titleNative: clip(m.title && m.title.native, 300) || "",
+    id_mal: m.idMal || 0,
+    title_romaji: clip(m.title && m.title.romaji, 300) || "",
+    title_english: clip(m.title && m.title.english, 300) || "",
+    title_native: clip(m.title && m.title.native, 300) || "",
     format: m.format || "",
     status: m.status || "",
     episodes: m.episodes || 0,
     season: m.season || "",
-    seasonYear: m.seasonYear || 0,
+    season_year: m.seasonYear || 0,
     genres: (m.genres || []).slice(0, 30),
-    averageScore: m.averageScore || 0,
+    average_score: m.averageScore || 0,
     popularity: m.popularity || 0,
     description: clip(m.description, 2000) || "",
-    coverLarge: clip(m.coverImage && m.coverImage.large, 500) || "",
-    coverExtraLarge: clip(m.coverImage && m.coverImage.extraLarge, 500) || "",
-    coverColor: clip(m.coverImage && m.coverImage.color, 20) || "",
-    bannerImage: clip(m.bannerImage, 500) || "",
+    cover_large: clip(m.coverImage && m.coverImage.large, 500) || "",
+    cover_extra_large: clip(m.coverImage && m.coverImage.extraLarge, 500) || "",
+    cover_color: clip(m.coverImage && m.coverImage.color, 20) || "",
+    banner_image: clip(m.bannerImage, 500) || "",
     studios: ((m.studios && m.studios.nodes) || []).map((n) => clip(n.name, 100)).filter(Boolean).slice(0, 30),
-    nextAiring: next ? { episode: next.episode, airingAt: next.airingAt } : null,
-    latestEpisode: next ? Math.max(0, next.episode - 1) : (m.episodes || 0),
-    schema: 1,
+    next_airing: next ? { episode: next.episode, airingAt: next.airingAt } : null,
+    latest_episode: next ? Math.max(0, next.episode - 1) : (m.episodes || 0),
   };
-  return doc;
 }
 // Small card used inside section documents (what the app needs to draw a card and open the details page).
 function toCard(m) {
   const d = toDoc(m);
   return {
-    id: d.id, tr: d.titleRomaji, te: d.titleEnglish, tn: d.titleNative, cl: d.coverLarge, cx: d.coverExtraLarge,
-    cc: d.coverColor, b: d.bannerImage, s: d.averageScore, e: d.episodes, f: d.format, y: d.seasonYear,
+    id: d.id, tr: d.title_romaji, te: d.title_english, tn: d.title_native, cl: d.cover_large, cx: d.cover_extra_large,
+    cc: d.cover_color, b: d.banner_image, s: d.average_score, e: d.episodes, f: d.format, y: d.season_year,
     g: d.genres.slice(0, 6), st: d.status, d: clip(m.description, 600) || "",
   };
 }
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// The database returns JSON object keys in its own order, so compare with sorted keys.
+const stable = (v) => Array.isArray(v) ? v.map(stable)
+  : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, stable(v[k])])) : v;
+const same = (a, b) => JSON.stringify(stable(a)) === JSON.stringify(stable(b));
 const OWN = Object.keys(toDoc({ id: 1, title: {} }));
 
 async function upsertMany(mediaList) {
   const wanted = new Map();
   for (const m of mediaList) if (m && m.id && !m.isAdult) wanted.set(m.id, toDoc(m));
   if (!wanted.size) return;
-  const refs = [...wanted.keys()].map((id) => db.doc(`catalog/${id}`));
-  const snaps = [];
-  for (let i = 0; i < refs.length; i += 100) snaps.push(...(await db.getAll(...refs.slice(i, i + 100))));
-  state.read += refs.length;
-  let batch = db.batch(); let n = 0;
-  for (const snap of snaps) {
-    const id = Number(snap.id);
-    const fresh = wanted.get(id);
-    const old = snap.exists ? snap.data() : null;
-    let changed = !old;
-    if (old) for (const k of OWN) if (!same(old[k] === undefined ? null : old[k], fresh[k] === undefined ? null : fresh[k])) { changed = true; break; }
-    if (!changed) continue;
-    const data = { ...fresh, fetchedAt: FieldValue.serverTimestamp() };
-    if (!old) { data.added = FieldValue.serverTimestamp(); data.tmdbCheckedAt = 0; state.added++; }
-    batch.set(snap.ref, data, { merge: true });
-    state.written++;
-    if (++n >= 400) { await batch.commit(); batch = db.batch(); n = 0; }
+  const ids = [...wanted.keys()];
+  const have = new Map();
+  for (let i = 0; i < ids.length; i += 100) {
+    const rows = await select(`catalog?select=${OWN.join(",")}&id=in.(${ids.slice(i, i + 100).join(",")})`);
+    for (const r of rows) have.set(r.id, r);
   }
-  if (n) await batch.commit();
+  state.read += ids.length;
+  const changed = [];
+  const stamp = new Date().toISOString();
+  for (const [id, fresh] of wanted) {
+    const old = have.get(id);
+    if (old && OWN.every((k) => same(old[k] ?? null, fresh[k] ?? null))) continue;
+    if (!old) state.added++;
+    changed.push({ ...fresh, fetched_at: stamp });
+  }
+  if (changed.length) await upsert("catalog", changed, "id");
 }
 
 // ---- steps -----------------------------------------------------------------------------------------------
@@ -195,19 +206,16 @@ async function stepSections() {
     const part = keys.slice(i, i + 8);
     const rows = part.map((k) => `${k}: Page(page:1, perPage:${defs[k][1]}){ media(type: ANIME, ${defs[k][0]}, isAdult:false){ ...M } }`).join(" ");
     const d = await anilist(`query{ ${rows} } ${MEDIA}`);
-    const refs = part.map((k) => db.doc(`catalogSections/${k}`));
-    const snaps = await db.getAll(...refs); state.read += refs.length;
-    const batch = db.batch(); let n = 0;
-    part.forEach((k, idx) => {
+    const old = new Map((await select(`catalog_sections?select=key,items&key=in.(${part.join(",")})`)).map((r) => [r.key, r.items]));
+    const changed = [];
+    for (const k of part) {
       const media = (d[k] && d[k].media) || [];
-      if (!media.length) return;
+      if (!media.length) continue;
       const items = media.map(toCard);
-      const old = snaps[idx].exists ? snaps[idx].data().items : null;
-      if (old && same(old, items)) return;
-      batch.set(refs[idx], { items, updatedAt: FieldValue.serverTimestamp(), schema: 1 });
-      n++; state.written++;
-    });
-    if (n) await batch.commit();
+      if (old.has(k) && same(old.get(k), items)) continue;
+      changed.push({ key: k, items, updated_at: new Date().toISOString() });
+    }
+    if (changed.length) await upsert("catalog_sections", changed, "key");
   }
 }
 
@@ -217,11 +225,8 @@ async function stepFeed() {
   const media = d.Page.media;
   await upsertMany(media);
   const ids = media.filter((m) => !m.isAdult).map((m) => m.id);
-  const ref = db.doc("catalogFeed/latest");
-  const snap = await ref.get(); state.read++;
-  if (!snap.exists || !same(snap.data().ids, ids)) {
-    await ref.set({ ids, updatedAt: FieldValue.serverTimestamp() }); state.written++;
-  }
+  const old = await select("catalog_feed?select=ids&key=eq.latest");
+  if (!old.length || !same(old[0].ids, ids)) await upsert("catalog_feed", [{ key: "latest", ids, updated_at: new Date().toISOString() }], "key");
 }
 
 async function stepBackfill(meta) {
@@ -312,35 +317,38 @@ async function stepTmdb() {
   if (!TMDB_KEY) return;
   const now = Date.now();
   // Due = not checked for 30 days. A title with no confident match is stamped 23 days old, so it is due again in 7.
-  const snap = await db.collection("catalog").where("tmdbCheckedAt", "<", now - TMDB_FRESH_MS)
-    .orderBy("tmdbCheckedAt").limit(TMDB_PER_RUN).get();
-  state.read += snap.size;
-  for (const s of snap.docs) {
+  const rows = await select(`catalog?select=id,format,title_english,title_romaji,season_year&tmdb_checked_at=lt.${now - TMDB_FRESH_MS}&order=tmdb_checked_at.asc,popularity.desc&limit=${TMDB_PER_RUN}`);
+  state.read += rows.length;
+  for (const row of rows) {
     if (overBudget()) break;
-    const doc = s.data();
-    // Artwork the app's own (more careful) matcher saved is kept; only its due date moves.
-    if (doc.tmdbBy === "app") { await s.ref.set({ tmdbCheckedAt: now }, { merge: true }); state.written++; continue; }
-    let meta = null;
-    try { meta = await tmdbFor(doc); } catch (e) { state.errors.push(String(e.message).slice(0, 120)); continue; }
-    const data = meta
-      ? { ...meta, tmdbCheckedAt: now }
-      : { tmdbHasLogo: false, tmdbBy: "server", tmdbCheckedAt: now - (TMDB_FRESH_MS - TMDB_MISS_MS) };
-    await s.ref.set(data, { merge: true }); state.written++;
+    let m = null;
+    try {
+      m = await tmdbFor({ format: row.format, titleEnglish: row.title_english, titleRomaji: row.title_romaji, seasonYear: row.season_year });
+    } catch (e) { state.errors.push(String(e.message).slice(0, 120)); continue; }
+    const data = m ? {
+      tmdb_id: m.tmdbId, tmdb_type: m.tmdbType, tmdb_has_logo: m.tmdbHasLogo, logo_url: m.logoUrl, rating: m.rating,
+      certification: m.certification, poster_url: m.posterUrl, card_poster_url: m.cardPosterUrl,
+      textless_card_url: m.textlessCardUrl, tmdb_checked_at: now,
+    } : { tmdb_has_logo: false, tmdb_checked_at: now - (TMDB_FRESH_MS - TMDB_MISS_MS) };
+    await sb(`catalog?id=eq.${row.id}`, { method: "PATCH", body: data, prefer: "return=minimal" });
+    state.written++;
     await sleep(300);
   }
 }
 
 // ---- run -------------------------------------------------------------------------------------------------
+const saveMeta = (data) => upsert("catalog_meta", [{ key: "sync", ...data }], "key");
+
 async function main() {
-  const metaRef = db.doc("catalogMeta/sync");
-  const snap = await metaRef.get();
-  const meta = snap.exists ? snap.data() : {};
-  if (meta.lockUntil && meta.lockUntil > Date.now()) { console.log("Another run is still going. Skipping."); return; }
-  await metaRef.set({ lockUntil: Date.now() + LOCK_MS }, { merge: true });
+  if (!SECRET) throw new Error("SUPABASE_SECRET_KEY is not set");
+  const row = (await select("catalog_meta?key=eq.sync"))[0] || {};
+  const meta = { cursor: row.cursor_page || 1 };
+  if (row.lock_until && row.lock_until > Date.now()) { console.log("Another run is still going. Skipping."); return; }
+  await saveMeta({ lock_until: Date.now() + LOCK_MS });
 
   const slot = Math.floor(Date.now() / (15 * 60_000));
   const steps = [["airing", stepAiring], ["feed", stepFeed]];
-  if (slot % 2 === 0) steps.push(["sections", stepSections]);
+  if (slot % 2 === 0 || !row.last_run) steps.push(["sections", stepSections]);
   steps.push(["backfill", () => stepBackfill(meta)]);
   steps.push(["tmdb", stepTmdb]);
   for (const [name, fn] of steps) {
@@ -350,20 +358,22 @@ async function main() {
       if (e instanceof RateLimited) break;
     }
   }
-  let total = meta.docCount || 0;
-  try { total = (await db.collection("catalog").count().get()).data().count; } catch (_) { /* keep the old number */ }
-  await metaRef.set({
-    cursor: meta.cursor || 1,
-    lastRun: FieldValue.serverTimestamp(),
-    lastAdded: state.added, lastWritten: state.written, lastRequests: state.requests,
-    lastError: state.errors.length ? state.errors.join(" | ").slice(0, 500) : "",
-    rateLimited: state.rateLimited, docCount: total, lockUntil: 0,
-  }, { merge: true });
+  let total = row.doc_count || 0;
+  try {
+    const res = await sb("catalog?select=id&limit=1", { prefer: "count=exact" });
+    total = Number((res.headers.get("content-range") || "").split("/")[1]) || total;
+  } catch (_) { /* keep the old number */ }
+  await saveMeta({
+    cursor_page: meta.cursor, last_run: new Date().toISOString(), last_added: state.added, last_written: state.written,
+    last_requests: state.requests, last_error: state.errors.join(" | ").slice(0, 500), rate_limited: state.rateLimited,
+    doc_count: total, lock_until: 0,
+  });
   console.log(JSON.stringify({ requests: state.requests, read: state.read, written: state.written, added: state.added, errors: state.errors }));
 }
 
 main().catch(async (e) => {
-  console.error("Catalog sync failed:", String(e && e.message || e).slice(0, 300));
-  try { await db.doc("catalogMeta/sync").set({ lockUntil: 0, lastError: String(e.message || e).slice(0, 300), lastRun: FieldValue.serverTimestamp() }, { merge: true }); } catch (_) { /* ignore */ }
+  const message = String((e && e.message) || e).slice(0, 300);
+  console.error("Catalog sync failed:", message);
+  try { await saveMeta({ lock_until: 0, last_error: message, last_run: new Date().toISOString() }); } catch (_) { /* ignore */ }
   process.exit(1);
 });

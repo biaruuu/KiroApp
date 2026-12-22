@@ -1,6 +1,6 @@
 name: Catalog sync
 
-# Keeps Kiro's anime catalog in Firestore fresh and adds new anime. Free on a public repo.
+# Keeps Kiro's anime catalog in Supabase fresh and adds new anime. Free on a public repo.
 # GitHub may start scheduled runs a few minutes late.
 on:
   schedule:
@@ -25,27 +25,15 @@ jobs:
         with:
           node-version: 20
 
-      - name: Install
-        working-directory: tools/catalog-sync
-        run: npm install --no-audit --no-fund
-
       - name: Sync catalog
         working-directory: tools/catalog-sync
         env:
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          SUPABASE_URL: https://zfbkthxyvpqyckredjbo.supabase.co
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: |
-          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
-            echo "FIREBASE_SERVICE_ACCOUNT secret is not set. Add it in Settings > Secrets and variables > Actions. Nothing was synced."
+          if [ -z "$SUPABASE_SECRET_KEY" ]; then
+            echo "SUPABASE_SECRET_KEY secret is not set. Add it in Settings > Secrets and variables > Actions. Nothing was synced."
             exit 0
           fi
-          [ -n "$TMDB_API_KEY" ] && echo "::add-mask::$TMDB_API_KEY"
-          key="$RUNNER_TEMP/catalog-sync-key.json"
-          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$key"
-          chmod 600 "$key"
-          export GOOGLE_APPLICATION_CREDENTIALS="$key"
           node sync.js
-
-      - name: Remove credential
-        if: always()
-        run: rm -f "$RUNNER_TEMP/catalog-sync-key.json"

@@ -181,7 +181,6 @@ public final class TrailerApi {
                 cardArt == null ? null : "https://image.tmdb.org/t/p/w500" + cardArt,
                 plain == null ? null : "https://image.tmdb.org/t/p/w500" + plain);
         META.put(anime.getId(), meta);
-        Catalog.noteMeta(anime.getId(), meta);
         return meta;
     }
 

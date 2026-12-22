@@ -1103,38 +1103,35 @@ private fun AniListTrafficCard() {
 @Composable
 private fun CatalogCard() {
     val stats by com.biaruuu.kiro.data.Catalog.stats.collectAsState()
-    val gate by com.biaruuu.kiro.data.AniListGate.state.collectAsState()
-    var last by remember { mutableStateOf<Map<String, Any?>?>(null) }
-    var denied by remember { mutableStateOf(false) }
-    DisposableEffect(Unit) {
-        val reg = try {
-            FirebaseFirestore.getInstance().document("catalogMeta/sync").addSnapshotListener { snap, err ->
-                denied = err != null
-                last = snap?.data
-            }
-        } catch (_: Exception) { null }
-        onDispose { reg?.remove() }
+    var last by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        val answer = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.biaruuu.kiro.data.Catalog.syncStatus() }
+        last = answer
+        failed = answer == null
     }
-    val lastRun = (last?.get("lastRun") as? com.google.firebase.Timestamp)?.toDate()?.time
-    val ago = lastRun?.let { ((System.currentTimeMillis() - it) / 60_000L).coerceAtLeast(0) }
     AdmCard {
-        AdmSectionTitle("Catalog", "Kiro's own copy of anime info and title logos. Updates every 15 minutes.")
+        AdmSectionTitle("Catalog", "Kiro's own copy of anime info and title logos in Supabase. Updates every 15 minutes.")
         Spacer(Modifier.height(8.dp))
+        val status = last
         when {
-            denied -> Text("Cannot read the sync status. Publish the latest firestore.rules.", color = AdmRed, fontSize = 12.sp)
-            last == null -> Text("The sync job has not run yet. Start it from GitHub > Actions > Catalog sync > Run workflow.", color = Muted, fontSize = 12.sp)
+            failed -> Text("Cannot reach the database right now.", color = AdmRed, fontSize = 12.sp)
+            status == null -> Text("Loading…", color = Muted, fontSize = 12.sp)
+            status.isNull("last_run") -> Text("The sync job has not run yet. Start it from GitHub > Actions > Catalog sync > Run workflow.", color = Muted, fontSize = 12.sp)
             else -> {
+                val ran = try { java.time.OffsetDateTime.parse(status.optString("last_run")).toInstant().toEpochMilli() } catch (_: Exception) { null }
+                val ago = ran?.let { ((System.currentTimeMillis() - it) / 60_000L).coerceAtLeast(0) }
                 Text(
-                    "Last run: ${if (ago == null) "unknown" else if (ago < 1) "just now" else "$ago min ago"}  ·  added ${last?.get("lastAdded") ?: 0}  ·  saved ${last?.get("lastWritten") ?: 0}",
+                    "Last run: ${if (ago == null) "unknown" else if (ago < 1) "just now" else "$ago min ago"}  ·  added ${status.optInt("last_added")}  ·  saved ${status.optInt("last_written")}",
                     color = AdmSoft, fontSize = 12.sp,
                 )
-                Text("Titles in the catalog: ${last?.get("docCount") ?: 0}", color = AdmSoft, fontSize = 12.sp)
-                val err = (last?.get("lastError") as? String).orEmpty()
+                Text("Titles in the catalog: ${status.optInt("doc_count")}", color = AdmSoft, fontSize = 12.sp)
+                val err = status.optString("last_error")
                 Text(if (err.isEmpty()) "No errors" else "Last problem: $err", color = if (err.isEmpty()) AdmSoft else AdmRed, fontSize = 12.sp)
             }
         }
         Text(
-            "This phone: from its own copy ${stats.phone}  ·  from my database ${stats.database}  ·  from AniList ${gate.networkCalls}  ·  reads ${stats.reads}  ·  writes ${stats.writes}",
+            "This phone: logos from its own copy ${stats.phone}  ·  from my database ${stats.database}  ·  database requests ${stats.requests}",
             color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp),
         )
     }

@@ -191,55 +191,6 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // Kiro's own anime catalog: public anime facts, TMDB title artwork links and yes/no provider marks
-    // (never stream links). Filled by the scheduled sync job (Admin SDK, bypasses these rules) and topped up
-    // by signed-in phones. Anyone may read.
-    match /catalog/{id} {
-      allow read: if true;
-      allow create, update: if request.auth != null
-        && request.auth.token.email_verified == true
-        && id.matches('[1-9][0-9]{0,9}')
-        && request.resource.data.keys().hasOnly(['id','idMal','titleRomaji','titleEnglish','titleNative','format','status',
-          'episodes','season','seasonYear','genres','averageScore','popularity','description','coverLarge','coverExtraLarge',
-          'coverColor','bannerImage','studios','nextAiring','latestEpisode','tmdbId','tmdbType','tmdbBy','logoUrl',
-          'textlessCardUrl','cardPosterUrl','posterUrl','rating','certification','tmdbCheckedAt','tmdbHasLogo',
-          'providers','added','fetchedAt','schema'])
-        && request.resource.data.id is int && string(request.resource.data.id) == id
-        && request.resource.data.get('titleRomaji','') is string && request.resource.data.get('titleRomaji','').size() <= 300
-        && request.resource.data.get('titleEnglish','') is string && request.resource.data.get('titleEnglish','').size() <= 300
-        && request.resource.data.get('titleNative','') is string && request.resource.data.get('titleNative','').size() <= 300
-        && request.resource.data.get('description','') is string && request.resource.data.get('description','').size() <= 2000
-        && request.resource.data.get('coverLarge','') is string && request.resource.data.get('coverLarge','').size() <= 500
-        && request.resource.data.get('coverExtraLarge','') is string && request.resource.data.get('coverExtraLarge','').size() <= 500
-        && request.resource.data.get('bannerImage','') is string && request.resource.data.get('bannerImage','').size() <= 500
-        && request.resource.data.get('logoUrl','') is string && request.resource.data.get('logoUrl','').size() <= 500
-        && request.resource.data.get('textlessCardUrl','') is string && request.resource.data.get('textlessCardUrl','').size() <= 500
-        && request.resource.data.get('cardPosterUrl','') is string && request.resource.data.get('cardPosterUrl','').size() <= 500
-        && request.resource.data.get('posterUrl','') is string && request.resource.data.get('posterUrl','').size() <= 500
-        && request.resource.data.get('genres',[]) is list && request.resource.data.get('genres',[]).size() <= 30
-        && request.resource.data.get('studios',[]) is list && request.resource.data.get('studios',[]).size() <= 30
-        && request.resource.data.get('providers',{}) is map && request.resource.data.get('providers',{}).size() <= 20
-        && request.resource.data.fetchedAt == request.time;
-      allow delete: if isAdmin();
-    }
-
-    // Lists the sync job writes (Home rows, newest titles). Phones only read them; no client writes.
-    match /catalogFeed/{doc} {
-      allow read: if true;
-      allow create, update: if false;
-      allow delete: if isAdmin();
-    }
-    match /catalogSections/{key} {
-      allow read: if true;
-      allow create, update: if false;
-      allow delete: if isAdmin();
-    }
-    // Sync job status (last run, last error). Developer only.
-    match /catalogMeta/{doc} {
-      allow read: if isAdmin();
-      allow write: if false;
-    }
-
     // What the developer did to accounts (written by the server, readable only by the developer).
     match /adminAudit/{id} {
       allow read: if isAdmin();
