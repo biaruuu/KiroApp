@@ -129,7 +129,9 @@ class OutlinedCaptionView @JvmOverloads constructor(
             strokePaint.setShadowLayer(size * .045f, size * .025f, size * .055f, Color.argb(205, 0, 0, 0))
         } else strokePaint.clearShadowLayer()
         if (edgeType == CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW) {
-            fillPaint.setShadowLayer(size * 0.12f, size * 0.04f, size * 0.06f, Color.argb(0xF2, 0, 0, 0))
+            // Measured on Netflix's phone preview. Android turns a radius r into a blur of 0.577r + 0.5.
+            val radius = maxOf(1f, (size * .09f - .5f) / .57735f)
+            fillPaint.setShadowLayer(radius, size * .16f, size * .14f, Color.argb(240, 0, 0, 0))
         } else {
             fillPaint.clearShadowLayer()
         }
@@ -173,8 +175,11 @@ class OutlinedCaptionView @JvmOverloads constructor(
                 else Layout.Alignment.ALIGN_CENTER
             var fill = layoutOf(text, fillPaint, w, alignment)
             // Dialogue never takes a third line: a line still too wide is set a little smaller.
+            // Lines of 42 characters or fewer must not wrap either, whatever the phone's font is.
+            val written = text.toString().split('\n')
+            val allowed = if (written.all { it.length <= NetflixLines.MAX_CHARS }) maxOf(1, minOf(2, written.size)) else 2
             var shrink = 1f
-            while (!placed && fill.lineCount > 2 && shrink > .65f) {
+            while (!placed && fill.lineCount > allowed && shrink > .65f) {
                 shrink -= .05f
                 fillPaint.textSize = textSizePx * shrink
                 strokePaint.textSize = textSizePx * shrink
@@ -289,7 +294,7 @@ class OutlinedCaptionView @JvmOverloads constructor(
     private fun layoutOf(text: CharSequence, paint: TextPaint, width: Int, alignment: Layout.Alignment): StaticLayout =
         StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
             .setAlignment(alignment)
-            .setLineSpacing(textSizePx * 1.2f - (paint.descent() - paint.ascent()), 1f)
+            .setLineSpacing(paint.textSize * 1.54f - (paint.descent() - paint.ascent()), 1f)
             .setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED) // only for a line still too wide
             .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
             .setIncludePad(false)

@@ -1,3 +1,9 @@
+## [1.0.96]
+- Captions now use your phone's own font.
+- The drop shadow and line spacing now match Netflix's subtitle preview on phones.
+- Lines that should fit on one line no longer wrap when the phone's font is wider.
+- Test build: not yet checked on a device.
+
 ## [1.0.95]
 - Captions now stay on screen between 0.8 and 7 seconds, following Netflix's timing rules.
 - A caption too long for two lines is shown in two parts, one after the other, with no words dropped.

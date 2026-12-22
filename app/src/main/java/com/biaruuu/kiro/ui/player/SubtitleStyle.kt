@@ -17,8 +17,8 @@ enum class DialogueMode(val label: String) {
  * How captions look. Font is a name from [SubtitleOptions.fonts] ;
  * size, background and edge are indexes into the option lists below.
  *
- * The defaults follow Netflix's Timed Text Style Guides: a proportional sans-serif (Arial; Liberation Sans is
- * its free, same-width twin), white, sized so 42 characters fit on a line, centred near the bottom, no box.
+ * The defaults follow Netflix's Timed Text Style Guides and its phone preview: the phone's own font, white,
+ * a black drop shadow, sized so 42 characters fit on a line, centred near the bottom, no box.
  */
 data class SubtitleStyle(
     val font: String = SubtitleOptions.DEFAULT_FONT,
@@ -36,16 +36,16 @@ data class SubtitleStyle(
 )
 
 object SubtitleOptions {
-    /** Arial's free metric twin, the guides' placeholder for a proportional sans-serif. */
-    const val LIBERATION = "Liberation Sans"
+    /** Whatever font the phone itself uses, including one the owner picked where the phone allows it. */
+    const val SYSTEM = "System"
     const val TREBUCHET = "Trebuchet MS"
-    const val DEFAULT_FONT = LIBERATION
+    const val DEFAULT_FONT = SYSTEM
 
     /** Font name, bundled file (null = not a file) and the weight to use for variable fonts. */
     private data class Face(val asset: String?, val weight: Int)
 
     private val faces = linkedMapOf(
-        LIBERATION to Face("fonts/liberation_sans_regular.ttf", 0),
+        SYSTEM to Face(null, 0),
         TREBUCHET to Face("fonts/trebuchet.ttf", 0),
         "Roboto" to Face(null, 0),
         "Satoshi" to Face("fonts/satoshi_bold.otf", 0),
@@ -95,10 +95,10 @@ object SubtitleOptions {
     private val cache = ConcurrentHashMap<String, Typeface>()
     private val italicCache = HashMap<String, Typeface?>()
 
-    /** A true italic when the app ships one; null otherwise, and Android then slants the regular face. */
+    /** A true italic of the phone's font, or one the app ships; null otherwise, and Android then slants the regular face. */
     fun italicTypeface(context: Context, font: String): Typeface? {
+        if (font == SYSTEM) return Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
         val asset = when (font) {
-            LIBERATION -> "fonts/liberation_sans_italic.ttf"
             TREBUCHET -> "fonts/trebuchet_italic.ttf"
             else -> return null
         }
@@ -109,6 +109,7 @@ object SubtitleOptions {
 
     fun typeface(context: Context, font: String): Typeface = cache.getOrPut(font) {
         when (font) {
+            SYSTEM -> Typeface.DEFAULT
             "Roboto" ->
                 if (Build.VERSION.SDK_INT >= 28) Typeface.create(Typeface.SANS_SERIF, 500, false)
                 else Typeface.create("sans-serif-medium", Typeface.NORMAL)
