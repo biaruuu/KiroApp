@@ -1,0 +1,57 @@
+package com.biaruuu.kiro.data
+
+import android.content.Context
+import java.time.LocalDate
+
+/** Puts together one year's Kiro Wrapped from what is already saved for this profile. */
+object Wrapped {
+    class Show(val title: String, val poster: String, val detail: String)
+
+    class Data(
+        val year: Int,
+        val summary: WrappedStats.Summary,
+        val shows: List<Show>,
+        val completed: Int,
+        val persona: String,
+    ) {
+        val isEmpty get() = summary.minutes < 30 && summary.episodes == 0
+    }
+
+    /** The year to offer today, or 0 when Wrapped is not in season. */
+    fun season(): Int = WrappedStats.season(LocalDate.now())
+
+    fun load(c: Context, year: Int): Data {
+        val s = WrappedStats.of(WatchStats.wrappedDays(c), year)
+        val zone = java.time.ZoneId.systemDefault()
+        fun inYear(at: Long) = at > 0 && java.time.Instant.ofEpochMilli(at).atZone(zone).year == year
+        val completed = WatchedStore.completed(c).count { inYear(it.at) }
+        val titles = WatchStats.titles(c)
+        // Time per show has only been recorded since 1.0.98. Until it covers half the year,
+        // rank by finished episodes instead.
+        val byTime = s.animeSeconds * 2 >= s.seconds && s.anime.isNotEmpty()
+        val shows = if (byTime) {
+            s.anime.mapNotNull { (id, sec) ->
+                titles[id]?.let { Show(it.first, it.second, "${maxOf(1, sec / 60)} minutes") }
+            }
+        } else {
+            WatchedStore.watchedIn(c, ::inYear).take(5)
+                .map { Show(it.first, it.second, if (it.third == 1) "1 episode" else "${it.third} episodes") }
+        }
+        return Data(year, s, shows, completed, WrappedStats.persona(s))
+    }
+
+    /** Made-up numbers, so the developer can check every card without a year of history. */
+    fun sample(year: Int): Data {
+        val days = (0 until 164).map { i ->
+            WrappedStats.Day(
+                // Two weeks in a row, then every other day.
+                LocalDate.of(year, 1, 1).toEpochDay() + if (i < 14) i else 14 + (i - 14) * 2,
+                4566, 3, mapOf("Action" to 1500, "Fantasy" to 1100, "Comedy" to 800, "Drama" to 600, "Romance" to 400), emptyMap(),
+            )
+        }
+        val s = WrappedStats.of(days, year)
+        val shows = listOf("Sample Title One", "Sample Title Two", "Sample Title Three", "Sample Title Four", "A Sample Title With A Very Long Name That Must Be Cut")
+            .mapIndexed { i, t -> Show(t, "", "${48 - i * 7} episodes") }
+        return Data(year, s, shows, 23, WrappedStats.persona(s))
+    }
+}

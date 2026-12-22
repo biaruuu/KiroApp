@@ -30,7 +30,7 @@ object WatchStats {
 
     /** Adds watched time (media seconds) to today, split over the show's genres. */
     @Synchronized
-    fun addWatchTime(c: Context, seconds: Int, genres: List<String>) {
+    fun addWatchTime(c: Context, seconds: Int, genres: List<String>, animeId: Int = 0, title: String = "", poster: String = "") {
         if (seconds <= 0) return
         val all = read(c)
         val day = LocalDate.now().toEpochDay().toString()
@@ -42,11 +42,56 @@ object WatchStats {
             genres.forEach { name -> g.put(name, g.optInt(name) + each) }
             o.put("g", g)
         }
+        // Seconds per show, for Kiro Wrapped's "top anime".
+        if (animeId > 0) {
+            val a = o.optJSONObject("a") ?: JSONObject()
+            a.put(animeId.toString(), a.optInt(animeId.toString()) + seconds)
+            o.put("a", a)
+            rememberTitle(c, animeId, title, poster)
+        }
         all.put(day, o)
         prefs(c).edit().putString(KEY, all.toString()).apply()
         Achievements.recordWatch(c)
         CloudSync.libraryChanged(c)
         _version.value++
+    }
+
+    private const val TITLES = "wrapped_titles"
+
+    private fun rememberTitle(c: Context, id: Int, title: String, poster: String) {
+        if (title.isBlank()) return
+        val all = try { JSONObject(prefs(c).getString(TITLES, "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
+        all.put(id.toString(), JSONObject().put("t", title).put("p", poster))
+        prefs(c).edit().putString(TITLES, all.toString()).apply()
+    }
+
+    /** Title and poster per anime id, from watching on this phone and from finished episodes. */
+    fun titles(c: Context): Map<Int, Pair<String, String>> {
+        val out = HashMap<Int, Pair<String, String>>()
+        out.putAll(WatchedStore.titles(c))
+        val all = try { JSONObject(prefs(c).getString(TITLES, "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
+        for (key in all.keys()) {
+            val id = key.toIntOrNull() ?: continue
+            val o = all.optJSONObject(key) ?: continue
+            out[id] = o.optString("t") to o.optString("p")
+        }
+        return out
+    }
+
+    /** The daily record in the plain form Wrapped works on. */
+    fun wrappedDays(c: Context): List<WrappedStats.Day> {
+        val all = read(c)
+        val out = ArrayList<WrappedStats.Day>()
+        for (k in all.keys()) {
+            val d = k.toLongOrNull() ?: continue
+            val o = all.optJSONObject(k) ?: continue
+            val genres = HashMap<String, Int>()
+            o.optJSONObject("g")?.let { g -> for (n in g.keys()) genres[n] = g.optInt(n) }
+            val anime = HashMap<Int, Int>()
+            o.optJSONObject("a")?.let { a -> for (n in a.keys()) n.toIntOrNull()?.let { anime[it] = a.optInt(n) } }
+            out.add(WrappedStats.Day(d, o.optInt("s"), o.optInt("e"), genres, anime))
+        }
+        return out
     }
 
     /** Counts a newly finished episode on today's tally. */
@@ -236,6 +281,11 @@ object WatchStats {
             r.put("s", maxOf(l.optInt("s"), r.optInt("s")))
             r.put("e", maxOf(l.optInt("e"), r.optInt("e")))
             r.put("q", l.optInt("q") or r.optInt("q"))
+            val la = l.optJSONObject("a")
+            if (la != null) {
+                val ra = r.optJSONObject("a") ?: JSONObject().also { r.put("a", it) }
+                for (n in la.keys()) ra.put(n, maxOf(la.optInt(n), ra.optInt(n)))
+            }
             val lg = l.optJSONObject("g")
             if (lg != null) {
                 val rg = r.optJSONObject("g") ?: JSONObject().also { r.put("g", it) }

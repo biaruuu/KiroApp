@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -211,6 +212,7 @@ fun AdminPage() {
         AdmTool(2, "Reports", "Broken episode reports from the player", reportCount, "Inbox", com.biaruuu.kiro.R.drawable.fluent_dismiss_circle_regular),
         AdmTool(3, "Announce", "Send news to every user's Notifications", 0, "Publish", com.biaruuu.kiro.R.drawable.fluent_send_regular),
         AdmTool(5, "Filipino dub", "Add Filipino dub episodes", 0, "Publish", com.biaruuu.kiro.R.drawable.fluent_mic_regular),
+        AdmTool(8, "Wrapped preview", "Test the yearly recap", 0, "Publish", com.biaruuu.kiro.R.drawable.fluent_video_clip_multiple_regular),
         AdmTool(6, "Release", "Test a new version first, then make it live for everyone", 0, "Publish", com.biaruuu.kiro.R.drawable.fluent_arrow_download_regular),
     )
     Column(modifier = Modifier.fillMaxSize()) {
@@ -258,6 +260,7 @@ fun AdminPage() {
                     3 -> AnnounceTab()
                     5 -> TagalogTab()
                     7 -> VersionsTab()
+                    8 -> WrappedPreviewTab()
                     else -> ReleaseTab()
                 }
             }
@@ -1156,4 +1159,22 @@ private fun CatalogCard() {
         AdmKeyValue("Logos from this phone / database", "${stats.phone} / ${stats.database}")
         AdmKeyValue("Database requests", "${stats.requests}")
     }
+}
+
+/** Opens Kiro Wrapped at any time, so it can be checked before and outside its season. */
+@Composable
+private fun WrappedPreviewTab() {
+    val thisYear = remember { java.time.LocalDate.now().year }
+    var year by remember { mutableIntStateOf(com.biaruuu.kiro.data.Wrapped.season().takeIf { it > 0 } ?: thisYear) }
+    var open by remember { mutableIntStateOf(0) } // 1 = sample numbers, 2 = my own
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(AdmListPad)) {
+        AdmSectionTitle("Kiro Wrapped", "Users see it on their Me tab from 1 December to 15 January.")
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(thisYear - 1, thisYear).forEach { y -> AdmPill("$y", y == year) { year = y } }
+        }
+        Spacer(Modifier.height(16.dp))
+        PrimaryButton(label = "Open with sample data", enabled = true, busy = false, onClick = { open = 1 })
+        AdmTextAction("Open with my own data") { open = 2 }
+    }
+    if (open > 0) com.biaruuu.kiro.ui.wrapped.WrappedStory(year, sample = open == 1) { open = 0 }
 }

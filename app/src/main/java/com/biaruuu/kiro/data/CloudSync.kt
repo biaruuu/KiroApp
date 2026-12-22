@@ -91,7 +91,7 @@ object CloudSync {
     @JvmStatic
     fun clearLocal(context: Context) {
         val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        p.edit().remove("my_list").remove("watch_history").remove("watched").remove("status").remove("stats")
+        p.edit().remove("my_list").remove("watch_history").remove("watched").remove("status").remove("stats").remove("wrapped_titles")
             .remove(MERGED_UID).apply()
         _version.value++
         WatchedStore.notifyChanged()

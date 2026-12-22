@@ -325,13 +325,13 @@ private fun PlaybackSession(
                 if (latestPlaying) {
                     acc += 5f * latestSpeed
                     if (acc >= 30f) {
-                        com.biaruuu.kiro.data.WatchStats.addWatchTime(context, acc.toInt(), latestUi.base?.genres.orEmpty())
+                        com.biaruuu.kiro.data.WatchStats.addWatchTime(context, acc.toInt(), latestUi.base?.genres.orEmpty(), animeId, latestUi.base?.displayTitle.orEmpty(), latestUi.base?.posterUrl.orEmpty())
                         acc = 0f
                     }
                 }
             }
         } finally {
-            if (acc >= 1f) com.biaruuu.kiro.data.WatchStats.addWatchTime(context, acc.toInt(), latestUi.base?.genres.orEmpty())
+            if (acc >= 1f) com.biaruuu.kiro.data.WatchStats.addWatchTime(context, acc.toInt(), latestUi.base?.genres.orEmpty(), animeId, latestUi.base?.displayTitle.orEmpty(), latestUi.base?.posterUrl.orEmpty())
         }
     }
 

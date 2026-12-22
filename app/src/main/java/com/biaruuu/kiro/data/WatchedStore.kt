@@ -83,6 +83,30 @@ object WatchedStore {
         }
     }
 
+    /** Title and poster of every show with a finished episode. */
+    fun titles(c: Context): Map<Int, Pair<String, String>> {
+        val all = read(c)
+        val out = HashMap<Int, Pair<String, String>>()
+        for (key in all.keys()) {
+            val id = key.toIntOrNull() ?: continue
+            val o = all.optJSONObject(key) ?: continue
+            out[id] = o.optString("t") to o.optString("p")
+        }
+        return out
+    }
+
+    /** {title, poster, episodes} of shows last watched when [inRange] says so, most episodes first. */
+    fun watchedIn(c: Context, inRange: (Long) -> Boolean): List<Triple<String, String, Int>> {
+        val all = read(c)
+        val out = ArrayList<Triple<String, String, Int>>()
+        for (key in all.keys()) {
+            val o = all.optJSONObject(key) ?: continue
+            val n = episodes(o).size
+            if (n > 0 && inRange(o.optLong("at"))) out.add(Triple(o.optString("t"), o.optString("p"), n))
+        }
+        return out.sortedByDescending { it.third }
+    }
+
     /** Every episode ever finished, over all anime. */
     fun totalEpisodes(c: Context): Int {
         val all = read(c)

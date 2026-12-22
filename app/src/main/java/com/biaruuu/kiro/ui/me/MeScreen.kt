@@ -58,6 +58,8 @@ fun MeScreen(onOpen: (String) -> Unit, modifier: Modifier = Modifier, hasUnread:
     var returnToDelete by remember { mutableStateOf(false) }
     var contactFrom by remember { mutableStateOf("") }
     var modal by remember { mutableStateOf("") }
+    var wrapped by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
+    if (wrapped > 0) com.biaruuu.kiro.ui.wrapped.WrappedStory(wrapped) { wrapped = 0 }
     var editing by remember { mutableStateOf<Viewer?>(null) }
     val scroll = rememberScrollState()
     val context = LocalContext.current
@@ -86,6 +88,9 @@ fun MeScreen(onOpen: (String) -> Unit, modifier: Modifier = Modifier, hasUnread:
                 Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
                     ViewerHeader(v,onAvatar={ edit() })
                     if (signed != null) {
+                        // Shown December to 15 January only.
+                        val wrappedYear = com.biaruuu.kiro.data.Wrapped.season()
+                        if (wrappedYear > 0) AccountRow("Kiro Wrapped $wrappedYear") { wrapped = wrappedYear }
                         AccountRow("Switch Profile") { modal="switch" }
                         if (enabled) AccountRow("Profile PIN",checked=v.locked) { modal="pin" }
                         SectionName(v.name)

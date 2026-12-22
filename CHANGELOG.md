@@ -4,6 +4,15 @@
 - Tidier punctuation following Netflix's guides: ellipsis spacing, "?!" order and no double spaces.
 - Test build: not yet checked on a device.
 
+## [1.0.98]
+
+- New: Kiro Wrapped, a story of your year in anime: minutes watched, top shows, top genres, longest streak and a summary.
+- It appears on the Me tab from 1 December to 15 January.
+- Every card can be shared as a picture to any app.
+- Kiro now counts watch time per show on your device, so the top list gets more accurate from this version.
+- Admin: "Wrapped preview" opens it at any time, with sample data or your own.
+- Test build: not yet checked on a device.
+
 ## [1.0.96]
 - Captions now use your phone's own font.
 - The drop shadow and line spacing now match Netflix's subtitle preview on phones.
