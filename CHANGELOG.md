@@ -1,3 +1,8 @@
+## [1.0.93]
+- Blocking someone or removing them from the list now asks you to confirm, naming the person.
+- Delete dialogs for letters and reports now say which one you are deleting.
+- Test build: not yet checked on a device.
+
 ## [1.0.92]
 - The "Live" dot on the Users screen is now Kiro blue.
 - The Release screen shows loading rows while builds are being fetched.

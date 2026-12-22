@@ -186,6 +186,7 @@ private fun removeAccount(uid: String, done: () -> Unit) {
 private fun UserMenu(uid: String, name: String, blocked: String?) {
     var open by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
+    var ask by remember { mutableIntStateOf(0) } // 1 = remove from list, 2 = block
     Box {
         Box(Modifier.size(48.dp).clickable { open = true }, contentAlignment = Alignment.Center) {
             Text("⋮", color = ListMuted, fontSize = 20.sp)
@@ -195,11 +196,11 @@ private fun UserMenu(uid: String, name: String, blocked: String?) {
         ) {
             androidx.compose.material3.DropdownMenuItem(
                 text = { Text("Remove from list", color = KiroText, fontSize = 14.sp) },
-                onClick = { open = false; removeFromList(uid) },
+                onClick = { open = false; ask = 1 },
             )
             androidx.compose.material3.DropdownMenuItem(
                 text = { Text(if (blocked == "blocked") "Unblock" else "Block", color = KiroText, fontSize = 14.sp) },
-                onClick = { open = false; setBlocked(uid, blocked != "blocked") },
+                onClick = { open = false; if (blocked == "blocked") setBlocked(uid, false) else ask = 2 },
             )
             androidx.compose.material3.DropdownMenuItem(
                 text = { Text("Remove account", color = UsrRed, fontSize = 14.sp) },
@@ -208,6 +209,20 @@ private fun UserMenu(uid: String, name: String, blocked: String?) {
         }
     }
     if (confirm) RemoveAccountDialog(uid, name) { confirm = false }
+    ListOrBlockDialog(uid, name, ask) { ask = 0 }
+}
+
+/** Confirmation for the two reversible actions. [ask]: 0 = closed, 1 = remove from list, 2 = block. */
+@Composable
+private fun ListOrBlockDialog(uid: String, name: String, ask: Int, onClose: () -> Unit) {
+    if (ask == 1) AdmConfirm(
+        "Remove $name from the list?", "Only the entry in this list is deleted. The account stays.", "Remove",
+        danger = true, onDismiss = onClose, onConfirm = { removeFromList(uid) },
+    )
+    if (ask == 2) AdmConfirm(
+        "Block $name?", "Their account is blocked until you unblock it.", "Block",
+        danger = true, onDismiss = onClose, onConfirm = { setBlocked(uid, true) },
+    )
 }
 
 /** Permanent removal: the username has to be typed first. */
@@ -448,6 +463,7 @@ internal fun OnlineTab(initialFilter: Int = 0) {
 @Composable
 private fun UserDetail(r: OnlineRow, now: Long, blocked: String?, isMe: Boolean) {
     var remove by remember { mutableStateOf(false) }
+    var ask by remember { mutableIntStateOf(0) }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             DecoratedAvatar(r.avatar, r.name, 56.dp, r.decoration)
@@ -464,12 +480,13 @@ private fun UserDetail(r: OnlineRow, now: Long, blocked: String?, isMe: Boolean)
         if (blocked == "blocked") AdmKeyValue("Account", "Blocked", alert = true)
         if (!isMe) {
             Spacer(Modifier.height(8.dp))
-            AdmTextAction(if (blocked == "blocked") "Unblock" else "Block", KiroBlue) { setBlocked(r.uid, blocked != "blocked") }
-            AdmTextAction("Remove from list", KiroBlue) { removeFromList(r.uid) }
+            AdmTextAction(if (blocked == "blocked") "Unblock" else "Block", KiroBlue) { if (blocked == "blocked") setBlocked(r.uid, false) else ask = 2 }
+            AdmTextAction("Remove from list", KiroBlue) { ask = 1 }
             AdmTextAction("Remove account", UsrRed) { remove = true }
         }
     }
     if (remove) RemoveAccountDialog(r.uid, r.name) { remove = false }
+    ListOrBlockDialog(r.uid, r.name, ask) { ask = 0 }
 }
 
 @Composable

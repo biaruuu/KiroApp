@@ -344,7 +344,7 @@ private fun LettersTab() {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (l.version.isNotEmpty()) Text("v${l.version}", color = Muted, fontSize = 11.sp)
                     Spacer(Modifier.weight(1f))
-                    AdmDeleteAction(what = "This letter will be removed for good.") {
+                    AdmDeleteAction(what = "The letter from ${l.name} will be removed for good.") {
                         FirebaseFirestore.getInstance().collection("feedback").document(l.id).delete()
                     }
                 }
@@ -405,7 +405,7 @@ private fun ReportsTab() {
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(listOf("v${r.version}", r.device).filter { it.length > 1 }.joinToString(" · "), color = Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                    AdmDeleteAction(label = "Mark done", what = "This report will be removed from the list.") {
+                    AdmDeleteAction(label = "Mark done", what = "The report for ${r.title} will be removed from the list.") {
                         FirebaseFirestore.getInstance().collection("reports").document(r.id).delete()
                     }
                 }
