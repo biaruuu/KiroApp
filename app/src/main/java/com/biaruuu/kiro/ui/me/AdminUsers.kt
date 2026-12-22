@@ -58,6 +58,11 @@ import com.biaruuu.kiro.ui.theme.KiroBlue
 import com.biaruuu.kiro.ui.theme.KiroText
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.functions.FirebaseFunctionsException
@@ -181,8 +186,6 @@ private fun removeAccount(uid: String, done: () -> Unit) {
 private fun UserMenu(uid: String, name: String, blocked: String?) {
     var open by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
-    var typed by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
     Box {
         Box(Modifier.size(48.dp).clickable { open = true }, contentAlignment = Alignment.Center) {
             Text("⋮", color = ListMuted, fontSize = 20.sp)
@@ -200,39 +203,45 @@ private fun UserMenu(uid: String, name: String, blocked: String?) {
             )
             androidx.compose.material3.DropdownMenuItem(
                 text = { Text("Remove account", color = UsrRed, fontSize = 14.sp) },
-                onClick = { open = false; typed = ""; confirm = true },
+                onClick = { open = false; confirm = true },
             )
         }
     }
-    if (confirm) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { if (!busy) confirm = false },
-            containerColor = Color(0xFF141519),
-            title = { Text("Remove $name?", color = KiroText, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
-            text = {
-                Column {
-                    Text(
-                        "Their account and data will be deleted and they will be signed out. This cannot be undone.",
-                        color = Color(0xFFD0D0D4), fontSize = 14.sp, lineHeight = 20.sp,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    UnderlineField(
-                        value = typed, onChange = { typed = it }, hint = "Type \"$name\" to confirm",
-                        keyboardType = KeyboardType.Text, imeAction = ImeAction.Done, onImeAction = {}, autoFocus = false,
-                    )
-                }
-            },
-            confirmButton = {
-                androidx.compose.material3.TextButton(
-                    enabled = !busy && typed.trim().equals(name.trim(), ignoreCase = true),
-                    onClick = { busy = true; removeAccount(uid) { busy = false; confirm = false } },
-                ) { Text(if (busy) "Removing…" else "Remove account", color = UsrRed) }
-            },
-            dismissButton = {
-                androidx.compose.material3.TextButton(enabled = !busy, onClick = { confirm = false }) { Text("Cancel", color = ListMuted) }
-            },
-        )
-    }
+    if (confirm) RemoveAccountDialog(uid, name) { confirm = false }
+}
+
+/** Permanent removal: the username has to be typed first. */
+@Composable
+private fun RemoveAccountDialog(uid: String, name: String, onClose: () -> Unit) {
+    var typed by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { if (!busy) onClose() },
+        containerColor = Color(0xFF141519),
+        title = { Text("Remove $name?", color = KiroText, fontSize = 18.sp, fontFamily = CrBrand, fontWeight = FontWeight.Bold) },
+        text = {
+            Column {
+                Text(
+                    "Their account and data will be deleted and they will be signed out. This cannot be undone.",
+                    color = Color(0xFFD0D0D4), fontSize = 14.sp, lineHeight = 20.sp,
+                )
+                Spacer(Modifier.height(12.dp))
+                UnderlineField(
+                    value = typed, onChange = { typed = it }, hint = "Type \"$name\" to confirm",
+                    keyboardType = KeyboardType.Text, imeAction = ImeAction.Done, onImeAction = {}, autoFocus = false,
+                )
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(
+                enabled = !busy && typed.trim().equals(name.trim(), ignoreCase = true),
+                onClick = { busy = true; removeAccount(uid) { busy = false; onClose() } },
+            ) { Text(if (busy) "Removing…" else "Remove account", color = UsrRed) }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(enabled = !busy, onClick = onClose) { Text("Cancel", color = ListMuted) }
+        },
+    )
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -258,7 +267,7 @@ private fun agoShort(ms: Long, now: Long): String {
 }
 
 @Composable
-internal fun OnlineTab() {
+internal fun OnlineTab(initialFilter: Int = 0) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("kiro_global", android.content.Context.MODE_PRIVATE) }
     var token by remember { mutableStateOf(prefs.getString("admin_token", "").orEmpty().trim()) }
@@ -284,7 +293,9 @@ internal fun OnlineTab() {
     var waited by remember { mutableStateOf(false) }
     LaunchedEffect(token, connected) { waited = false; kotlinx.coroutines.delay(8_000L); waited = true }
 
-    var filter by remember { mutableIntStateOf(0) }
+    var filter by remember { mutableIntStateOf(initialFilter) }
+    var sort by remember { mutableIntStateOf(0) } // 0 = most recent, 1 = name, 2 = version
+    var selected by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
 
     val built by remember(docs, roster, liveCode, liveName, now / 10_000L) {
@@ -308,7 +319,7 @@ internal fun OnlineTab() {
                 compareByDescending<OnlineRow> { it.title.isNotEmpty() }.thenByDescending { it.hidden }.thenBy { it.name.lowercase() },
             )
             val onlineIds = online.map { it.uid }.toSet()
-            val earlier = saved.filter { it.uid !in onlineIds }.sortedByDescending { it.seenMs }.take(60).map {
+            val earlier = saved.filter { it.uid !in onlineIds }.sortedByDescending { it.seenMs }.map {
                 OnlineRow(it.uid, it.name, "", "", it.version, it.code, "", 0, false, false, it.seenMs, 0L, isOutdated(it, liveCode, liveName))
             }
             Triple(online, earlier, maxOf(roster?.total ?: 0, online.size))
@@ -319,22 +330,34 @@ internal fun OnlineTab() {
     fun keep(r: OnlineRow) = (q.isEmpty() || r.name.lowercase().contains(q)) && when (filter) {
         1 -> r.title.isNotEmpty() || r.hidden
         2 -> r.outdated
+        3 -> blocked[r.uid] == "blocked"
         else -> true
     }
-    val onlineShown = onlineAll.filter(::keep)
-    val earlierShown = earlierAll.filter(::keep)
+    fun order(list: List<OnlineRow>) = when (sort) {
+        1 -> list.sortedBy { it.name.lowercase() }
+        2 -> list.sortedWith(compareByDescending<OnlineRow> { it.code }.thenByDescending { it.version })
+        else -> list
+    }
+    val onlineShown = order(onlineAll.filter(::keep).filter { blocked[it.uid] != "removed" })
+    // The plain list keeps "Earlier" short; a search or filter looks through everyone.
+    val earlierShown = order(earlierAll.filter(::keep).filter { blocked[it.uid] != "removed" }.take(if (filter == 0 && q.isEmpty()) 60 else 300))
     val watching = onlineAll.count { it.title.isNotEmpty() || it.hidden }
     val signedOut = (total - onlineAll.size).coerceAtLeast(0)
 
     val live = connected && roster != null
     val statusText = when {
-        live -> "Live server connected"
-        !connected -> "Live server offline · using the saved list"
+        live -> "Live"
+        !connected && !waited -> "Connecting…"
+        !connected -> "Reconnecting… showing the saved list"
         !waited -> "Waking up the live server…"
-        else -> "Live server not answering · using the saved list"
+        else -> "Reconnecting… showing the saved list"
     }
+    val person = (onlineAll + earlierAll).firstOrNull { it.uid == selected }
 
-    LazyColumn(modifier = Modifier.fillMaxSize().imePadding(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 32.dp)) {
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+    val wide = maxWidth >= 840.dp
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center) {
+        LazyColumn(modifier = Modifier.widthIn(max = if (wide) 480.dp else 720.dp).weight(1f, fill = false).fillMaxSize().imePadding(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 32.dp)) {
         item {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -373,10 +396,17 @@ internal fun OnlineTab() {
         }
         item {
             Column(Modifier.padding(horizontal = 16.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AdmPill("All", filter == 0) { filter = 0 }
                     AdmPill("Watching $watching", filter == 1) { filter = 1 }
                     AdmPill("Outdated ${(onlineAll + earlierAll).count { it.outdated }}", filter == 2) { filter = 2 }
+                    AdmPill("Blocked ${(onlineAll + earlierAll).count { blocked[it.uid] == "blocked" }}", filter == 3) { filter = 3 }
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Sort", color = ListMuted, fontSize = 12.sp, fontFamily = CrBody)
+                    listOf("Recent", "Name", "Version").forEachIndexed { i, label ->
+                        AdmTextAction(label, if (sort == i) KiroBlue else ListMuted) { sort = i }
+                    }
                 }
                 UnderlineField(
                     value = query, onChange = { query = it }, hint = "Search by name",
@@ -385,42 +415,72 @@ internal fun OnlineTab() {
             }
         }
         if (docs == null) {
-            items(4) { SkeletonRow() }
+            item { AdmLoading(4) }
         } else {
             if (onlineShown.isEmpty()) item {
-                Text(if (q.isNotEmpty() || filter != 0) "Nobody matches." else "Nobody is online right now.", color = ListMuted, fontSize = 13.sp, fontFamily = CrBody, modifier = Modifier.padding(16.dp))
+                Text(if (filter == 3) "No blocked user is online." else if (q.isNotEmpty() || filter != 0) "Nobody online matches." else "Nobody is online right now.", color = ListMuted, fontSize = 13.sp, fontFamily = CrBody, modifier = Modifier.padding(16.dp))
             }
-            items(onlineShown.filter { blocked[it.uid] != "removed" }, key = { "o:" + it.uid }) { r -> UserLine(r, now, blocked[r.uid], r.uid == me) }
+            items(onlineShown, key = { "o:" + it.uid }) { r -> UserLine(r, now, blocked[r.uid], r.uid == me, wide && r.uid == selected) { selected = r.uid } }
             if (earlierShown.isNotEmpty()) {
                 item { Text("Earlier", color = Color.White, fontSize = 16.sp, fontFamily = CrBrand, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, top = 24.dp, bottom = 4.dp)) }
-                items(earlierShown.filter { blocked[it.uid] != "removed" }, key = { "e:" + it.uid }) { r -> UserLine(r, now, blocked[r.uid], r.uid == me) }
+                items(earlierShown, key = { "e:" + it.uid }) { r -> UserLine(r, now, blocked[r.uid], r.uid == me, wide && r.uid == selected) { selected = r.uid } }
             }
         }
     }
-}
-
-@Composable
-private fun SkeletonRow() {
-    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF1C1D22)))
-        Spacer(Modifier.width(12.dp))
-        Column {
-            Box(Modifier.width(120.dp).height(12.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF1C1D22)))
-            Spacer(Modifier.height(8.dp))
-            Box(Modifier.width(180.dp).height(10.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF16171B)))
+    if (wide) {
+        Box(Modifier.width(1.dp).fillMaxHeight().background(ListDivider))
+        Box(Modifier.widthIn(max = 420.dp).weight(1f, fill = false).fillMaxSize()) {
+            if (person == null) AdmEmpty("Pick someone to see details.")
+            else androidx.compose.runtime.key(person.uid) { UserDetail(person, now, blocked[person.uid], person.uid == me) }
         }
+    }
+    }
+    if (!wide && person != null) {
+        @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+        androidx.compose.material3.ModalBottomSheet(onDismissRequest = { selected = null }, containerColor = Color(0xFF141519)) {
+            UserDetail(person, now, blocked[person.uid], person.uid == me)
+        }
+    }
     }
 }
 
+/** Everything already known about one person, with the same actions as the menu. No email, IP or id is shown. */
 @Composable
-private fun UserLine(r: OnlineRow, now: Long, blocked: String?, isMe: Boolean) {
+private fun UserDetail(r: OnlineRow, now: Long, blocked: String?, isMe: Boolean) {
+    var remove by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            DecoratedAvatar(r.avatar, r.name, 56.dp, r.decoration)
+            Spacer(Modifier.width(16.dp))
+            Text(r.name, color = Color.White, fontSize = 18.sp, fontFamily = CrBrand, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(16.dp))
+        AdmKeyValue("Status", if (r.online) "Online" else "Last seen ${agoShort(r.seenMs, now)}")
+        if (r.title.isNotEmpty()) {
+            AdmKeyValue("Watching", r.title)
+            if (r.episode > 0) AdmKeyValue("Episode", "${r.episode}")
+        } else if (r.hidden) AdmKeyValue("Watching", "Hidden by user")
+        AdmKeyValue("Version", if (r.version.isEmpty()) "unknown" else "v${r.version}${if (r.outdated) " (outdated)" else ""}", alert = r.outdated)
+        if (blocked == "blocked") AdmKeyValue("Account", "Blocked", alert = true)
+        if (!isMe) {
+            Spacer(Modifier.height(8.dp))
+            AdmTextAction(if (blocked == "blocked") "Unblock" else "Block", KiroBlue) { setBlocked(r.uid, blocked != "blocked") }
+            AdmTextAction("Remove from list", KiroBlue) { removeFromList(r.uid) }
+            AdmTextAction("Remove account", UsrRed) { remove = true }
+        }
+    }
+    if (remove) RemoveAccountDialog(r.uid, r.name) { remove = false }
+}
+
+@Composable
+private fun UserLine(r: OnlineRow, now: Long, blocked: String?, isMe: Boolean, picked: Boolean, onOpen: () -> Unit) {
     Column {
-        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(if (picked) Color(0xFF141519) else Color.Transparent).clickable(onClick = onOpen).heightIn(min = 64.dp).padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             DecoratedAvatar(r.avatar, r.name, 40.dp, r.decoration)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(r.name, color = Color.White, fontSize = 15.sp, fontFamily = CrBrand, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Text(r.name, color = Color.White, fontSize = 16.sp, fontFamily = CrBrand, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     if (blocked == "blocked") { Spacer(Modifier.width(6.dp)); AdmTag("Blocked") }
                     if (blocked == "removed") { Spacer(Modifier.width(6.dp)); AdmTag("Removing") }
                 }
@@ -476,9 +536,10 @@ internal fun VersionsTab() {
     var ask by remember { mutableStateOf(false) }
 
     val list = docs
-    if (list == null) { AdmEmpty("Loading…"); return }
+    if (list == null) { AdmLoading(); return }
     val groups = list.groupBy { it.version.ifBlank { "unknown" } }.entries
         .sortedWith(compareByDescending<Map.Entry<String, List<PresenceDoc>>> { e -> e.value.maxOf { it.code } }.thenByDescending { it.key })
+    val biggest = groups.maxOfOrNull { it.value.size } ?: 1
     val week = list.filter { now - it.seenMs < 7 * 86_400_000L }
     val onLatest = week.count { !isOutdated(it, liveCode, liveName) }
     val cannot = list.count { cannotForce(it) }
@@ -535,6 +596,10 @@ internal fun VersionsTab() {
                     }
                     if (old) AdmTag("Older") else AdmTag("Latest", strong = true)
                 }
+                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF1C1D22))) {
+                    Box(Modifier.fillMaxWidth(users.size.toFloat() / biggest).fillMaxHeight().background(if (old) ListMuted else KiroBlue))
+                }
+                Spacer(Modifier.height(10.dp))
                 Box(Modifier.fillMaxWidth().height(1.dp).background(ListDivider))
             }
         }

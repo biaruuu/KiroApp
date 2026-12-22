@@ -131,58 +131,82 @@ fun LiveAnnouncementOverlay() {
                     MiniReaction(R.drawable.ic_thumb_down, l.dislikes, choice == "dislike") { GlobalSocket.react("dislike") }
                 }
             } else {
-                val shape = RoundedCornerShape(ui.dp(20f))
-                Column(
-                    modifier = Modifier
-                        .padding(horizontal = ui.dp(14f), vertical = ui.dp(10f))
-                        .widthIn(max = 420.dp)
-                        .fillMaxWidth()
-                        .clip(shape)
-                        .background(Color(0xFF111113).copy(alpha = 0.97f))
-                        .border(1.dp, Color(0xFF2A2A2E), shape),
-                ) {
-                    Column(Modifier.padding(start = ui.dp(14f), end = ui.dp(8f), top = ui.dp(12f))) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            DecoratedAvatar(admin?.avatar.orEmpty(), name, ui.dp(34f), admin?.decoration)
-                            Spacer(Modifier.size(ui.dp(10f)))
-                            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    name, color = KiroText, fontSize = ui.sp(14.5f), fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis, fontFamily = nameFont,
-                                    modifier = Modifier.weight(1f, fill = false),
-                                )
-                                Spacer(Modifier.size(5.dp))
-                                VerifiedBadge(ui.dp(15f))
-                            }
-                            Icon(
-                                painter = painterResource(R.drawable.fluent_dismiss_regular),
-                                contentDescription = "Close",
-                                tint = Color(0xFF8E8E96),
-                                modifier = Modifier
-                                    .size(ui.dp(30f))
-                                    .clip(CircleShape)
-                                    .clickable { visible = false }
-                                    .padding(ui.dp(7f)),
-                            )
-                        }
-                        Spacer(Modifier.height(ui.dp(8f)))
-                        Text(
-                            l.text, color = Color(0xFFE6E6EA), fontSize = ui.sp(14.5f), lineHeight = ui.sp(20f),
-                            maxLines = 5, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(end = ui.dp(6f)),
-                        )
-                        Spacer(Modifier.height(ui.dp(10f)))
-                        Row(horizontalArrangement = Arrangement.spacedBy(ui.dp(8f))) {
-                            Reaction(R.drawable.ic_thumb_up, l.likes, choice == "like", "Like") { GlobalSocket.react("like") }
-                            Reaction(R.drawable.ic_thumb_down, l.dislikes, choice == "dislike", "Dislike") { GlobalSocket.react("dislike") }
-                        }
-                        Spacer(Modifier.height(ui.dp(12f)))
-                    }
-                    Box(Modifier.fillMaxWidth().height(2.dp).background(Color(0xFF1C1C1F))) {
-                        Box(Modifier.fillMaxWidth(progress.value).height(2.dp).background(Color.White.copy(alpha = 0.65f)))
-                    }
-                }
+                LivePromptCard(
+                    name = name, nameFont = nameFont, avatar = admin?.avatar.orEmpty(), decoration = admin?.decoration,
+                    text = l.text, likes = l.likes, dislikes = l.dislikes, choice = choice, progress = progress.value,
+                    onClose = { visible = false }, onReact = { GlobalSocket.react(it) },
+                    modifier = Modifier.padding(horizontal = ui.dp(14f), vertical = ui.dp(10f)),
+                )
             }
+        }
+    }
+}
+
+/** The full prompt card: what every phone shows, and the developer's live preview. */
+@Composable
+internal fun LivePromptCard(
+    name: String,
+    nameFont: androidx.compose.ui.text.font.FontFamily?,
+    avatar: String,
+    decoration: String?,
+    text: String,
+    likes: Int,
+    dislikes: Int,
+    choice: String?,
+    progress: Float,
+    onClose: () -> Unit,
+    onReact: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val ui = rememberUi()
+    val shape = RoundedCornerShape(ui.dp(20f))
+    Column(
+        modifier = modifier
+            .widthIn(max = 420.dp)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Color(0xFF111113).copy(alpha = 0.97f))
+            .border(1.dp, Color(0xFF2A2A2E), shape),
+    ) {
+        Column(Modifier.padding(start = ui.dp(14f), end = ui.dp(8f), top = ui.dp(12f))) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                DecoratedAvatar(avatar, name, ui.dp(34f), decoration)
+                Spacer(Modifier.size(ui.dp(10f)))
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        name, color = KiroText, fontSize = ui.sp(14.5f), fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, fontFamily = nameFont,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Spacer(Modifier.size(5.dp))
+                    VerifiedBadge(ui.dp(15f))
+                }
+                Icon(
+                    painter = painterResource(R.drawable.fluent_dismiss_regular),
+                    contentDescription = "Close",
+                    tint = Color(0xFF8E8E96),
+                    modifier = Modifier
+                        .size(ui.dp(30f))
+                        .clip(CircleShape)
+                        .clickable(onClick = onClose)
+                        .padding(ui.dp(7f)),
+                )
+            }
+            Spacer(Modifier.height(ui.dp(8f)))
+            Text(
+                text, color = Color(0xFFE6E6EA), fontSize = ui.sp(14.5f), lineHeight = ui.sp(20f),
+                maxLines = 5, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(end = ui.dp(6f)),
+            )
+            Spacer(Modifier.height(ui.dp(10f)))
+            Row(horizontalArrangement = Arrangement.spacedBy(ui.dp(8f))) {
+                Reaction(R.drawable.ic_thumb_up, likes, choice == "like", "Like") { onReact("like") }
+                Reaction(R.drawable.ic_thumb_down, dislikes, choice == "dislike", "Dislike") { onReact("dislike") }
+            }
+            Spacer(Modifier.height(ui.dp(12f)))
+        }
+        Box(Modifier.fillMaxWidth().height(2.dp).background(Color(0xFF1C1C1F))) {
+            Box(Modifier.fillMaxWidth(progress).height(2.dp).background(com.biaruuu.kiro.ui.theme.KiroBlue))
         }
     }
 }

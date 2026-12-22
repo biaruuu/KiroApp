@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -126,69 +127,31 @@ fun NotificationsPage(onOpen: (String) -> Unit) {
         val r = e.release
         val newer = r != null && UpdateChecker.isNewer(r)
         val open = a != null && e.key in expanded
-        Column(
-            Modifier.fillMaxWidth().clickable {
+        NoticeRow(
+            admin = admin,
+            title = a?.title ?: if (newer) "Kiro ${r?.version} is available" else "Kiro ${r?.version}",
+            body = a?.body ?: r?.let { preview(it.notes) }.orEmpty(),
+            time = ago(e.time),
+            unread = unread,
+            bodyLines = if (open) Int.MAX_VALUE else 2,
+            onClick = {
                 if (r != null) onOpen("release-${r.version}")
                 else if (e.key in expanded) expanded.remove(e.key) else expanded.add(e.key)
             },
         ) {
-            androidx.compose.foundation.layout.Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                com.biaruuu.kiro.ui.components.DecoratedAvatar(admin?.avatar.orEmpty(), admin?.username?.ifBlank { null } ?: "Developer", 40.dp, admin?.decoration)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
-                        val context = LocalContext.current
-                        Text(
-                            admin?.username?.ifBlank { null } ?: "Developer", color = ListMuted, fontSize = 12.sp, fontFamily = CrBody,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
-                        )
-                        Spacer(Modifier.width(5.dp))
-                        VerifiedBadge(13.dp)
-                    }
-                    Spacer(Modifier.height(2.dp))
-                    if (a != null) {
-                        if (a.title.isNotBlank()) Text(a.title, color = Color.White, fontSize = 15.sp, fontFamily = CrBrand, fontWeight = FontWeight.Bold)
-                        Text(
-                            a.body, color = ListMuted, fontSize = 13.sp, lineHeight = 19.sp, fontFamily = CrBody,
-                            maxLines = if (open) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
-                    } else if (r != null) {
-                        Text(
-                            if (newer) "Kiro ${r.version} is available" else "Kiro ${r.version}",
-                            color = Color.White, fontSize = 15.sp, fontFamily = CrBrand, fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            preview(r.notes), color = ListMuted, fontSize = 13.sp, lineHeight = 18.sp, fontFamily = CrBody,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp),
-                        )
-                        if (newer) {
-                            Spacer(Modifier.height(10.dp))
-                            Text(
-                                "Update", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                                modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(KiroBlue)
-                                    .clickable { onOpen("release-${r.version}") }.padding(horizontal = 18.dp, vertical = 8.dp),
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.width(10.dp))
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(ago(e.time), color = ListMuted, fontSize = 12.sp, fontFamily = CrBody)
-                    if (unread) {
-                        Spacer(Modifier.height(8.dp))
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(KiroBlue))
-                    }
-                }
+            if (r != null && newer) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Update", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(KiroBlue)
+                        .clickable { onOpen("release-${r.version}") }.padding(horizontal = 18.dp, vertical = 8.dp),
+                )
             }
-            Box(Modifier.fillMaxWidth().padding(start = 68.dp).height(1.dp).background(ListDivider))
         }
     }
 
-    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    LazyColumn(modifier = Modifier.widthIn(max = 720.dp).fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         if (fresh.isNotEmpty()) {
             item(key = "h:new") { SectionHeader("New") }
             items(fresh, key = { it.key }) { e -> NotificationRow(e, true) }
@@ -197,6 +160,57 @@ fun NotificationsPage(onOpen: (String) -> Unit) {
             item(key = "h:earlier") { SectionHeader("Earlier") }
             items(earlier, key = { it.key }) { e -> NotificationRow(e, false) }
         }
+    }
+    }
+}
+
+/** One message row, shared by the user's Notifications page and the admin's Announce screen (preview and sent list). */
+@Composable
+internal fun NoticeRow(
+    admin: com.biaruuu.kiro.data.AdminCard?,
+    title: String,
+    body: String,
+    time: String,
+    unread: Boolean,
+    bodyLines: Int,
+    inset: androidx.compose.ui.unit.Dp = 16.dp,
+    onClick: (() -> Unit)? = null,
+    extra: @Composable () -> Unit = {},
+) {
+    Column(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)) {
+        androidx.compose.foundation.layout.Row(
+            Modifier.fillMaxWidth().padding(horizontal = inset, vertical = 14.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            com.biaruuu.kiro.ui.components.DecoratedAvatar(admin?.avatar.orEmpty(), admin?.username?.ifBlank { null } ?: "Developer", 40.dp, admin?.decoration)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        admin?.username?.ifBlank { null } ?: "Developer", color = ListMuted, fontSize = 12.sp, fontFamily = CrBody,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    VerifiedBadge(13.dp)
+                }
+                Spacer(Modifier.height(2.dp))
+                if (title.isNotBlank()) Text(title, color = Color.White, fontSize = 16.sp, fontFamily = CrBrand, fontWeight = FontWeight.Bold)
+                Text(
+                    body, color = ListMuted, fontSize = 13.sp, lineHeight = 19.sp, fontFamily = CrBody,
+                    maxLines = bodyLines, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp),
+                )
+                extra()
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                Text(time, color = ListMuted, fontSize = 12.sp, fontFamily = CrBody)
+                if (unread) {
+                    Spacer(Modifier.height(8.dp))
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(KiroBlue))
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().padding(start = inset + 52.dp).height(1.dp).background(ListDivider))
     }
 }
 

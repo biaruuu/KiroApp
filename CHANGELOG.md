@@ -1,3 +1,13 @@
+## [1.0.91]
+- The admin panel has a new look that matches the rest of Kiro: flat full-width rows with icons and thin dividers.
+- The admin home shows live numbers for online, watching, outdated, letters and reports. Tap one to open it.
+- Online users can be sorted and filtered (including blocked), and tapping someone opens their details. Wide screens show the list and details side by side.
+- Versions show a bar for how many people are on each build.
+- Announcements and live prompts have a live preview while you type, and show about how many people will get them.
+- Sending a live prompt now asks you to confirm first.
+- Letters and reports show loading and Retry states, and diagnostics are tucked into one section.
+- Test build: not yet checked on a device.
+
 ## [1.0.90]
 - Kiro's anime catalog (info, title logos and Home rows) now lives in its own Supabase database. Home shows the saved rows at once and they change live when new anime are added.
 - Phones only read the catalog; they can't change it. A scheduled job adds and refreshes the anime.
