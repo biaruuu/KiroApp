@@ -17,34 +17,35 @@ enum class DialogueMode(val label: String) {
  * How captions look. Font is a name from [SubtitleOptions.fonts] ;
  * size, background and edge are indexes into the option lists below.
  *
- * The defaults reproduce the anime-streaming look from the reference screenshots:
- * Trebuchet MS, white text, thick black outline, no box, centered near the bottom,
- * with italics only where the source requests them.
+ * The defaults follow Netflix's Timed Text Style Guides: a proportional sans-serif (Arial; Liberation Sans is
+ * its free, same-width twin), white, sized so 42 characters fit on a line, centred near the bottom, no box.
  */
 data class SubtitleStyle(
     val font: String = SubtitleOptions.DEFAULT_FONT,
     val size: Int = 1,
     val background: Int = SubtitleOptions.NO_BOX,
-    val edge: Int = SubtitleOptions.OUTLINE,
+    val edge: Int = SubtitleOptions.SHADOW,
     /** Optional: each new caption line fades in instead of popping on. */
     val fade: Boolean = false,
     /** Index into [SubtitleOptions.outlineColors]: Black or Navy. */
     val outline: Int = 0,
     val strokePercent: Int = 20,
-    val bottomPermille: Int = 45,
+    val bottomPermille: Int = 70,
     val delayMs: Int = 0,
     val dialogue: DialogueMode = DialogueMode.SMART,
 )
 
 object SubtitleOptions {
-    /** Captions default to Trebuchet MS, like the reference. */
+    /** Arial's free metric twin, the guides' placeholder for a proportional sans-serif. */
+    const val LIBERATION = "Liberation Sans"
     const val TREBUCHET = "Trebuchet MS"
-    const val DEFAULT_FONT = "Satoshi"
+    const val DEFAULT_FONT = LIBERATION
 
     /** Font name, bundled file (null = not a file) and the weight to use for variable fonts. */
     private data class Face(val asset: String?, val weight: Int)
 
     private val faces = linkedMapOf(
+        LIBERATION to Face("fonts/liberation_sans_regular.ttf", 0),
         TREBUCHET to Face("fonts/trebuchet.ttf", 0),
         "Roboto" to Face(null, 0),
         "Satoshi" to Face("fonts/satoshi_bold.otf", 0),
@@ -62,8 +63,8 @@ object SubtitleOptions {
     /** Same four sizes as before: Small, Medium, Large, Extra Large. */
     val sizes = listOf("Small" to 14f, "Medium" to 18f, "Large" to 24f, "Extra Large" to 30f)
 
-    // At 415px picture height the 15.63em reference line occupies about 370px.
-    const val HEIGHT_FRACTION = 0.057f
+    // Of the picture height. A 42-character line then takes about 62% of a 16:9 picture.
+    const val HEIGHT_FRACTION = 0.055f
 
     fun opticalScale(font: String): Float = when (font) {
         "Satoshi" -> .97f
@@ -86,26 +87,24 @@ object SubtitleOptions {
         "Subtle Shadow" to CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
         "Outline" to CaptionStyleCompat.EDGE_TYPE_OUTLINE,
     )
-    const val OUTLINE = 2
+    const val SHADOW = 1
 
     /** Outline colours: black, or the deep navy some anime releases use. */
     val outlineColors = listOf("Black" to Color.BLACK, "Navy" to Color.rgb(0x0B, 0x0B, 0x5E))
 
     private val cache = ConcurrentHashMap<String, Typeface>()
-    private var italicLoaded = false
-    private var italicFace: Typeface? = null
+    private val italicCache = HashMap<String, Typeface?>()
 
-    /**
-     * A true italic for Trebuchet when the app ships one (assets/fonts/trebuchet_italic.ttf); null otherwise,
-     * and Android then slants the regular face. Other fonts always use the slanted fallback.
-     */
+    /** A true italic when the app ships one; null otherwise, and Android then slants the regular face. */
     fun italicTypeface(context: Context, font: String): Typeface? {
-        if (font != TREBUCHET) return null
-        if (!italicLoaded) {
-            italicFace = try { Typeface.createFromAsset(context.assets, "fonts/trebuchet_italic.ttf") } catch (_: Exception) { null }
-            italicLoaded = true
+        val asset = when (font) {
+            LIBERATION -> "fonts/liberation_sans_italic.ttf"
+            TREBUCHET -> "fonts/trebuchet_italic.ttf"
+            else -> return null
         }
-        return italicFace
+        return italicCache.getOrPut(font) {
+            try { Typeface.createFromAsset(context.assets, asset) } catch (_: Exception) { null }
+        }
     }
 
     fun typeface(context: Context, font: String): Typeface = cache.getOrPut(font) {

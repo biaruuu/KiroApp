@@ -791,19 +791,8 @@ private fun PlaybackSession(
 
     // Keep the caption look in sync with the saved style.
     // In a watch party a guest's captions look exactly like the host's.
-    val partyHostStyle by com.biaruuu.kiro.data.WatchParty.settings.collectAsState()
-    val shownSubStyle = if (party?.host == false && partyHostStyle.subFont.isNotBlank()) {
-        SubtitleStyle(
-            font = partyHostStyle.subFont.takeIf { it in SubtitleOptions.fonts } ?: SubtitleOptions.DEFAULT_FONT,
-            size = partyHostStyle.subSize.coerceIn(0, SubtitleOptions.sizes.lastIndex),
-            background = partyHostStyle.subBg.coerceIn(0, SubtitleOptions.backgrounds.lastIndex),
-            edge = partyHostStyle.subEdge.coerceIn(0, SubtitleOptions.edges.lastIndex),
-            fade = subStyle.fade,
-            outline = subStyle.outline,
-            dialogue = subStyle.dialogue,
-            delayMs = subStyle.delayMs,
-        )
-    } else subStyle
+    // Captions are the same for everyone, watch party guests included.
+    val shownSubStyle = subStyle
     LaunchedEffect(playerView, shownSubStyle) {
         captionRenderers.delayUs = shownSubStyle.delayMs * 1000L
         playerView?.kiroCaptions()?.applyKiroStyle(context, shownSubStyle)

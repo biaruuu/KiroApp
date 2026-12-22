@@ -1,3 +1,10 @@
+## [1.0.94]
+- Subtitles now follow Netflix's subtitle style guides: a clean Arial-style font in white with a soft shadow, instead of Satoshi with a thick outline.
+- Long lines break the way the guides describe: up to 42 characters a line, two lines, split at natural places in English and Tagalog.
+- Two speakers are shown one per line with a hyphen, and "..." is shown as a single ellipsis.
+- Signs placed by the subtitle file stay where they were.
+- Test build: not yet checked on a device.
+
 ## [1.0.93]
 - Blocking someone or removing them from the list now asks you to confirm, naming the person.
 - Delete dialogs for letters and reports now say which one you are deleting.
