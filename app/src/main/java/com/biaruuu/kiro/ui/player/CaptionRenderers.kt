@@ -4,7 +4,10 @@ package com.biaruuu.kiro.ui.player
 
 import android.content.Context
 import android.os.Looper
+import android.graphics.Typeface
 import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.StyleSpan
 import androidx.media3.common.C
 import androidx.media3.common.text.Cue
 import androidx.media3.common.Format
@@ -115,7 +118,7 @@ internal class CaptionParsers(
                 val d = group.durationUs
                 val placed = group.cues.any { placed(it) }
                 CuesWithTiming(
-                    group.cues.map { dashes(it, language) }, group.startTimeUs,
+                    group.cues.map { styled(it, language) }, group.startTimeUs,
                     if (d == C.TIME_UNSET || placed) d else minOf(d, CaptionTiming.MAX_US),
                 )
             }
@@ -131,7 +134,7 @@ internal class CaptionParsers(
                     ?: Open(cue, group.startTimeUs, end).also { joined.add(it) }
             }
         }
-        val cues = joined.map { dashes(it.cue, language) }
+        val cues = joined.map { styled(it.cue, language) }
         val parts = CaptionTiming.shape(joined.mapIndexed { i, e ->
             CaptionTiming.Event(i, e.start, e.end, cues[i].text?.toString().orEmpty(), placed(cues[i]))
         })
@@ -154,23 +157,30 @@ internal class CaptionParsers(
         return cue.buildUpon().setText(piece).build()
     }
 
-    /** Interruptions in the track's own convention: "--" in English, an em dash in Filipino. */
-    private fun dashes(cue: Cue, language: String?): Cue {
+    /** Punctuation and lyric rules from the style guides (see [NetflixText]). Signs are left as written. */
+    private fun styled(cue: Cue, language: String?): Cue {
         val text = cue.text ?: return cue
-        val (find, write) = when (language) {
-            "en", "eng" -> longDash to "--"
-            "fil", "tl", "tgl" -> doubleHyphen to "\u2014"
-            else -> return cue
-        }
-        val found = find.findAll(text).toList()
-        if (found.isEmpty()) return cue
+        if (placed(cue)) return cue
         val out = SpannableStringBuilder(text)
-        for (match in found.asReversed()) out.replace(match.range.first, match.range.last + 1, write)
+        val lyric = NetflixText.isLyric(out.toString())
+        for (rule in 0 until NetflixText.rules(language, lyric)) {
+            for (change in NetflixText.changes(out.toString(), language, rule)) {
+                out.replace(change.from, change.to, change.with)
+            }
+        }
+        for (at in NetflixText.lyricCapitals(out.toString(), language)) {
+            out.replace(at, at + 1, out[at].uppercaseChar().toString())
+        }
+        // Song lyrics are set in italics, line by line, so spoken lines beside them stay upright.
+        var start = 0
+        for (line in out.toString().split('\n')) {
+            if (NetflixText.isLyric(line)) {
+                out.setSpan(StyleSpan(Typeface.ITALIC), start, start + line.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            start += line.length + 1
+        }
         return cue.buildUpon().setText(out).build()
     }
-
-    private val longDash = Regex("""(?<=\S)[\u2013\u2014](?=[ \t]*(\r?\n|$))""")
-    private val doubleHyphen = Regex("""(?<=[^\s-])--(?=[ \t]*(\r?\n|$))""")
 
     private fun markItalics(data: ByteArray, offset: Int, length: Int): ByteArray? {
         val text = String(data, offset, length, Charsets.UTF_8)

@@ -1,3 +1,9 @@
+## [1.0.97]
+- Song lyrics marked with ♪ are now shown in italics, with a space beside the music notes.
+- On Filipino tracks, lyric lines start with a capital and drop their closing comma or period.
+- Tidier punctuation following Netflix's guides: ellipsis spacing, "?!" order and no double spaces.
+- Test build: not yet checked on a device.
+
 ## [1.0.96]
 - Captions now use your phone's own font.
 - The drop shadow and line spacing now match Netflix's subtitle preview on phones.
