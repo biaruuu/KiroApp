@@ -1059,7 +1059,7 @@ private fun ReleaseTab() {
             }
         }
         val rows = list
-        if (rows == null) item { AdmEmpty("Loading…") }
+        if (rows == null) item { AdmLoading(4) }
         else if (rows.isEmpty()) item { AdmEmpty("No builds found.") }
         else items(rows.size) { i ->
             val r = rows[i]

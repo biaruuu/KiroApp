@@ -361,7 +361,7 @@ internal fun OnlineTab(initialFilter: Int = 0) {
         item {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (live) UsrGreen else UsrAmber))
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (live) KiroBlue else UsrAmber))
                     Spacer(Modifier.width(8.dp))
                     Text(statusText, color = if (live) ListMuted else UsrAmber, fontSize = 12.sp, fontFamily = CrBody)
                 }

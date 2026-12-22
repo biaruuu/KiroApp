@@ -1,3 +1,8 @@
+## [1.0.92]
+- The "Live" dot on the Users screen is now Kiro blue.
+- The Release screen shows loading rows while builds are being fetched.
+- Test build: not yet checked on a device.
+
 ## [1.0.91]
 - The admin panel has a new look that matches the rest of Kiro: flat full-width rows with icons and thin dividers.
 - The admin home shows live numbers for online, watching, outdated, letters and reports. Tap one to open it.
