@@ -113,8 +113,14 @@ class OutlinedCaptionView @JvmOverloads constructor(
     private fun applySize() {
         val style = options ?: return
         val scale = SubtitleOptions.sizes[style.size].second / 18f
-        val size = height * SubtitleOptions.HEIGHT_FRACTION *
+        var size = height * SubtitleOptions.HEIGHT_FRACTION *
             scale * SubtitleOptions.opticalScale(style.font)
+        // 42 characters must fit across the picture, which matters for tall (portrait) videos.
+        if (size > 0f && width > 0) {
+            fillPaint.textSize = size
+            val line = fillPaint.measureText(FULL_LINE)
+            if (line > width * .9f) size *= width * .9f / line
+        }
         textSizePx = size
         fillPaint.textSize = size
         strokePaint.textSize = size
@@ -159,16 +165,24 @@ class OutlinedCaptionView @JvmOverloads constructor(
             val text = clean(cue.text ?: continue)
             if (text.isBlank()) continue
             // Signs and other text the file places itself keep their own lines.
-            val placed = (cue.position != Cue.DIMEN_UNSET && kotlin.math.abs(cue.position - .5f) > .02f) ||
-                (cue.lineType == Cue.LINE_TYPE_FRACTION && cue.line != Cue.DIMEN_UNSET && cue.line < .5f) ||
-                (cue.lineType == Cue.LINE_TYPE_NUMBER && cue.line != Cue.DIMEN_UNSET && cue.line >= 0f)
+            val placed = placed(cue)
             if (!placed) netflixText(text)
             val widthFraction = if (cue.size in .1f..1f) minOf(.92f, cue.size) else .92f
             val w = (width * widthFraction).toInt().coerceAtLeast(1)
             val alignment = if (cue.position != Cue.DIMEN_UNSET) cue.textAlignment ?: Layout.Alignment.ALIGN_CENTER
                 else Layout.Alignment.ALIGN_CENTER
-            val fill = layoutOf(text, fillPaint, w, alignment)
+            var fill = layoutOf(text, fillPaint, w, alignment)
+            // Dialogue never takes a third line: a line still too wide is set a little smaller.
+            var shrink = 1f
+            while (!placed && fill.lineCount > 2 && shrink > .65f) {
+                shrink -= .05f
+                fillPaint.textSize = textSizePx * shrink
+                strokePaint.textSize = textSizePx * shrink
+                fill = layoutOf(text, fillPaint, w, alignment)
+            }
             val stroke = layoutOf(text, strokePaint, w, alignment)
+            fillPaint.textSize = textSizePx
+            strokePaint.textSize = textSizePx
             val x = if (cue.position == Cue.DIMEN_UNSET) (width - w) / 2f else
                 (cue.position * width - w * anchor(cue.positionAnchor, .5f)).coerceIn(0f, (width - w).toFloat())
             val fractional = cue.lineType == Cue.LINE_TYPE_FRACTION && cue.line != Cue.DIMEN_UNSET
@@ -308,6 +322,7 @@ class OutlinedCaptionView @JvmOverloads constructor(
     }
 
     private companion object {
+        const val FULL_LINE = "I have to tell you something before you go"
         val SPEAKER = Regex("""(?m)^[-\u2013\u2014][ \t]*(?=[^-\u2013\u2014 ])""")
         val ITALIC_MARKER = Regex("""(?i)</?i>|\{\\i[01]\}|[\uE000-\uE002]""")
     }

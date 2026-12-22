@@ -32,7 +32,8 @@ public final class NetflixLines {
             + "am is are was were be been being do does did have has had will would can could shall should may might must "
             + "not no never don't doesn't didn't won't can't couldn't isn't aren't wasn't weren't i'm you're we're they're i'll i've "
             + "mr mr. mrs mrs. ms ms. dr dr. "
-            + "ang ng sa si ni kay mga hindi di huwag wag may wala isang");
+            + "ang ng sa si ni kay mga hindi di huwag wag may wala isang "
+            + "of to in on at by for with from about into over under without kang akong kong mong siyang nang na");
 
     /** Index of the space to turn into a line break, or -1 to keep one line. */
     public static int breakAt(String text) {
@@ -63,6 +64,56 @@ public final class NetflixLines {
             }
         }
         return best;
+    }
+
+    /** True when [text] can be shown in two lines of 42 or fewer. */
+    public static boolean fits(String text) {
+        if (text.length() <= MAX_CHARS) return true;
+        int i = breakAt(text);
+        return i >= 0 && i <= MAX_CHARS && text.length() - i - 1 <= MAX_CHARS;
+    }
+
+    /**
+     * Cuts a caption too long for two lines into parts that each fit, as {from, to} offsets. It prefers the
+     * end of a sentence, then a comma, then the start of a new clause, near the middle. No word is dropped.
+     */
+    public static java.util.List<int[]> parts(String text) {
+        java.util.List<int[]> out = new java.util.ArrayList<>();
+        cut(text, 0, text.length(), out);
+        return out;
+    }
+
+    private static void cut(String text, int from, int to, java.util.List<int[]> out) {
+        String piece = text.substring(from, to);
+        if (fits(piece)) {
+            out.add(new int[] {from, to});
+            return;
+        }
+        int n = piece.length();
+        int best = -1;
+        double bestScore = Double.MAX_VALUE;
+        for (int i = 1; i < n - 1; i++) {
+            if (piece.charAt(i) != ' ') continue;
+            String before = piece.substring(piece.lastIndexOf(' ', i - 1) + 1, i);
+            int end = piece.indexOf(' ', i + 1);
+            String after = piece.substring(i + 1, end < 0 ? n : end);
+            char last = before.isEmpty() ? ' ' : before.charAt(before.length() - 1);
+            double score = Math.abs(n / 2.0 - i);
+            if (".!?\u2026".indexOf(last) >= 0) score -= 40;
+            else if (",;:\u2014".indexOf(last) >= 0) score -= 20;
+            else if (BREAK_BEFORE.contains(bare(after))) score -= 8;
+            else if (KEEP_WITH_NEXT.contains(bare(before))) score += 25;
+            if (score < bestScore) {
+                bestScore = score;
+                best = i;
+            }
+        }
+        if (best < 0) {
+            out.add(new int[] {from, to});
+            return;
+        }
+        cut(text, from, from + best, out);
+        cut(text, from + best + 1, to, out);
     }
 
     /** Two capitalised words in the middle of a sentence are read as one name. */

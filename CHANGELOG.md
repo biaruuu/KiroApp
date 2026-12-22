@@ -1,3 +1,11 @@
+## [1.0.95]
+- Captions now stay on screen between 0.8 and 7 seconds, following Netflix's timing rules.
+- A caption too long for two lines is shown in two parts, one after the other, with no words dropped.
+- Portrait videos get smaller text so lines still fit, and dialogue never takes a third line.
+- Better line breaks in English and Tagalog.
+- Interruptions use "--" on English tracks and a long dash on Filipino tracks.
+- Test build: not yet checked on a device.
+
 ## [1.0.94]
 - Subtitles now follow Netflix's subtitle style guides: a clean Arial-style font in white with a soft shadow, instead of Satoshi with a thick outline.
 - Long lines break the way the guides describe: up to 42 characters a line, two lines, split at natural places in English and Tagalog.
