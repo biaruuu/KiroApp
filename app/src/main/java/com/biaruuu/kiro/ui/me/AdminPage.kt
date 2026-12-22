@@ -1156,3 +1156,4 @@ private fun CatalogCard() {
         AdmKeyValue("Logos from this phone / database", "${stats.phone} / ${stats.database}")
         AdmKeyValue("Database requests", "${stats.requests}")
     }
+}
