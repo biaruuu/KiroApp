@@ -10,9 +10,10 @@ const TMDB_KEY = (process.env.TMDB_API_KEY || "").trim();
 const GAP_MS = 2400;                 // ~25 requests a minute
 const RUN_BUDGET_MS = 9 * 60_000;    // the workflow times out at 12 minutes
 const LOCK_MS = 12 * 60_000;
-const BACKFILL_PAGES_PER_RUN = 4;    // 4 x 50 titles
-const BACKFILL_LAST_PAGE = 120;      // top ~6000 by popularity cycle through
-const TMDB_PER_RUN = 40;
+const BACKFILL_PAGES_PER_RUN = 2;    // after the first full walk: 2 x 50 titles a run
+const FIRST_FILL_MS = 6 * 60_000;    // until then, fetch pages for up to 6 minutes of each run
+const FIRST_YEAR = 1917;
+const TMDB_PER_RUN = 400;         // stops earlier when the run's time is up
 const TMDB_FRESH_MS = 30 * 86400_000;
 const TMDB_MISS_MS = 7 * 86400_000;
 const STARTED = Date.now();
@@ -229,14 +230,27 @@ async function stepFeed() {
   if (!old.length || !same(old[0].ids, ids)) await upsert("catalog_feed", [{ key: "latest", ids, updated_at: new Date().toISOString() }], "key");
 }
 
+// Every anime, one start year at a time (newest first), then the announced ones that have no date yet (year 0).
+// The cursor is year * 1000 + page. AniList caps how far one query can page, so it is split by year.
 async function stepBackfill(meta) {
-  // Walk the most popular titles page by page, again and again, so the whole catalog keeps cycling.
-  let page = Math.max(1, Math.min(BACKFILL_LAST_PAGE, Number(meta.cursor) || 1));
-  for (let i = 0; i < BACKFILL_PAGES_PER_RUN && !overBudget(); i++) {
-    const d = await anilist(`query($p:Int){ Page(page:$p, perPage:50){ pageInfo{ hasNextPage } media(type:ANIME, isAdult:false, sort:POPULARITY_DESC){ ...M } } } ${MEDIA}`, { p: page });
+  const newest = new Date().getUTCFullYear() + 2;
+  let year = Math.floor(meta.cursor / 1000), page = meta.cursor % 1000;
+  if (meta.cursor < 1000) { year = newest; page = meta.cursor >= 1 && meta.cursor < 1000 ? 1 : page; }
+  if (meta.cursor < 0) { year = 0; page = -meta.cursor; }
+  const first = !meta.passes;
+  for (let i = 0; first ? Date.now() - STARTED < FIRST_FILL_MS : i < BACKFILL_PAGES_PER_RUN; i++) {
+    const filter = year === 0
+      ? "status: NOT_YET_RELEASED"
+      : `startDate_greater: ${year * 10000 - 1}, startDate_lesser: ${(year + 1) * 10000}`;
+    const d = await anilist(`query($p:Int){ Page(page:$p, perPage:50){ pageInfo{ hasNextPage } media(type:ANIME, isAdult:false, sort:ID, ${filter}){ ...M } } } ${MEDIA}`, { p: page });
     await upsertMany(d.Page.media);
-    page = d.Page.pageInfo.hasNextPage && page < BACKFILL_LAST_PAGE ? page + 1 : 1;
-    meta.cursor = page;
+    if (d.Page.pageInfo.hasNextPage) page++;
+    else {
+      page = 1;
+      if (year === 0) { year = newest; meta.passes++; meta.cursor = year * 1000 + 1; break; }
+      year = year > FIRST_YEAR ? year - 1 : 0;
+    }
+    meta.cursor = year === 0 ? -page : year * 1000 + page;
   }
 }
 
@@ -332,7 +346,7 @@ async function stepTmdb() {
     } : { tmdb_has_logo: false, tmdb_checked_at: now - (TMDB_FRESH_MS - TMDB_MISS_MS) };
     await sb(`catalog?id=eq.${row.id}`, { method: "PATCH", body: data, prefer: "return=minimal" });
     state.written++;
-    await sleep(300);
+    await sleep(150);
   }
 }
 
@@ -342,7 +356,7 @@ const saveMeta = (data) => upsert("catalog_meta", [{ key: "sync", ...data }], "k
 async function main() {
   if (!SECRET) throw new Error("SUPABASE_SECRET_KEY is not set");
   const row = (await select("catalog_meta?key=eq.sync"))[0] || {};
-  const meta = { cursor: row.cursor_page || 1 };
+  const meta = { cursor: row.cursor_page || 1, passes: row.passes || 0 };
   if (row.lock_until && row.lock_until > Date.now()) { console.log("Another run is still going. Skipping."); return; }
   await saveMeta({ lock_until: Date.now() + LOCK_MS });
 
@@ -364,7 +378,7 @@ async function main() {
     total = Number((res.headers.get("content-range") || "").split("/")[1]) || total;
   } catch (_) { /* keep the old number */ }
   await saveMeta({
-    cursor_page: meta.cursor, last_run: new Date().toISOString(), last_added: state.added, last_written: state.written,
+    cursor_page: meta.cursor, passes: meta.passes, last_run: new Date().toISOString(), last_added: state.added, last_written: state.written,
     last_requests: state.requests, last_error: state.errors.join(" | ").slice(0, 500), rate_limited: state.rateLimited,
     doc_count: total, lock_until: 0,
   });
