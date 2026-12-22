@@ -7,7 +7,7 @@
 const ANILIST = "https://graphql.anilist.co";
 const TMDB = "https://api.themoviedb.org/3";
 const TMDB_KEY = (process.env.TMDB_API_KEY || "").trim();
-const GAP_MS = 2400;                 // ~25 requests a minute
+const GAP_MS = 3000;                 // ~20 requests a minute
 const RUN_BUDGET_MS = 9 * 60_000;    // the workflow times out at 12 minutes
 const LOCK_MS = 12 * 60_000;
 const BACKFILL_PAGES_PER_RUN = 2;    // after the first full walk: 2 x 50 titles a run
@@ -45,7 +45,7 @@ const overBudget = () => Date.now() - STARTED > RUN_BUDGET_MS;
 class RateLimited extends Error {}
 
 async function anilist(query, variables) {
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 5; attempt++) {
     const wait = lastCall + GAP_MS - Date.now();
     if (wait > 0) await sleep(wait);
     lastCall = Date.now();
@@ -64,7 +64,8 @@ async function anilist(query, variables) {
     }
     if (res.status === 429) {
       const retry = Math.min(60, Number(res.headers.get("retry-after")) || 30);
-      if (attempt === 0 && retry <= 20) { await sleep(retry * 1000); continue; }
+      // Wait as long as AniList says, if this run still has the time for it.
+      if (attempt < 4 && Date.now() - STARTED + retry * 1000 < FIRST_FILL_MS) { await sleep((retry + 1) * 1000); continue; }
       state.rateLimited = true;
       throw new RateLimited(`AniList asked us to wait ${retry}s`);
     }
@@ -367,9 +368,9 @@ async function main() {
   steps.push(["tmdb", stepTmdb]);
   for (const [name, fn] of steps) {
     if (overBudget()) { state.errors.push("ran out of time before " + name); break; }
+    if (state.rateLimited && name !== "tmdb") continue; // AniList steps wait for the next run; TMDB still works
     try { await fn(); } catch (e) {
       state.errors.push(`${name}: ${String(e.message).slice(0, 160)}`);
-      if (e instanceof RateLimited) break;
     }
   }
   let total = row.doc_count || 0;
