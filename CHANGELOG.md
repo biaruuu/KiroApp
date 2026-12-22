@@ -4,6 +4,14 @@
 - Tidier punctuation following Netflix's guides: ellipsis spacing, "?!" order and no double spaces.
 - Test build: not yet checked on a device.
 
+## [1.0.100]
+
+- Kiro Wrapped now greets you by name, with your profile picture and banner, on a new card and on the summary.
+- A big Kiro logo (the cat and the name) on the opening and on every card.
+- New opening cutscene: the logo flies in, the name drops letter by letter and the year rolls up.
+- More motion: animated headlines, shockwaves, light sweeps and three kinds of transitions.
+- Test build: not yet checked on a device.
+
 ## [1.0.99]
 
 - Kiro Wrapped is now animated: an opening cutscene, transitions between cards, moving artwork, particles, counting numbers and confetti.

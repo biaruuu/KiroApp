@@ -5,6 +5,20 @@ import java.time.LocalDate
 
 /** Puts together one year's Kiro Wrapped from what is already saved for this profile. */
 object Wrapped {
+    /** The profile the story is about. Pictures are the saved Base64 text, or "". */
+    class Who(val name: String, val avatar: String, val banner: String)
+
+    private fun who(): Who {
+        val viewer = Household.active.value
+        val account = ProfileRepository.profile.value
+        val main = viewer.id == "main"
+        return Who(
+            viewer.name.ifBlank { if (main) account.username.ifBlank { "Account" } else "Profile" },
+            viewer.avatar.ifBlank { if (main) account.avatar else "" },
+            viewer.banner,
+        )
+    }
+
     class Show(val id: Int, val title: String, val poster: String, val detail: String)
 
     class Data(
@@ -13,6 +27,7 @@ object Wrapped {
         val shows: List<Show>,
         val completed: Int,
         val persona: String,
+        val viewer: Who,
     ) {
         val isEmpty get() = summary.minutes < 30 && summary.episodes == 0
     }
@@ -37,7 +52,7 @@ object Wrapped {
             WatchedStore.watchedIn(c, ::inYear).take(5)
                 .map { Show(it.id, it.title, it.poster, if (it.episodes == 1) "1 episode" else "${it.episodes} episodes") }
         }
-        return Data(year, s, shows, completed, WrappedStats.persona(s))
+        return Data(year, s, shows, completed, WrappedStats.persona(s), who())
     }
 
     /** Made-up numbers, so the developer can check every card without a year of history. */
@@ -55,6 +70,6 @@ object Wrapped {
             154587 to "Frieren: Beyond Journey's End", 101922 to "Demon Slayer: Kimetsu no Yaiba", 113415 to "JUJUTSU KAISEN",
             16498 to "Attack on Titan", 21 to "ONE PIECE",
         ).mapIndexed { i, (id, t) -> Show(id, t, "", "${48 - i * 7} episodes") }
-        return Data(year, s, shows, 23, WrappedStats.persona(s))
+        return Data(year, s, shows, 23, WrappedStats.persona(s), who())
     }
 }

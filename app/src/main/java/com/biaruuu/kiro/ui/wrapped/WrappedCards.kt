@@ -30,12 +30,14 @@ private const val TRACK = 0xFF23242B.toInt()
 
 /** A card of the story and how long it plays, in seconds. */
 internal enum class Card(val seconds: Float) {
-    EMPTY(8f), INTRO(7f), MINUTES(7f), NUMBER_ONE(7.5f), SHOWS(8f), GENRES(7f), STREAK(6.5f), SUMMARY(9f);
+    EMPTY(8f), INTRO(7.5f), PROFILE(6f), MINUTES(7f), NUMBER_ONE(7.5f), SHOWS(8f), GENRES(7f), STREAK(6.5f), SUMMARY(9f);
 
     /** Sounds and when they play, in seconds from the start of the card. */
     fun cues(d: Wrapped.Data): List<Pair<Float, Sfx>> = when (this) {
         EMPTY -> listOf(0f to Sfx.WHOOSH)
-        INTRO -> listOf(0.05f to Sfx.RISER, 1.4f to Sfx.IMPACT, 2.2f to Sfx.WHOOSH, 2.9f to Sfx.SPARKLE)
+        INTRO -> listOf(0.05f to Sfx.RISER, 1.4f to Sfx.IMPACT, 2.3f to Sfx.WHOOSH) +
+            (0..3).map { 3.0f + it * 0.18f to Sfx.TICK } + (3.75f to Sfx.SPARKLE)
+        PROFILE -> listOf(0f to Sfx.WHOOSH, 0.7f to Sfx.POP, 1.3f to Sfx.SPARKLE)
         MINUTES -> listOf(0f to Sfx.WHOOSH) + (0..17).map { 0.7f + it * 0.1f to Sfx.TICK } + (2.55f to Sfx.IMPACT)
         NUMBER_ONE -> listOf(0f to Sfx.WHOOSH, 0.35f to Sfx.RISER, 1.75f to Sfx.IMPACT, 2.3f to Sfx.SPARKLE)
         SHOWS -> listOf(0f to Sfx.WHOOSH) + d.shows.take(5).indices.map { 0.6f + it * 0.45f to Sfx.POP }
@@ -49,7 +51,7 @@ internal enum class Card(val seconds: Float) {
         const val SETTLED = 30f
 
         fun of(d: Wrapped.Data): List<Card> = if (d.isEmpty) listOf(EMPTY) else listOfNotNull(
-            INTRO, MINUTES,
+            INTRO, PROFILE, MINUTES,
             NUMBER_ONE.takeIf { d.shows.isNotEmpty() },
             SHOWS.takeIf { d.shows.size > 1 },
             GENRES.takeIf { d.summary.genres.isNotEmpty() },
@@ -64,6 +66,7 @@ internal enum class Card(val seconds: Float) {
  * always fill the whole picture, so no screen shape gets black bars.
  */
 internal class WrappedPainter(context: Context, private val d: Wrapped.Data, private val art: WrappedArt) {
+    private val mark = androidx.core.content.ContextCompat.getDrawable(context, R.drawable.ic_kiro_mark)?.mutate()
     private val bold: Typeface = font(context, R.font.crunchyroll_atyp_bold, Typeface.DEFAULT_BOLD)
     private val body: Typeface = font(context, R.font.dm_sans, Typeface.DEFAULT)
     private lateinit var canvas: Canvas
@@ -105,6 +108,7 @@ internal class WrappedPainter(context: Context, private val d: Wrapped.Data, pri
             val power = (1f - (t - hit) / 0.35f) * 7f
             canvas.translate(sin(t * 90f) * power, cos(t * 70f) * power)
         }
+        if (!still && hit >= 0f) shockwave(180f, if (card == Card.NUMBER_ONE) 450f else 250f, t - hit)
         content(card)
         canvas.restore()
 
@@ -112,7 +116,12 @@ internal class WrappedPainter(context: Context, private val d: Wrapped.Data, pri
             if (card == Card.INTRO && t < 2.4f) speedLines(width, height, (1f - (t - 1.4f).coerceAtLeast(0f)))
             if (card == Card.NUMBER_ONE && t in 0.35f..2.4f) speedLines(width, height, if (t < 1.75f) (t - 0.35f) / 1.4f else 1f - (t - 1.75f) / 0.65f)
             if (hit >= 0f && t in hit..(hit + 0.3f)) flash(0.55f * (1f - (t - hit) / 0.3f))
-            wipe(width, height)
+            // Three different cuts, so the changes don't all feel the same.
+            when (card.ordinal % 3) {
+                0 -> wipe(width, height)
+                1 -> iris(width, height)
+                else -> shutters(width, height)
+            }
             if (card == Card.INTRO) letterbox(width, height)
         }
         if (card == Card.SUMMARY && !still) confetti(width, height)
@@ -137,6 +146,7 @@ internal class WrappedPainter(context: Context, private val d: Wrapped.Data, pri
                 Card.SUMMARY -> intArrayOf(0xE6000000.toInt(), 0xD9000000.toInt(), 0xF2000000.toInt())
                 else -> intArrayOf(0xCC000000.toInt(), 0xB3000000.toInt(), 0xF2000000.toInt())
             }
+            fill.color = WHITE
             fill.shader = LinearGradient(0f, 0f, 0f, h, strength, floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
             canvas.drawRect(0f, 0f, w, h, fill)
             fill.shader = null
@@ -151,6 +161,8 @@ internal class WrappedPainter(context: Context, private val d: Wrapped.Data, pri
     }
 
     private fun glow(x: Float, y: Float, radius: Float, alpha: Int) {
+        // The paint's own transparency applies to gradients too, so reset it first.
+        fill.color = WHITE
         fill.shader = RadialGradient(x, y, radius, (alpha shl 24) or (BLUE and 0x00FFFFFF), 0, Shader.TileMode.CLAMP)
         canvas.drawCircle(x, y, radius, fill)
         fill.shader = null
@@ -264,6 +276,47 @@ internal class WrappedPainter(context: Context, private val d: Wrapped.Data, pri
             }
     }
 
+    /** A blue circle that opens up from the middle. */
+    private fun iris(w: Float, h: Float) {
+        if (t >= 0.6f) return
+        val far = kotlin.math.hypot(w, h) / 2f
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+        listOf(0f to 0xFF000000.toInt(), 0.07f to BLUE, 0.14f to 0xFF1D4F9E.toInt()).reversed().forEach { (delay, color) ->
+            val hole = far * ((t - delay) / 0.45f).coerceIn(0f, 1f).let { it * it }
+            if (hole >= far) return@forEach
+            // A ring thick enough to cover everything outside the hole.
+            p.strokeWidth = far - hole
+            p.color = color
+            canvas.drawCircle(w / 2f, h / 2f, hole + (far - hole) / 2f, p)
+        }
+    }
+
+    /** Six bars that slide away one after another, alternating sides. */
+    private fun shutters(w: Float, h: Float) {
+        if (t >= 0.7f) return
+        val bar = h / 6f
+        for (i in 0 until 6) {
+            val p = ((t - i * 0.04f) / 0.45f).coerceIn(0f, 1f)
+            val move = p * p * w * if (i % 2 == 0) 1f else -1f
+            fill.color = if (i % 2 == 0) BLUE else 0xFF0B1B36.toInt()
+            if (p < 1f) canvas.drawRect(move, i * bar, move + w, (i + 1) * bar + 1f, fill)
+        }
+    }
+
+    /** Rings bursting outwards from where something landed. */
+    private fun shockwave(x: Float, y: Float, age: Float) {
+        if (age < 0f || age > 0.9f) return
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+        for (i in 0..1) {
+            val q = ((age - i * 0.12f) / 0.75f).coerceIn(0f, 1f)
+            if (q <= 0f || q >= 1f) continue
+            p.color = if (i == 0) WHITE else BLUE
+            p.alpha = ((1f - q) * 180).toInt()
+            p.strokeWidth = 14f * (1f - q) + 2f
+            canvas.drawCircle(x, y, 40f + 320f * out(q), p)
+        }
+    }
+
     private fun letterbox(w: Float, h: Float) {
         val size = h * 0.11f * (1f - out((t - 2.2f) / 0.6f))
         if (size <= 0f) return
@@ -292,24 +345,31 @@ internal class WrappedPainter(context: Context, private val d: Wrapped.Data, pri
     // ---- the cards -----------------------------------------------------------------------------------------
 
     private fun content(card: Card) {
-        if (card != Card.INTRO) enter(0.2f) { label("KIRO WRAPPED ${d.year}", 24f, 36f, BLUE) }
+        if (card != Card.INTRO && card != Card.PROFILE && card != Card.SUMMARY) {
+            enter(0.2f) {
+                avatar(42f, 42f, 18f)
+                title(d.viewer.name, 16f, 70f, 24f, width = 260f)
+                label("KIRO WRAPPED ${d.year}", 70f, 47f, BLUE)
+            }
+        }
         when (card) {
             Card.EMPTY -> {
                 enter(0.3f) { title("Not enough", 52f, 24f, 250f); title("yet", 52f, 24f, 308f) }
                 enter(0.6f) { wrapped("Watch some anime and your ${d.year} Wrapped will fill up.", 16f, 24f, 400f, MUTED) }
             }
             Card.INTRO -> intro()
+            Card.PROFILE -> profile()
             Card.MINUTES -> {
                 val s = d.summary
                 val counted = (s.minutes * out((t - 0.7f) / 1.85f)).roundToInt()
-                enter(0.45f) { text("You watched", 20f, 24f, 210f, WHITE) }
+                kinetic("You watched", 28f, 24f, 196f, at = 0.35f)
                 pop(0.6f, 24f, 290f) { title(number(counted), 96f, 24f, 238f, BLUE) }
-                enter(2.6f) { title("minutes of anime", 28f, 24f, 366f) }
+                kinetic("minutes of anime", 32f, 24f, 366f, at = 2.6f)
                 enter(3.1f) { wrapped("That's ${number(s.minutes / 60)} hours across ${count(s.activeDays, "day")}.", 16f, 24f, 412f, MUTED) }
             }
             Card.NUMBER_ONE -> numberOne()
             Card.SHOWS -> {
-                enter(0.3f) { title("Your top anime", 32f, 24f, 78f) }
+                kinetic("Your top anime", 36f, 24f, 82f, at = 0.3f)
                 d.shows.take(5).forEachIndexed { i, show ->
                     val y = 142f + i * 90f
                     enter(0.6f + i * 0.45f, fromX = 80f) {
@@ -326,7 +386,7 @@ internal class WrappedPainter(context: Context, private val d: Wrapped.Data, pri
                 }
             }
             Card.GENRES -> {
-                enter(0.3f) { title("Your top genres", 32f, 24f, 96f) }
+                kinetic("Your top genres", 36f, 24f, 96f, at = 0.3f)
                 val best = d.summary.genres.firstOrNull()?.share ?: 1f
                 d.summary.genres.forEachIndexed { i, g ->
                     val y = 180f + i * 76f
@@ -342,40 +402,72 @@ internal class WrappedPainter(context: Context, private val d: Wrapped.Data, pri
             }
             Card.STREAK -> {
                 val s = d.summary
-                enter(0.3f) { text("Your longest streak", 20f, 24f, 190f, WHITE) }
+                kinetic("Your longest streak", 28f, 24f, 178f, at = 0.3f)
                 pop(0.5f, 24f, 270f) { title(number((s.bestStreak * out((t - 0.6f) / 1.2f)).roundToInt()), 112f, 24f, 214f, BLUE) }
-                enter(1.9f) { title(if (s.bestStreak == 1) "day in a row" else "days in a row", 28f, 24f, 356f) }
+                kinetic(if (s.bestStreak == 1) "day in a row" else "days in a row", 34f, 24f, 356f, at = 1.9f)
                 if (s.busiestMonth.isNotEmpty()) {
                     enter(2.5f) { text("Your busiest month", 15f, 24f, 424f, MUTED) }
-                    pop(2.8f, 24f, 470f) { title(s.busiestMonth, 40f, 24f, 448f) }
+                    kinetic(s.busiestMonth, 48f, 24f, 448f, BLUE, at = 2.8f)
                 }
             }
             Card.SUMMARY -> summary()
         }
-        enter(0.6f) { title("Kiro", 18f, 24f, 600f, BLUE) }
+        if (card != Card.INTRO) enter(0.6f) { brand(180f, 596f, 38f) }
     }
 
-    /** The opening cutscene: KIRO slams in, WRAPPED opens up, then the year. */
+    /** The opening cutscene: the Kiro cat flies in, the name drops letter by letter, then the year rolls up. */
     private fun intro() {
-        if (t >= 1.4f) {
-            val p = if (still) 1f else ((t - 1.4f) / 0.35f).coerceIn(0f, 1f)
+        // The logo rises, spinning, and lands with the impact at 1.4 s.
+        val p = if (still) 1f else ((t - 0.5f) / 0.9f).coerceIn(0f, 1f)
+        if (p > 0f) {
             canvas.save()
-            val size = 1f + 2.4f * (1f - out(p))
-            canvas.scale(size, size, 180f, 250f)
-            centred("KIRO", 112f, 196f, WHITE)
+            val size = 150f * (0.3f + 0.7f * out(p))
+            val y = 165f + 420f * (1f - out(p))
+            val breathe = if (still) 1f else 1f + 0.03f * sin(t * 3f)
+            canvas.rotate(-200f * (1f - out(p)), 180f, y)
+            canvas.scale(breathe, breathe, 180f, y)
+            glow(180f, y, size, 0x88)
+            logo(180f - size / 2f, y - size / 2f, size)
             canvas.restore()
         }
-        if (t >= 2.2f) {
-            val open = out((t - 2.2f) / 0.6f)
+        kinetic("KIRO", 128f, 180f, 252f, at = 1.4f, stagger = 0.1f, centred = true)
+        if (t >= 2.3f) {
+            val open = out((t - 2.3f) / 0.6f)
             canvas.save()
-            canvas.clipRect(180f - 180f * open, 300f, 180f + 180f * open, 372f)
-            box(180f - 180f * open, 312f, 360f * open, 50f, BLUE, 0f)
-            centred("WRAPPED", 42f, 314f, WHITE)
+            canvas.clipRect(180f - 180f * open, 390f, 180f + 180f * open, 460f)
+            box(180f - 180f * open, 394f, 360f * open, 60f, BLUE, 0f)
+            centred("WRAPPED", 52f, 396f, WHITE)
+            shine(0f, 394f, 360f, 60f, t - 3.0f)
             canvas.restore()
         }
-        pop(2.9f, 180f, 420f) { centred("${d.year}", 64f, 388f, BLUE) }
-        enter(3.6f) { centred("Your year in anime", 22f, 492f, WHITE) }
-        enter(4.1f) { centred("Tap right to go on, hold to pause", 14f, 532f, MUTED, body) }
+        rollingYear(180f, 468f, 68f, 3.0f)
+        enter(4.0f) { centred("Your year in anime", 24f, 550f, WHITE) }
+        enter(4.8f) { centred("Tap right to go on, hold to pause", 14f, 592f, MUTED, body) }
+    }
+
+    /** "Hello": the profile's banner and picture with the name typed in. */
+    private fun profile() {
+        val top = 56f
+        enter(0.2f) {
+            canvas.save()
+            canvas.clipPath(Path().apply { addRoundRect(RectF(16f, top, 344f, top + 190f), 22f, 22f, Path.Direction.CW) })
+            val banner = art.banner ?: art.posters.getOrNull(0)
+            if (banner != null) {
+                cover(banner, 16f, top, 328f, 190f, if (still) 1.08f else 1.02f + 0.16f * (t / Card.PROFILE.seconds).coerceIn(0f, 1f), 0f)
+            } else {
+                box(16f, top, 328f, 190f, 0xFF152842.toInt(), 0f)
+                glow(90f + 180f * (0.5f + 0.5f * sin(t * 0.8f)), top + 40f, 200f, 0xAA)
+            }
+            shine(16f, top, 328f, 190f, t - 1.3f)
+            canvas.restore()
+        }
+        pop(0.7f, 180f, 258f) {
+            avatar(180f, 258f, 66f)
+            orbit(180f, 258f, 76f)
+        }
+        kinetic("Hi, ${d.viewer.name}!", 40f, 180f, 354f, at = 1.2f, stagger = 0.05f, centred = true)
+        enter(2.4f) { centred("Ready to look back at ${d.year}?", 20f, 420f, WHITE) }
+        enter(3.0f) { centred("Your story starts now", 15f, 456f, MUTED, body) }
     }
 
     /** The big reveal of the most watched show: its artwork fills the screen and its title logo slams in. */
@@ -405,8 +497,23 @@ internal class WrappedPainter(context: Context, private val d: Wrapped.Data, pri
     }
 
     private fun summary() {
-        enter(0.3f) { title("My ${d.year}", 44f, 24f, 72f) }
-        enter(0.5f) { title(d.persona, 20f, 24f, 130f, BLUE) }
+        // Banner and picture across the top, so the shared card is clearly theirs.
+        enter(0.2f) {
+            canvas.save()
+            canvas.clipPath(Path().apply { addRoundRect(RectF(16f, 16f, 344f, 126f), 20f, 20f, Path.Direction.CW) })
+            val banner = art.banner ?: art.posters.getOrNull(0)
+            if (banner != null) cover(banner, 16f, 16f, 328f, 110f, 1.05f, 0f) else box(16f, 16f, 328f, 110f, 0xFF152842.toInt(), 0f)
+            box(16f, 16f, 328f, 110f, 0x40000000, 0f)
+            label("KIRO WRAPPED ${d.year}", 30f, 30f, WHITE)
+            shine(16f, 16f, 328f, 110f, t - 2.2f)
+            canvas.restore()
+        }
+        pop(0.4f, 180f, 126f) {
+            avatar(180f, 126f, 42f)
+            orbit(180f, 126f, 50f)
+        }
+        kinetic(d.viewer.name, 28f, 180f, 176f, at = 0.6f, centred = true)
+        enter(1.0f) { centred(d.persona, 17f, 212f, BLUE) }
         listOf(
             number(d.summary.minutes) to "minutes",
             number(d.summary.episodes) to "episodes",
@@ -414,27 +521,146 @@ internal class WrappedPainter(context: Context, private val d: Wrapped.Data, pri
             number(d.summary.bestStreak) to "day best streak",
         ).forEachIndexed { i, (value, name) ->
             val x = 24f + (i % 2) * 160f
-            val y = 170f + (i / 2) * 100f
-            pop(0.7f + i * 0.2f, x + 76f, y + 44f) {
-                box(x, y, 152f, 90f, PANEL, 14f)
-                title(value, 32f, x + 14f, y + 13f, width = 124f)
-                text(name, 12f, x + 14f, y + 59f, MUTED, 124f)
+            val y = 244f + (i / 2) * 76f
+            pop(1.1f + i * 0.2f, x + 76f, y + 34f) {
+                box(x, y, 152f, 68f, PANEL, 14f)
+                title(value, 28f, x + 14f, y + 8f, width = 124f)
+                text(name, 12f, x + 14f, y + 45f, MUTED, 124f)
             }
         }
         if (d.shows.isEmpty()) return
-        enter(1.5f) { text("Top anime", 13f, 24f, 384f, MUTED) }
+        enter(1.9f) { text("Top anime", 13f, 24f, 404f, MUTED) }
         d.shows.take(3).forEachIndexed { i, show ->
             val x = 24f + i * 108f
-            enter(1.6f + i * 0.2f) {
-                box(x, 406f, 96f, 144f, TRACK, 10f)
-                art.posters.getOrNull(i)?.let { rounded(it, x, 406f, 96f, 144f, 10f, 1f) }
-                box(x + 6f, 412f, 24f, 24f, BLUE, 12f)
-                title("${i + 1}", 14f, x + 14f, 416f)
+            enter(2.0f + i * 0.2f) {
+                box(x, 424f, 96f, 126f, TRACK, 10f)
+                art.posters.getOrNull(i)?.let { rounded(it, x, 424f, 96f, 126f, 10f, 1f) }
+                box(x + 6f, 430f, 24f, 24f, BLUE, 12f)
+                title("${i + 1}", 14f, x + 14f, 434f)
                 val logo = art.logos.getOrNull(i)
                 if (logo != null) fit(logo, x, 556f, 96f, 34f, center = true)
                 else text(show.title, 11f, x, 560f, WHITE, 96f)
             }
         }
+    }
+
+    // ---- the Kiro logo, the profile picture and moving text ------------------------------------------------
+
+    private fun logo(x: Float, y: Float, size: Float) {
+        val picture = mark ?: return
+        // Drawn at ten times the size and scaled back, so whole-number bounds don't blur or jitter it.
+        canvas.save()
+        canvas.translate(x, y)
+        canvas.scale(0.1f, 0.1f)
+        picture.setBounds(0, 0, (size * 10).toInt(), (size * 10).toInt())
+        picture.draw(canvas)
+        canvas.restore()
+    }
+
+    /** The cat and the name side by side, centred on [cx]. */
+    private fun brand(cx: Float, top: Float, size: Float) {
+        val p = paint(bold, size, WHITE)
+        val wide = size * 1.15f + 8f + p.measureText("Kiro")
+        val left = cx - wide / 2f
+        logo(left, top, size * 1.15f)
+        val q = paint(bold, size, WHITE)
+        canvas.drawText("Kiro", left + size * 1.15f + 8f, top + size * 0.575f - (q.ascent() + q.descent()) / 2f, q)
+    }
+
+    private fun avatar(cx: Float, cy: Float, radius: Float) {
+        fill.color = WHITE
+        canvas.drawCircle(cx, cy, radius + maxOf(2f, radius * 0.05f), fill)
+        fill.color = 0xFF2A2A2E.toInt()
+        canvas.drawCircle(cx, cy, radius, fill)
+        val picture = art.avatar
+        if (picture != null) {
+            rounded(picture, cx - radius, cy - radius, radius * 2f, radius * 2f, radius, 1f)
+        } else {
+            val p = paint(bold, radius, WHITE)
+            val letter = d.viewer.name.take(1).uppercase()
+            canvas.drawText(letter, cx - p.measureText(letter) / 2f, cy - (p.ascent() + p.descent()) / 2f, p)
+        }
+    }
+
+    /** Blue arcs and three dots circling the picture. */
+    private fun orbit(cx: Float, cy: Float, radius: Float) {
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeWidth = 4f
+            color = BLUE
+        }
+        val box = RectF(cx - radius, cy - radius, cx + radius, cy + radius)
+        canvas.drawArc(box, t * 90f, 80f, false, p)
+        canvas.drawArc(box, t * 90f + 180f, 80f, false, p)
+        for (i in 0..2) {
+            val angle = -t * 1.6f + i * (2f * PI.toFloat() / 3f)
+            fill.color = if (i == 0) WHITE else BLUE
+            canvas.drawCircle(cx + cos(angle) * (radius + 8f), cy + sin(angle) * (radius + 8f), 3.5f, fill)
+        }
+    }
+
+    /** A band of light passing over an area once. */
+    private fun shine(x: Float, y: Float, w: Float, h: Float, age: Float) {
+        if (still || age < 0f || age > 0.9f) return
+        val at = x - w * 0.4f + (w * 1.8f) * (age / 0.9f)
+        fill.color = WHITE
+        fill.shader = LinearGradient(at - 50f, y, at + 50f, y + 30f, intArrayOf(0, 0x66FFFFFF, 0), null, Shader.TileMode.CLAMP)
+        canvas.drawRect(x, y, x + w, y + h, fill)
+        fill.shader = null
+    }
+
+    /** Headline whose letters jump in one after another. With [centred], [x] is the middle. */
+    private fun kinetic(value: String, size: Float, x: Float, top: Float, color: Int = WHITE, at: Float, stagger: Float = 0.035f, centred: Boolean = false) {
+        if (t < at) return
+        val p = paint(bold, size, color)
+        val room = if (centred) 336f else 312f
+        while (p.textSize > 14f && p.measureText(value) > room) p.textSize -= 2f
+        val baseline = top - p.ascent()
+        var left = if (centred) x - p.measureText(value) / 2f else x
+        var i = 0
+        var n = 0
+        while (i < value.length) {
+            // Emoji take two chars; keep them together.
+            val step = Character.charCount(value.codePointAt(i))
+            val letter = value.substring(i, i + step)
+            val q = ((t - at - n * stagger) / 0.4f).coerceIn(0f, 1f)
+            if (q > 0f) {
+                val r = q - 1f
+                val bounce = 1f + 2.7f * r * r * r + 1.7f * r * r
+                p.alpha = (out(q) * 255).toInt()
+                canvas.drawText(letter, left, baseline + (1f - bounce) * size * 0.7f, p)
+            }
+            left += p.measureText(letter)
+            i += step
+            n++
+        }
+        p.alpha = 255
+    }
+
+    /** The year's digits spin like a counter and stop one by one. */
+    private fun rollingYear(cx: Float, top: Float, size: Float, at: Float) {
+        if (t < at) return
+        val digits = d.year.toString()
+        val p = paint(bold, size, BLUE)
+        val cell = p.measureText("0") * 1.05f
+        val left = cx - cell * digits.length / 2f
+        val baseline = top - p.ascent()
+        val line = size * 1.1f
+        canvas.save()
+        canvas.clipRect(left, top, left + cell * digits.length, top + line)
+        digits.forEachIndexed { i, digit ->
+            val remaining = 1f - out((t - at - i * 0.18f) / 0.8f)
+            val turns = remaining * (12 + i * 4)
+            val whole = turns.toInt()
+            val part = turns - whole
+            for (k in 0..1) {
+                val shown = ((digit - '0') + whole + k).mod(10)
+                val y = baseline + (k - part) * line
+                canvas.drawText(shown.toString(), left + i * cell, y, p)
+            }
+        }
+        canvas.restore()
     }
 
     // ---- animation and drawing helpers ---------------------------------------------------------------------

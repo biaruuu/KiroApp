@@ -17,7 +17,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Posters and title logos of the top shows, loaded before the story starts. Any of them can be missing. */
-internal class WrappedArt(val posters: List<Bitmap?>, val logos: List<Bitmap?>) {
+internal class WrappedArt(val posters: List<Bitmap?>, val logos: List<Bitmap?>, val avatar: Bitmap?, val banner: Bitmap?) {
     companion object {
         suspend fun load(c: Context, d: Wrapped.Data): WrappedArt = coroutineScope {
             val loaded = d.shows.take(5).mapIndexed { i, show ->
@@ -33,7 +33,16 @@ internal class WrappedArt(val posters: List<Bitmap?>, val logos: List<Bitmap?>) 
                     poster.await() to logo.await()
                 }
             }.awaitAll()
-            WrappedArt(loaded.map { it.first }, loaded.map { it.second })
+            val (avatar, banner) = withContext(Dispatchers.Default) { saved(d.viewer.avatar) to saved(d.viewer.banner) }
+            WrappedArt(loaded.map { it.first }, loaded.map { it.second }, avatar, banner)
+        }
+
+        /** A profile picture or banner, which are stored as Base64 text. */
+        private fun saved(text: String): Bitmap? = try {
+            if (text.isBlank()) null else android.util.Base64.decode(text, android.util.Base64.DEFAULT)
+                .let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) }
+        } catch (_: Exception) {
+            null
         }
 
         private suspend fun bitmap(c: Context, url: String?, w: Int, h: Int): Bitmap? {
