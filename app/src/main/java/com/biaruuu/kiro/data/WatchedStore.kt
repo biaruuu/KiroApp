@@ -95,16 +95,18 @@ object WatchedStore {
         return out
     }
 
-    /** {title, poster, episodes} of shows last watched when [inRange] says so, most episodes first. */
-    fun watchedIn(c: Context, inRange: (Long) -> Boolean): List<Triple<String, String, Int>> {
+    class Seen(val id: Int, val title: String, val poster: String, val episodes: Int)
+
+    /** Shows last watched when [inRange] says so, most episodes first. */
+    fun watchedIn(c: Context, inRange: (Long) -> Boolean): List<Seen> {
         val all = read(c)
-        val out = ArrayList<Triple<String, String, Int>>()
+        val out = ArrayList<Seen>()
         for (key in all.keys()) {
             val o = all.optJSONObject(key) ?: continue
             val n = episodes(o).size
-            if (n > 0 && inRange(o.optLong("at"))) out.add(Triple(o.optString("t"), o.optString("p"), n))
+            if (n > 0 && inRange(o.optLong("at"))) out.add(Seen(key.toIntOrNull() ?: 0, o.optString("t"), o.optString("p"), n))
         }
-        return out.sortedByDescending { it.third }
+        return out.sortedByDescending { it.episodes }
     }
 
     /** Every episode ever finished, over all anime. */

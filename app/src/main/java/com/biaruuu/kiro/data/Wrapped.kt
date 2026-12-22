@@ -5,7 +5,7 @@ import java.time.LocalDate
 
 /** Puts together one year's Kiro Wrapped from what is already saved for this profile. */
 object Wrapped {
-    class Show(val title: String, val poster: String, val detail: String)
+    class Show(val id: Int, val title: String, val poster: String, val detail: String)
 
     class Data(
         val year: Int,
@@ -31,11 +31,11 @@ object Wrapped {
         val byTime = s.animeSeconds * 2 >= s.seconds && s.anime.isNotEmpty()
         val shows = if (byTime) {
             s.anime.mapNotNull { (id, sec) ->
-                titles[id]?.let { Show(it.first, it.second, "${maxOf(1, sec / 60)} minutes") }
+                titles[id]?.let { Show(id, it.first, it.second, "${maxOf(1, sec / 60)} minutes") }
             }
         } else {
             WatchedStore.watchedIn(c, ::inYear).take(5)
-                .map { Show(it.first, it.second, if (it.third == 1) "1 episode" else "${it.third} episodes") }
+                .map { Show(it.id, it.title, it.poster, if (it.episodes == 1) "1 episode" else "${it.episodes} episodes") }
         }
         return Data(year, s, shows, completed, WrappedStats.persona(s))
     }
@@ -50,8 +50,11 @@ object Wrapped {
             )
         }
         val s = WrappedStats.of(days, year)
-        val shows = listOf("Sample Title One", "Sample Title Two", "Sample Title Three", "Sample Title Four", "A Sample Title With A Very Long Name That Must Be Cut")
-            .mapIndexed { i, t -> Show(t, "", "${48 - i * 7} episodes") }
+        // Well-known shows by AniList id, so the preview has real posters and title logos from the catalog.
+        val shows = listOf(
+            154587 to "Frieren: Beyond Journey's End", 101922 to "Demon Slayer: Kimetsu no Yaiba", 113415 to "JUJUTSU KAISEN",
+            16498 to "Attack on Titan", 21 to "ONE PIECE",
+        ).mapIndexed { i, (id, t) -> Show(id, t, "", "${48 - i * 7} episodes") }
         return Data(year, s, shows, 23, WrappedStats.persona(s))
     }
 }

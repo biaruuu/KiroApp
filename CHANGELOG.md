@@ -4,6 +4,15 @@
 - Tidier punctuation following Netflix's guides: ellipsis spacing, "?!" order and no double spaces.
 - Test build: not yet checked on a device.
 
+## [1.0.99]
+
+- Kiro Wrapped is now animated: an opening cutscene, transitions between cards, moving artwork, particles, counting numbers and confetti.
+- New "number one" reveal for your most watched show.
+- Posters and title logos of your top shows appear through the story.
+- Background music and sound effects made for Kiro, with a mute button.
+- Sharing saves the finished card as a picture.
+- Test build: not yet checked on a device.
+
 ## [1.0.98]
 
 - New: Kiro Wrapped, a story of your year in anime: minutes watched, top shows, top genres, longest streak and a summary.
