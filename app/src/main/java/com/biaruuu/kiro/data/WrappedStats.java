@@ -48,6 +48,11 @@ public final class WrappedStats {
         public final List<int[]> anime = new ArrayList<>();
         /** Seconds that are tied to a known anime. */
         public long animeSeconds, seconds;
+        /** Seconds watched per month (January first) and per weekday (Monday first). */
+        public final int[] months = new int[12], weekdays = new int[7];
+        /** The day with the most watching, as an epoch day, and its seconds. 0 seconds when there is none. */
+        public long biggestDay;
+        public int biggestSeconds;
     }
 
     /** The year Wrapped is about on this date (December to 15 January), or 0 outside that window. */
@@ -71,7 +76,14 @@ public final class WrappedStats {
         for (Day d : mine.values()) {
             out.seconds += d.seconds;
             out.episodes += d.episodes;
-            months[LocalDate.ofEpochDay(d.day).getMonthValue()] += d.seconds;
+            LocalDate date = LocalDate.ofEpochDay(d.day);
+            months[date.getMonthValue()] += d.seconds;
+            out.months[date.getMonthValue() - 1] += d.seconds;
+            out.weekdays[date.getDayOfWeek().getValue() - 1] += d.seconds;
+            if (d.seconds > out.biggestSeconds) {
+                out.biggestSeconds = d.seconds;
+                out.biggestDay = d.day;
+            }
             for (Map.Entry<String, Integer> g : d.genres.entrySet()) genres.merge(g.getKey(), (long) g.getValue(), Long::sum);
             for (Map.Entry<Integer, Integer> a : d.anime.entrySet()) {
                 anime.merge(a.getKey(), (long) a.getValue(), Long::sum);

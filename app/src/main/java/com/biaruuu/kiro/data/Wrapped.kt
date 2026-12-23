@@ -28,6 +28,8 @@ object Wrapped {
         val completed: Int,
         val persona: String,
         val viewer: Who,
+        /** Different shows with a finished episode last watched this year. */
+        val showCount: Int,
     ) {
         val isEmpty get() = summary.minutes < 30 && summary.episodes == 0
     }
@@ -52,7 +54,7 @@ object Wrapped {
             WatchedStore.watchedIn(c, ::inYear).take(5)
                 .map { Show(it.id, it.title, it.poster, if (it.episodes == 1) "1 episode" else "${it.episodes} episodes") }
         }
-        return Data(year, s, shows, completed, WrappedStats.persona(s), who())
+        return Data(year, s, shows, completed, WrappedStats.persona(s), who(), maxOf(WatchedStore.watchedIn(c, ::inYear).size, shows.size))
     }
 
     /** Made-up numbers, so the developer can check every card without a year of history. */
@@ -61,7 +63,7 @@ object Wrapped {
             WrappedStats.Day(
                 // Two weeks in a row, then every other day.
                 LocalDate.of(year, 1, 1).toEpochDay() + if (i < 14) i else 14 + (i - 14) * 2,
-                4566, 3, mapOf("Action" to 1500, "Fantasy" to 1100, "Comedy" to 800, "Drama" to 600, "Romance" to 400), emptyMap(),
+                2000 + (i * 977) % 5200, 3, mapOf("Action" to 1500, "Fantasy" to 1100, "Comedy" to 800, "Drama" to 600, "Romance" to 400), emptyMap(),
             )
         }
         val s = WrappedStats.of(days, year)
@@ -70,6 +72,6 @@ object Wrapped {
             154587 to "Frieren: Beyond Journey's End", 101922 to "Demon Slayer: Kimetsu no Yaiba", 113415 to "JUJUTSU KAISEN",
             16498 to "Attack on Titan", 21 to "ONE PIECE",
         ).mapIndexed { i, (id, t) -> Show(id, t, "", "${48 - i * 7} episodes") }
-        return Data(year, s, shows, 23, WrappedStats.persona(s), who())
+        return Data(year, s, shows, 23, WrappedStats.persona(s), who(), 37)
     }
 }

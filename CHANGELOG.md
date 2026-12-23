@@ -4,6 +4,13 @@
 - Tidier punctuation following Netflix's guides: ellipsis spacing, "?!" order and no double spaces.
 - Test build: not yet checked on a device.
 
+## [1.0.103]
+
+- Kiro Wrapped is now a feed: swipe up to move through it.
+- New pages: where your time went, month by month, when you watch and your biggest day.
+- Each of your top five anime has its own page, with full-screen HD art, its title logo and its own animation.
+- Test build: not yet checked on a device.
+
 ## [1.0.102]
 
 - Sign-in screen: five posters across, each with its title logo, in sharper quality.

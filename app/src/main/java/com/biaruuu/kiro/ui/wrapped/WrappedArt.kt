@@ -30,10 +30,14 @@ internal class WrappedArt(
                     val meta = if (show.id > 0) lookup(show.id) else null
                     val cover = show.poster.takeIf { it.isNotBlank() }
                     val plain = listOfNotNull(
-                        TitleCardArt.sharper(meta?.textlessCardUrl), meta?.posterUrl, cover, meta?.cardPosterUrl,
+                        TitleCardArt.sharper(meta?.textlessCardUrl, "original"), meta?.posterUrl, cover, meta?.cardPosterUrl,
                     ).firstOrNull()
-                    // These fill whole screens, so they are loaded large; the first one largest.
-                    val poster = async { TitleCardArt.bitmap(c, plain, if (i == 0) 1200 else 780, if (i == 0) 1800 else 1170) }
+                    // Each fills a whole page, so it is loaded from the original; a smaller copy if that fails.
+                    val w = if (i == 0) 1200 else 960
+                    val poster = async {
+                        TitleCardArt.bitmap(c, plain, w, w * 3 / 2)
+                            ?: TitleCardArt.bitmap(c, TitleCardArt.sharper(meta?.textlessCardUrl) ?: cover, w, w * 3 / 2)
+                    }
                     val logo = async { TitleCardArt.logo(c, TitleCardArt.sharper(meta?.logoUrl, "original"), show.title, 1200, 600) }
                     val card = async { TitleCardArt.card(c, meta, cover ?: meta?.posterUrl, show.title, 480) }
                     Triple(poster.await(), logo.await(), card.await())

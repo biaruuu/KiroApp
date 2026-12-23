@@ -5,12 +5,19 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.provider.Settings
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.onSizeChanged
@@ -19,7 +26,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,7 +53,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -66,7 +71,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** The full-screen story. Tap right or left to move, hold to pause. [sample] shows made-up numbers. */
+/** The full-screen feed: swipe up for the next page. [sample] shows made-up numbers. */
 @Composable
 fun WrappedStory(year: Int, sample: Boolean = false, onClose: () -> Unit) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -76,13 +81,10 @@ fun WrappedStory(year: Int, sample: Boolean = false, onClose: () -> Unit) {
         var muted by remember { mutableStateOf(prefs.getBoolean("muted", false)) }
         var painter by remember { mutableStateOf<WrappedPainter?>(null) }
         var data by remember { mutableStateOf<Wrapped.Data?>(null) }
-        var index by remember { mutableIntStateOf(0) }
-        var held by remember { mutableStateOf(false) }
         var sharing by remember { mutableStateOf(false) }
         var visible by remember { mutableStateOf(true) }
-        val time = remember { mutableFloatStateOf(0f) }
         val sound = remember { WrappedSound(context, muted) }
-        // With animations turned off in the phone's settings, each card appears already finished.
+        // With animations turned off in the phone's settings, each page appears already finished.
         val still = remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
 
         LaunchedEffect(year, sample) {
@@ -104,37 +106,36 @@ fun WrappedStory(year: Int, sample: Boolean = false, onClose: () -> Unit) {
         }
 
         val d = data
-        val cards = remember(d) { d?.let { Card.of(it) }.orEmpty() }
-        val card = cards.getOrNull(index)
-        val running = card != null && visible && !held && !sharing
+        val pages = remember(d) { d?.let { Page.of(it) }.orEmpty() }
+        val pager = rememberPagerState { pages.size }
+        val current = pager.currentPage
+        // How far each page's animation has played. A page restarts when it is scrolled to.
+        val clocks = remember(pages) { List(pages.size) { mutableFloatStateOf(0f) } }
+        val running = pages.isNotEmpty() && visible && !sharing
         SideEffect {
             sound.muted = muted
             sound.playing = running
         }
 
-        // The story's clock: moves the animation, plays each sound on time and turns the page.
         var cued by remember { mutableIntStateOf(0) }
-        fun goTo(next: Int) {
-            index = next
-            time.floatValue = 0f
-            cued = 0
-        }
-        LaunchedEffect(index, running, cards.size) {
+        var shownPage by remember { mutableIntStateOf(-1) }
+        LaunchedEffect(current, running, pages) {
+            val page = pages.getOrNull(current) ?: return@LaunchedEffect
+            val clock = clocks.getOrNull(current) ?: return@LaunchedEffect
+            if (shownPage != current) {
+                shownPage = current
+                clock.floatValue = 0f
+                cued = 0
+            }
             if (!running) return@LaunchedEffect
             sound.playing = true
-            val shown = card ?: return@LaunchedEffect
-            val cues = shown.cues(d ?: return@LaunchedEffect).sortedBy { it.first }
+            val cues = page.card.cues(d ?: return@LaunchedEffect).sortedBy { it.first }
             var last = withFrameNanos { it }
             while (true) {
                 val now = withFrameNanos { it }
-                time.floatValue += ((now - last) / 1_000_000_000f).coerceAtMost(0.1f)
+                clock.floatValue += ((now - last) / 1_000_000_000f).coerceAtMost(0.1f)
                 last = now
-                while (cued < cues.size && cues[cued].first <= time.floatValue) sound.play(cues[cued++].second)
-                // The last card stays until closed.
-                if (time.floatValue >= shown.seconds && index < cards.lastIndex) {
-                    goTo(index + 1)
-                    break
-                }
+                while (cued < cues.size && cues[cued].first <= clock.floatValue) sound.play(cues[cued++].second)
             }
         }
 
@@ -142,77 +143,77 @@ fun WrappedStory(year: Int, sample: Boolean = false, onClose: () -> Unit) {
         var bottomHeight by remember { mutableIntStateOf(0) }
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             val ready = painter
-            if (ready == null || card == null) {
+            if (ready == null || pages.isEmpty()) {
                 Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator(color = KiroBlue)
                     Text("Getting your year ready…", color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(top = 16.dp))
                 }
             } else {
-                Canvas(
-                    Modifier.fillMaxSize().pointerInput(cards.size) {
-                        detectTapGestures(
-                            onPress = { held = true; tryAwaitRelease(); held = false },
-                            // Present so a long hold only pauses and does not count as a tap.
-                            onLongPress = {},
-                            onTap = { at ->
-                                val next = if (at.x < this.size.width / 3f) maxOf(0, index - 1) else minOf(maxOf(0, cards.lastIndex), index + 1)
-                                if (next != index) goTo(next)
-                            },
-                        )
-                    },
-                ) {
-                    val moment = if (still) Card.SETTLED else time.floatValue
-                    drawIntoCanvas {
-                        ready.draw(it.nativeCanvas, this.size.width, this.size.height, card, moment, topHeight.toFloat(), bottomHeight.toFloat())
+                VerticalPager(state = pager, modifier = Modifier.fillMaxSize()) { number ->
+                    val page = pages[number]
+                    Canvas(Modifier.fillMaxSize()) {
+                        val moment = if (still) Card.SETTLED else clocks[number].floatValue
+                        drawIntoCanvas {
+                            // Clipped, so effects never spill onto the page above or below.
+                            val canvas = it.nativeCanvas
+                            canvas.save()
+                            canvas.clipRect(0f, 0f, this.size.width, this.size.height)
+                            ready.draw(canvas, this.size.width, this.size.height, page, moment, topHeight.toFloat(), bottomHeight.toFloat())
+                            canvas.restore()
+                        }
                     }
                 }
             }
 
-            Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().onSizeChanged { topHeight = it.height }, horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    repeat(maxOf(1, cards.size)) { i ->
-                        Box(
-                            Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(2.dp)).drawBehind {
-                                val part = when {
-                                    i < index -> 1f
-                                    i > index -> 0f
-                                    else -> (time.floatValue / (cards.getOrNull(i)?.seconds ?: 1f)).coerceIn(0f, 1f)
-                                }
-                                drawRect(Color.White.copy(alpha = 0.3f))
-                                drawRect(Color.White, size = this.size.copy(width = this.size.width * part))
-                            },
-                        )
-                    }
+            Row(
+                Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().onSizeChanged { topHeight = it.height }
+                    .padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (pages.size > 1) {
+                    Text("${current + 1} / ${pages.size}", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, modifier = Modifier.padding(end = 4.dp))
                 }
-                Row(Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.End) {
-                    Box(
-                        Modifier.size(48.dp).clickable { muted = !muted; prefs.edit().putBoolean("muted", muted).apply() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painterResource(if (muted) R.drawable.fluent_speaker_mute_filled else R.drawable.fluent_speaker_filled),
-                            if (muted) "Turn sound on" else "Turn sound off", tint = Color.White, modifier = Modifier.size(24.dp),
-                        )
-                    }
-                    Box(Modifier.size(48.dp).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
-                        Icon(painterResource(R.drawable.fluent_dismiss_regular), "Close", tint = Color.White, modifier = Modifier.size(24.dp))
-                    }
-                }
-            }
-
-            val canShare = painter != null && card != null && card != Card.EMPTY
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().onSizeChanged { bottomHeight = it.height }, contentAlignment = Alignment.Center) {
                 Box(
-                    Modifier.padding(16.dp).widthIn(max = 480.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp))
+                    Modifier.size(48.dp).clickable { muted = !muted; prefs.edit().putBoolean("muted", muted).apply() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(if (muted) R.drawable.fluent_speaker_mute_filled else R.drawable.fluent_speaker_filled),
+                        if (muted) "Turn sound on" else "Turn sound off", tint = Color.White, modifier = Modifier.size(24.dp),
+                    )
+                }
+                Box(Modifier.size(48.dp).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
+                    Icon(painterResource(R.drawable.fluent_dismiss_regular), "Close", tint = Color.White, modifier = Modifier.size(24.dp))
+                }
+            }
+
+            val page = pages.getOrNull(current)
+            val canShare = painter != null && page != null && page.card != Card.EMPTY
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().onSizeChanged { bottomHeight = it.height },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                run {
+                    val bounce = rememberInfiniteTransition(label = "swipe")
+                    val lift by bounce.animateFloat(0f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "lift")
+                    Text("︿  Swipe up", color = Color.White, fontSize = 12.sp, modifier = Modifier.graphicsLayer {
+                        // Kept in place on the last page too, so the layout doesn't jump.
+                        alpha = if (current < pages.lastIndex) 1f else 0f
+                        translationY = -lift * 6.dp.toPx()
+                    })
+                }
+                Box(
+                    Modifier.padding(horizontal = 16.dp, vertical = 12.dp).widthIn(max = 480.dp).fillMaxWidth().height(48.dp)
+                        .clip(RoundedCornerShape(24.dp))
                         .background(if (canShare) KiroBlue else Color(0xFF1C1D22))
                         .clickable(enabled = canShare && !sharing) {
                             val from = painter ?: return@clickable
-                            val shown = card ?: return@clickable
+                            val shown = page ?: return@clickable
                             sharing = true
                             scope.launch {
                                 val picture = Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888)
                                 from.draw(android.graphics.Canvas(picture), 1080f, 1920f, shown, Card.SETTLED, forShare = true)
-                                share(context, picture, year, index)
+                                share(context, picture, year, current)
                                 sharing = false
                             }
                         },

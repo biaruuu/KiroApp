@@ -28,17 +28,22 @@ private const val MUTED = 0xFFB4B4BE.toInt()
 private const val PANEL = 0xD9141519.toInt()
 private const val TRACK = 0xFF23242B.toInt()
 
-/** A card of the story and how long it plays, in seconds. */
+/** A kind of page and how long its animation and slow zoom run, in seconds. */
 internal enum class Card(val seconds: Float) {
-    EMPTY(8f), INTRO(7.5f), PROFILE(6f), MINUTES(7f), NUMBER_ONE(7.5f), SHOWS(8f), GENRES(7f), STREAK(6.5f), SUMMARY(9f);
+    EMPTY(8f), INTRO(7.5f), PROFILE(6f), MINUTES(7f), SPENT(7f), MONTHS(7f), HABITS(7f), ANIME(8f),
+    NUMBER_ONE(8f), SHOWS(8f), GENRES(7f), STREAK(6.5f), SUMMARY(9f);
 
-    /** Sounds and when they play, in seconds from the start of the card. */
+    /** Sounds and when they play, in seconds from the moment the page is reached. */
     fun cues(d: Wrapped.Data): List<Pair<Float, Sfx>> = when (this) {
         EMPTY -> listOf(0f to Sfx.WHOOSH)
         INTRO -> listOf(0.05f to Sfx.RISER, 1.4f to Sfx.IMPACT, 2.3f to Sfx.WHOOSH) +
             (0..3).map { 3.0f + it * 0.18f to Sfx.TICK } + (3.75f to Sfx.SPARKLE)
         PROFILE -> listOf(0f to Sfx.WHOOSH, 0.7f to Sfx.POP, 1.3f to Sfx.SPARKLE)
         MINUTES -> listOf(0f to Sfx.WHOOSH) + (0..17).map { 0.7f + it * 0.1f to Sfx.TICK } + (2.55f to Sfx.IMPACT)
+        SPENT -> listOf(0f to Sfx.WHOOSH) + (0..5).map { 0.6f + it * 0.25f to Sfx.POP }
+        MONTHS -> listOf(0f to Sfx.WHOOSH) + (0..11).map { 0.6f + it * 0.09f to Sfx.TICK } + (2.0f to Sfx.SPARKLE)
+        HABITS -> listOf(0f to Sfx.WHOOSH) + (0..6).map { 0.6f + it * 0.1f to Sfx.TICK } + (1.9f to Sfx.POP)
+        ANIME -> listOf(0f to Sfx.WHOOSH, 0.9f to Sfx.IMPACT, 1.5f to Sfx.SPARKLE)
         NUMBER_ONE -> listOf(0f to Sfx.WHOOSH, 0.35f to Sfx.RISER, 1.75f to Sfx.IMPACT, 2.3f to Sfx.SPARKLE)
         SHOWS -> listOf(0f to Sfx.WHOOSH) + d.shows.take(5).indices.map { 0.6f + it * 0.45f to Sfx.POP }
         GENRES -> listOf(0f to Sfx.WHOOSH) + d.summary.genres.indices.map { 0.6f + it * 0.3f to Sfx.POP }
@@ -47,16 +52,30 @@ internal enum class Card(val seconds: Float) {
     }
 
     companion object {
-        /** A time by which every animation on every card has finished. Used for the shared picture. */
+        /** A time by which every animation on every page has finished. Used for the shared picture. */
         const val SETTLED = 30f
+    }
+}
 
-        fun of(d: Wrapped.Data): List<Card> = if (d.isEmpty) listOf(EMPTY) else listOfNotNull(
-            INTRO, PROFILE, MINUTES,
-            NUMBER_ONE.takeIf { d.shows.isNotEmpty() },
-            SHOWS.takeIf { d.shows.size > 1 },
-            GENRES.takeIf { d.summary.genres.isNotEmpty() },
-            STREAK, SUMMARY,
-        )
+/** One page of the feed. [rank] is the show's place (0 is number one) on [Card.ANIME] pages. */
+internal class Page(val card: Card, val rank: Int = 0) {
+    companion object {
+        fun of(d: Wrapped.Data): List<Page> {
+            if (d.isEmpty) return listOf(Page(Card.EMPTY))
+            val pages = mutableListOf(Page(Card.INTRO), Page(Card.PROFILE), Page(Card.MINUTES), Page(Card.SPENT))
+            if (d.summary.seconds > 0) {
+                pages += Page(Card.MONTHS)
+                pages += Page(Card.HABITS)
+            }
+            if (d.summary.genres.isNotEmpty()) pages += Page(Card.GENRES)
+            // Count down from the fifth show to the second, then the big reveal.
+            for (rank in minOf(d.shows.size, 5) - 1 downTo 1) pages += Page(Card.ANIME, rank)
+            if (d.shows.isNotEmpty()) pages += Page(Card.NUMBER_ONE)
+            if (d.shows.size > 1) pages += Page(Card.SHOWS)
+            pages += Page(Card.STREAK)
+            pages += Page(Card.SUMMARY)
+            return pages
+        }
     }
 }
 
@@ -72,6 +91,7 @@ internal class WrappedPainter(context: Context, private val d: Wrapped.Data, pri
     private lateinit var canvas: Canvas
     private var t = 0f
     private var still = false
+    private var rank = 0
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val image = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -84,7 +104,9 @@ internal class WrappedPainter(context: Context, private val d: Wrapped.Data, pri
     }
 
     /** [top] and [bottom] are the parts of the picture covered by buttons, in pixels. */
-    fun draw(target: Canvas, width: Float, height: Float, card: Card, time: Float, top: Float = 0f, bottom: Float = 0f, forShare: Boolean = false) {
+    fun draw(target: Canvas, width: Float, height: Float, page: Page, time: Float, top: Float = 0f, bottom: Float = 0f, forShare: Boolean = false) {
+        val card = page.card
+        rank = page.rank
         canvas = target
         still = forShare
         t = if (forShare) Card.SETTLED else time
@@ -102,13 +124,14 @@ internal class WrappedPainter(context: Context, private val d: Wrapped.Data, pri
             Card.MINUTES -> 2.55f
             Card.NUMBER_ONE -> 1.75f
             Card.STREAK -> 1.85f
+            Card.ANIME -> 0.9f
             else -> -1f
         }
         if (!still && hit >= 0f && t in hit..(hit + 0.35f)) {
             val power = (1f - (t - hit) / 0.35f) * 7f
             canvas.translate(sin(t * 90f) * power, cos(t * 70f) * power)
         }
-        if (!still && hit >= 0f) shockwave(180f, if (card == Card.NUMBER_ONE) 450f else 250f, t - hit)
+        if (!still && hit >= 0f) shockwave(180f, if (card == Card.NUMBER_ONE || card == Card.ANIME) 450f else 250f, t - hit)
         content(card)
         canvas.restore()
 
@@ -116,12 +139,6 @@ internal class WrappedPainter(context: Context, private val d: Wrapped.Data, pri
             if (card == Card.INTRO && t < 2.4f) speedLines(width, height, (1f - (t - 1.4f).coerceAtLeast(0f)))
             if (card == Card.NUMBER_ONE && t in 0.35f..2.4f) speedLines(width, height, if (t < 1.75f) (t - 0.35f) / 1.4f else 1f - (t - 1.75f) / 0.65f)
             if (hit >= 0f && t in hit..(hit + 0.3f)) flash(0.55f * (1f - (t - hit) / 0.3f))
-            // Three different cuts, so the changes don't all feel the same.
-            when (card.ordinal % 3) {
-                0 -> wipe(width, height)
-                1 -> iris(width, height)
-                else -> shutters(width, height)
-            }
             if (card == Card.INTRO) letterbox(width, height)
         }
         if (card == Card.SUMMARY && !still) confetti(width, height)
@@ -130,6 +147,10 @@ internal class WrappedPainter(context: Context, private val d: Wrapped.Data, pri
     // ---- backgrounds and effects ---------------------------------------------------------------------------
 
     private fun background(card: Card, w: Float, h: Float) {
+        if (card == Card.ANIME) {
+            animeArt(w, h)
+            return
+        }
         val picture = when (card) {
             Card.NUMBER_ONE, Card.SUMMARY -> art.posters.getOrNull(0)
             Card.MINUTES -> art.posters.getOrNull(1) ?: art.posters.getOrNull(0)
@@ -255,54 +276,6 @@ internal class WrappedPainter(context: Context, private val d: Wrapped.Data, pri
         canvas.drawColor(((alpha.coerceIn(0f, 1f) * 255).toInt() shl 24) or 0x00FFFFFF)
     }
 
-    /** The cut between cards: slanted blue bands sweep off to the right. */
-    private fun wipe(w: Float, h: Float) {
-        if (t >= 0.55f) return
-        val slant = h * 0.25f
-        listOf(Triple(0.00f, 0xFF000000.toInt(), 0.42f), Triple(0.05f, BLUE, 0.46f), Triple(0.12f, 0xFF1D4F9E.toInt(), 0.43f))
-            .reversed().forEach { (delay, color, length) ->
-                val p = ((t - delay) / length).coerceIn(0f, 1f)
-                if (p >= 1f) return@forEach
-                val left = p * p * (w + slant)
-                val path = Path().apply {
-                    moveTo(left, 0f)
-                    lineTo(w, 0f)
-                    lineTo(w, h)
-                    lineTo(left - slant, h)
-                    close()
-                }
-                fill.color = color
-                canvas.drawPath(path, fill)
-            }
-    }
-
-    /** A blue circle that opens up from the middle. */
-    private fun iris(w: Float, h: Float) {
-        if (t >= 0.6f) return
-        val far = kotlin.math.hypot(w, h) / 2f
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-        listOf(0f to 0xFF000000.toInt(), 0.07f to BLUE, 0.14f to 0xFF1D4F9E.toInt()).reversed().forEach { (delay, color) ->
-            val hole = far * ((t - delay) / 0.45f).coerceIn(0f, 1f).let { it * it }
-            if (hole >= far) return@forEach
-            // A ring thick enough to cover everything outside the hole.
-            p.strokeWidth = far - hole
-            p.color = color
-            canvas.drawCircle(w / 2f, h / 2f, hole + (far - hole) / 2f, p)
-        }
-    }
-
-    /** Six bars that slide away one after another, alternating sides. */
-    private fun shutters(w: Float, h: Float) {
-        if (t >= 0.7f) return
-        val bar = h / 6f
-        for (i in 0 until 6) {
-            val p = ((t - i * 0.04f) / 0.45f).coerceIn(0f, 1f)
-            val move = p * p * w * if (i % 2 == 0) 1f else -1f
-            fill.color = if (i % 2 == 0) BLUE else 0xFF0B1B36.toInt()
-            if (p < 1f) canvas.drawRect(move, i * bar, move + w, (i + 1) * bar + 1f, fill)
-        }
-    }
-
     /** Rings bursting outwards from where something landed. */
     private fun shockwave(x: Float, y: Float, age: Float) {
         if (age < 0f || age > 0.9f) return
@@ -342,6 +315,171 @@ internal class WrappedPainter(context: Context, private val d: Wrapped.Data, pri
         }
     }
 
+    // ---- where the time went -------------------------------------------------------------------------------
+
+    private fun spent() {
+        val s = d.summary
+        kinetic("Time well spent", 36f, 24f, 90f, at = 0.3f)
+        val hours = s.seconds / 3600f
+        listOf(
+            oneDecimal(hours / 24f) to "full days",
+            number(hours.roundToInt()) to "hours",
+            number(if (s.activeDays > 0) s.minutes / s.activeDays else 0) to "minutes per day you watched",
+            number(s.minutes / 100) to "movies' worth of time",
+            number(d.showCount) to "different shows",
+            number(s.episodes) to "episodes finished",
+        ).forEachIndexed { i, (value, name) ->
+            val x = 24f + (i % 2) * 160f
+            val y = 164f + (i / 2) * 130f
+            pop(0.6f + i * 0.25f, x + 76f, y + 58f) {
+                box(x, y, 152f, 116f, PANEL, 18f)
+                box(x + 16f, y + 14f, 28f, 4f, BLUE, 2f)
+                title(value, 40f, x + 16f, y + 28f, width = 124f)
+                paragraph(name, 12f, x + 16f, y + 80f, MUTED, 124f)
+            }
+        }
+    }
+
+    private fun months() {
+        val values = d.summary.months
+        val names = java.time.Month.values().map { it.getDisplayName(java.time.format.TextStyle.NARROW, java.util.Locale.getDefault()) }
+        kinetic("Your year, month by month", 32f, 24f, 100f, at = 0.3f)
+        bars(values, names, 24f, 470f, 312f, 270f, 0.6f, 0.09f)
+        if (d.summary.busiestMonth.isNotEmpty()) {
+            enter(2.0f) { text("You watched the most in", 16f, 24f, 508f, MUTED) }
+            kinetic(d.summary.busiestMonth, 40f, 24f, 532f, BLUE, at = 2.2f)
+        }
+    }
+
+    private fun habits() {
+        val values = d.summary.weekdays
+        val names = java.time.DayOfWeek.values().map { it.getDisplayName(java.time.format.TextStyle.NARROW, java.util.Locale.getDefault()) }
+        kinetic("When you watch", 36f, 24f, 90f, at = 0.3f)
+        bars(values, names, 24f, 350f, 312f, 180f, 0.6f, 0.1f)
+        val best = values.indices.maxByOrNull { values[it] } ?: 0
+        enter(1.6f) {
+            val day = java.time.DayOfWeek.of(best + 1).getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())
+            text("${day}s are your anime day", 17f, 24f, 384f, WHITE)
+        }
+        if (d.summary.biggestSeconds <= 0) return
+        pop(1.9f, 180f, 500f) {
+            box(24f, 436f, 312f, 132f, PANEL, 18f)
+            text("Your biggest day", 13f, 44f, 452f, MUTED)
+            val date = java.time.LocalDate.ofEpochDay(d.summary.biggestDay)
+                .format(java.time.format.DateTimeFormatter.ofPattern("MMMM d", java.util.Locale.getDefault()))
+            title(date, 34f, 44f, 474f, width = 272f)
+            val minutes = d.summary.biggestSeconds / 60
+            title(if (minutes >= 60) "${minutes / 60} h ${minutes % 60} min" else "$minutes min", 24f, 44f, 522f, BLUE, 272f)
+        }
+    }
+
+    /** Bars that grow one after another, the tallest one in blue. */
+    private fun bars(values: IntArray, names: List<String>, x: Float, base: Float, width: Float, height: Float, at: Float, stagger: Float) {
+        val top = maxOf(1, values.maxOrNull() ?: 1)
+        val slot = width / values.size
+        values.forEachIndexed { i, value ->
+            val grow = out((t - at - i * stagger) / 0.7f)
+            val tall = maxOf(4f, height * value / top * grow)
+            box(x + i * slot + slot * 0.18f, base - tall, slot * 0.64f, tall, if (value == top) BLUE else 0x66FFFFFF, slot * 0.2f)
+            val p = paint(body, 12f, if (value == top) WHITE else MUTED)
+            canvas.drawText(names[i], x + i * slot + (slot - p.measureText(names[i])) / 2f, base + 18f, p)
+        }
+    }
+
+    private fun oneDecimal(value: Float): String = NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }.format(value)
+
+    // ---- one page per top show -----------------------------------------------------------------------------
+
+    /** The show's artwork over the whole page, revealed a different way for each place, then slowly zooming. */
+    private fun animeArt(w: Float, h: Float) {
+        val picture = art.posters.getOrNull(rank)
+        if (picture == null) {
+            glow(w * 0.5f, h * 0.35f, w, 0x88)
+            return
+        }
+        val p = if (still) 1f else out(t / 0.9f)
+        val zoom = 1.05f + 0.12f * (if (still) 0.5f else (t / Card.ANIME.seconds).coerceIn(0f, 1f))
+        val drift = (if (rank % 2 == 0) 1f else -1f) * w * 0.02f
+        // A dim copy underneath, so the page isn't black while it is being scrolled into view.
+        if (p < 1f) {
+            image.alpha = 70
+            cover(picture, 0f, 0f, w, h, zoom, drift)
+            image.alpha = 255
+        }
+        when {
+            p >= 1f -> cover(picture, 0f, 0f, w, h, zoom, drift)
+            // Vertical slats sliding in from above and below.
+            rank % 4 == 0 -> for (i in 0 until 6) {
+                canvas.save()
+                canvas.clipRect(i * w / 6f, 0f, (i + 1) * w / 6f + 1f, h)
+                canvas.translate(0f, (if (i % 2 == 0) -h else h) * (1f - p))
+                cover(picture, 0f, 0f, w, h, zoom, drift)
+                canvas.restore()
+            }
+            // A glitch: strips jumping sideways until they line up.
+            rank % 4 == 2 -> for (i in 0 until 14) {
+                canvas.save()
+                canvas.clipRect(0f, i * h / 14f, w, (i + 1) * h / 14f + 1f)
+                canvas.translate((noise(i, (t * 20f).toInt()) - 0.5f) * w * (1f - p) * 1.6f, 0f)
+                cover(picture, 0f, 0f, w, h, zoom, drift)
+                canvas.restore()
+            }
+            // A circle opening, or a slanted sweep.
+            else -> {
+                val path = Path()
+                if (rank % 4 == 1) {
+                    path.addCircle(w / 2f, h / 2f, kotlin.math.hypot(w, h) / 2f * p, Path.Direction.CW)
+                } else {
+                    val edge = (w + h * 0.3f) * p
+                    path.moveTo(0f, 0f)
+                    path.lineTo(edge, 0f)
+                    path.lineTo(edge - h * 0.3f, h)
+                    path.lineTo(0f, h)
+                    path.close()
+                }
+                canvas.save()
+                canvas.clipPath(path)
+                cover(picture, 0f, 0f, w, h, zoom, drift)
+                canvas.restore()
+            }
+        }
+        fill.color = WHITE
+        fill.shader = LinearGradient(
+            0f, 0f, 0f, h, intArrayOf(0x8C000000.toInt(), 0x00000000, 0x00000000, 0xF2000000.toInt()),
+            floatArrayOf(0f, 0.22f, 0.45f, 0.88f), Shader.TileMode.CLAMP,
+        )
+        canvas.drawRect(0f, 0f, w, h, fill)
+        fill.shader = null
+    }
+
+    private fun anime() {
+        val show = d.shows.getOrNull(rank) ?: return
+        // The place slides in from the side.
+        enter(0.5f, fromX = -140f) {
+            title("#${rank + 1}", 72f, 24f, 340f, BLUE)
+        }
+        val p = if (still) 1f else ((t - 0.9f) / 0.45f).coerceIn(0f, 1f)
+        if (p > 0f) {
+            canvas.save()
+            val size = 1f + 1.4f * (1f - out(p))
+            // Each place lands its own way: straight, tilted or spinning in.
+            canvas.rotate(when (rank % 3) { 0 -> 0f; 1 -> -14f; else -> 14f } * (1f - out(p)), 180f, 480f)
+            canvas.scale(size, size, 180f, 480f)
+            val logo = art.logos.getOrNull(rank)
+            if (logo != null) {
+                fit(logo, 24f, 424f, 312f, 112f, center = true)
+            } else {
+                wrappedCentred(show.title, 36f, 440f)
+            }
+            canvas.restore()
+        }
+        pop(1.5f, 180f, 564f) {
+            box(90f, 546f, 180f, 36f, BLUE, 18f)
+            centred(show.detail, 16f, 554f, WHITE)
+            shine(90f, 546f, 180f, 36f, t - 2.1f)
+        }
+    }
+
     // ---- the cards -----------------------------------------------------------------------------------------
 
     private fun content(card: Card) {
@@ -359,6 +497,10 @@ internal class WrappedPainter(context: Context, private val d: Wrapped.Data, pri
             }
             Card.INTRO -> intro()
             Card.PROFILE -> profile()
+            Card.SPENT -> spent()
+            Card.MONTHS -> months()
+            Card.HABITS -> habits()
+            Card.ANIME -> anime()
             Card.MINUTES -> {
                 val s = d.summary
                 val counted = (s.minutes * out((t - 0.7f) / 1.85f)).roundToInt()
@@ -442,7 +584,7 @@ internal class WrappedPainter(context: Context, private val d: Wrapped.Data, pri
         }
         rollingYear(180f, 468f, 68f, 3.0f)
         enter(4.0f) { centred("Your year in anime", 24f, 550f, WHITE) }
-        enter(4.8f) { centred("Tap right to go on, hold to pause", 14f, 592f, MUTED, body) }
+        enter(4.8f) { centred("Swipe up to continue", 14f, 592f, MUTED, body) }
     }
 
     /** "Hello": the profile's banner and picture with the name typed in. */
@@ -788,6 +930,11 @@ internal class WrappedPainter(context: Context, private val d: Wrapped.Data, pri
             rest = rest.substring(n).trim()
         }
         return out
+    }
+
+    private fun paragraph(value: String, size: Float, x: Float, top: Float, color: Int, width: Float) {
+        val p = paint(body, size, color)
+        lines(value, p, width).take(2).forEachIndexed { i, line -> canvas.drawText(line, x, top - p.ascent() + i * size * 1.3f, p) }
     }
 
     private fun wrapped(value: String, size: Float, x: Float, top: Float, color: Int) {
