@@ -40,8 +40,8 @@ import java.util.concurrent.TimeUnit
  * The phone's saved copy is shown first, then the database, and the Home rows change live (Supabase Realtime).
  */
 object Catalog {
-    private const val URL = "https://zfbkthxyvpqyckredjbo.supabase.co"
-    private const val KEY = "sb_publishable_x8ijQVNksToPhSpIKrfxng_0uOPONFS"
+    internal const val URL = "https://zfbkthxyvpqyckredjbo.supabase.co"
+    internal const val KEY = "sb_publishable_x8ijQVNksToPhSpIKrfxng_0uOPONFS"
     private const val RETRY_MISSING_MS = 5 * 60_000L
     private const val RECHECK_MS = 5 * 60_000L
     private const val MAX_SAVED_LOGOS = 1500

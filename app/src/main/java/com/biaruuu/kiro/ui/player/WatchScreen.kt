@@ -46,7 +46,9 @@ import com.biaruuu.kiro.ui.detail.SeasonChoice
 import com.biaruuu.kiro.ui.theme.CrBody
 import com.biaruuu.kiro.ui.theme.CrBrand
 import com.biaruuu.kiro.ui.theme.KiroBlue
+import com.biaruuu.kiro.data.EpisodeVotes
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.delay
 
 private val Secondary = Color(0xFFA1A1A1)
 private val Surface = Color(0xFF242529)
@@ -282,25 +284,6 @@ private fun EpisodeReactions(id: Int, ep: Int) {
     if (!AuthRepository.isConfigured(context)) return
     val auth by AuthRepository.state.collectAsStateWithLifecycle()
     val uid = (auth as? AuthState.SignedIn)?.uid?.takeIf { it.isNotBlank() }
-    val totals = remember(id, ep) { FirebaseFirestore.getInstance().document("episodeTotals/${id}_$ep") }
-    var counts by remember(id, ep) { mutableStateOf<Pair<Long,Long>?>(null) }
-    var mode by remember { mutableStateOf("legacy") }
-    DisposableEffect(Unit) {
-        val listener = FirebaseFirestore.getInstance().document("kiroBackend/counters")
-            .addSnapshotListener { snapshot,_ -> if (snapshot!=null) mode=snapshot.getString("mode") ?: "legacy" }
-        onDispose { listener.remove() }
-    }
-    val enabled = mode == "atomic"
-    DisposableEffect(totals, enabled, uid) {
-        val sub = if (enabled) totals.addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { snap, error ->
-            counts = when {
-                error != null || snap == null -> null
-                !snap.exists() && snap.metadata.isFromCache -> counts
-                else -> (snap.getLong("likes") ?: 0L) to (snap.getLong("dislikes") ?: 0L)
-            }
-        } else null
-        onDispose { sub?.remove() }
-    }
     val document = remember(uid, id, ep) {
         uid?.let { FirebaseFirestore.getInstance().collection("users").document(it)
             .collection("episodeReactions").document("${id}_$ep") }
@@ -321,7 +304,7 @@ private fun EpisodeReactions(id: Int, ep: Int) {
             return
         }
         val now = android.os.SystemClock.elapsedRealtime()
-        if (!available || mode=="migrating") {
+        if (!available) {
             KiroToast.show("Reactions are temporarily unavailable.")
             return
         }
@@ -329,22 +312,35 @@ private fun EpisodeReactions(id: Int, ep: Int) {
         lastTap = now
         // Local Firestore snapshots apply immediately, queue offline and roll back rejected writes.
         val next = if (value == choice) "none" else value
-        val stamp = com.google.firebase.firestore.FieldValue.serverTimestamp()
-        val data = mapOf("vote" to next, "updatedAt" to stamp)
-        val task = if (enabled) {
-            fun delta(kind:String) = (if(next==kind) 1L else 0L) - (if(choice==kind) 1L else 0L)
-            FirebaseFirestore.getInstance().batch()
-                .set(document, data)
-                .set(totals, mapOf(
-                    "likes" to com.google.firebase.firestore.FieldValue.increment(delta("up")),
-                    "dislikes" to com.google.firebase.firestore.FieldValue.increment(delta("down")),
-                    "updatedAt" to stamp,
-                ), com.google.firebase.firestore.SetOptions.merge()).commit()
-        } else if(next=="none") document.delete() else document.set(data)
+        val task = if (next == "none") document.delete() else document.set(
+            mapOf("vote" to next, "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()),
+        )
         task.addOnFailureListener { KiroToast.show("Couldn’t save reaction", KiroToast.Kind.Error) }
     }
-    Reaction(if (choice == "up") R.drawable.ic_thumb_up else R.drawable.ic_thumb_up_outline, "Like", counts?.first?.takeIf { enabled }, choice == "up") { vote("up") }
-    Reaction(if (choice == "down") R.drawable.ic_thumb_down else R.drawable.ic_thumb_down_outline, "Dislike", counts?.second?.takeIf { enabled }, choice == "down") { vote("down") }
+    // The counts live in Supabase. `counted` is the choice already included in them, so a tap shows
+    // at once. Sending the current choice on every open also carries over votes made before.
+    var totals by remember(id, ep, uid) { mutableStateOf<EpisodeVotes.Totals?>(null) }
+    var counted by remember(id, ep, uid) { mutableStateOf<String?>(null) }
+    LaunchedEffect(id, ep, uid, choice, available) {
+        if (uid == null) {
+            totals = EpisodeVotes.totals(id, ep)
+        } else if (available) {
+            val mine = choice
+            if (totals != null) delay(400) // a few quick taps send only the last one
+            val sent = EpisodeVotes.set(id, ep, when (mine) { "up" -> 1; "down" -> -1; else -> 0 })
+            if (sent != null) {
+                totals = sent
+                counted = mine
+            } else if (totals == null) {
+                totals = EpisodeVotes.totals(id, ep)
+                counted = mine
+            }
+        }
+    }
+    fun shown(total: Long?, kind: String): Long? =
+        total?.let { (it + (if (choice == kind) 1 else 0) - (if (counted == kind) 1 else 0)).coerceAtLeast(0) }
+    Reaction(if (choice == "up") R.drawable.ic_thumb_up else R.drawable.ic_thumb_up_outline, "Like", shown(totals?.likes, "up"), choice == "up") { vote("up") }
+    Reaction(if (choice == "down") R.drawable.ic_thumb_down else R.drawable.ic_thumb_down_outline, "Dislike", shown(totals?.dislikes, "down"), choice == "down") { vote("down") }
 }
 
 @Composable

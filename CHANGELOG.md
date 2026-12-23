@@ -4,6 +4,11 @@
 - Tidier punctuation following Netflix's guides: ellipsis spacing, "?!" order and no double spaces.
 - Test build: not yet checked on a device.
 
+## [1.0.109]
+- Episodes now show how many people liked and disliked them.
+- A like or dislike you gave earlier is added to the count when you open that episode again.
+- Test build: not yet checked on a device.
+
 ## [1.0.108]
 - The small player now has only back, 10 seconds back and forward, play or pause, the time, the seek bar and fullscreen.
 - Quality, speed, settings, and audio and subtitles are in the fullscreen player.

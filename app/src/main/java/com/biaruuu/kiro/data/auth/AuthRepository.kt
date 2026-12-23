@@ -164,15 +164,18 @@ object AuthRepository {
 
     fun deleteAccount(reason: String, onDone: (String?) -> Unit) {
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return onDone("Sign in again.")
-        com.google.firebase.functions.FirebaseFunctions.getInstance().getHttpsCallable("kiroDelete")
-            .call(mapOf("confirm" to true,"reason" to reason)).addOnCompleteListener { t ->
-                if (!t.isSuccessful) onDone("Deletion could not be confirmed. Verify your account again and retry.")
-                else {
-                    appContext?.let { Household.cleanup(it,uid) }
-                    if (FirebaseAuth.getInstance().currentUser?.uid == uid) signOut()
-                    onDone(null)
+        com.biaruuu.kiro.data.EpisodeVotes.prepareForget { forgetVotes ->
+            com.google.firebase.functions.FirebaseFunctions.getInstance().getHttpsCallable("kiroDelete")
+                .call(mapOf("confirm" to true,"reason" to reason)).addOnCompleteListener { t ->
+                    if (!t.isSuccessful) onDone("Deletion could not be confirmed. Verify your account again and retry.")
+                    else {
+                        forgetVotes()
+                        appContext?.let { Household.cleanup(it,uid) }
+                        if (FirebaseAuth.getInstance().currentUser?.uid == uid) signOut()
+                        onDone(null)
+                    }
                 }
-            }
+        }
     }
 
     private val _guest = MutableStateFlow(false)
