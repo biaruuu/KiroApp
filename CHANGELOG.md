@@ -4,6 +4,12 @@
 - Tidier punctuation following Netflix's guides: ellipsis spacing, "?!" order and no double spaces.
 - Test build: not yet checked on a device.
 
+## [1.0.101]
+
+- New sign-in screen: a moving wall of anime posters, a large Kiro logo, and a sheet with "Continue with Google", "Create Account" and "Log In".
+- Kiro Wrapped now looks for a missing title logo on TMDB too. Shows with no logo anywhere get their title lettered as artwork.
+- Test build: not yet checked on a device.
+
 ## [1.0.100]
 
 - Kiro Wrapped now greets you by name, with your profile picture and banner, on a new card and on the summary.

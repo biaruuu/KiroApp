@@ -61,19 +61,21 @@ internal fun Brand(modifier: Modifier = Modifier, small: Boolean = false) {
 @Composable
 private fun Action(
     label: String, enabled: Boolean, loading: Boolean = false, outline: Boolean = false,
-    google: Boolean = false, onClick: () -> Unit,
+    google: Boolean = false, light: Boolean = false, onClick: () -> Unit,
 ) {
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) .976f else 1f, tween(110), label = "press")
     val fg = when {
         !enabled && !loading -> Color(0xFF96979D)
+        light -> Color.Black
         google -> Color.White
         outline -> KiroBlue
         else -> Color.Black
     }
     val shape = RoundedCornerShape(24.dp)
     val bg = when {
+        light -> Color.White
         google -> Color(0xFF242529)
         outline -> Color.Transparent
         enabled || loading -> KiroBlue
@@ -211,13 +213,13 @@ internal fun LoginFlow(ready: Boolean, startAtLogin: Boolean) {
         }, label = "auth") { screen ->
         when (screen) {
             Destination.Welcome -> WelcomePage(ready) {
+                if (google) {
+                    Action("Continue with Google", idle, googleBusy, google = true, light = true) { googleLogin() }
+                    Spacer(Modifier.height(10.dp))
+                }
                 Action("Create Account", idle) { go(Destination.Register) }
                 Spacer(Modifier.height(10.dp))
                 Action("Log In", idle, outline = true) { go(Destination.Login) }
-                if (google) {
-                    Spacer(Modifier.height(10.dp))
-                    Action("Continue with Google", idle, googleBusy, google = true) { googleLogin() }
-                }
                 Notice(error)
                 Link("BROWSE FREE", Color.White, idle) { go(Destination.Guest) }
                 LegalLinks(::go)
