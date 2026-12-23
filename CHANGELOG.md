@@ -4,6 +4,11 @@
 - Tidier punctuation following Netflix's guides: ellipsis spacing, "?!" order and no double spaces.
 - Test build: not yet checked on a device.
 
+## [1.0.106]
+
+- Player menus restyled to match the new controls: settings with icons, clearer choices with a blue tick, and a matching Audio & Subtitles sheet.
+- Test build: not yet checked on a device.
+
 ## [1.0.105]
 
 - New video player controls in the Crunchyroll layout: show and episode at the top, large play and 10-second buttons, a full-width seek bar with the time under it.

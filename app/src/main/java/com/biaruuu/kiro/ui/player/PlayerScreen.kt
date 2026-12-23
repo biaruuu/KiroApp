@@ -1460,7 +1460,7 @@ private fun PlaybackSession(
                 }
             } else SidePanel(
                 title = when (open) {
-                    Panel.Menu -> ""
+                    Panel.Menu -> "Settings"
                     Panel.Quality -> "Quality"
                     Panel.SubStyle -> "Subtitle style"
                     Panel.Boost -> "Audio boost"
@@ -1479,14 +1479,14 @@ private fun PlaybackSession(
                 when (open) {
                     Panel.Menu -> LazyColumn {
                         item {
-                            MenuRow("Auto Skip Intro/Outro", if (autoSkip && !isGuest) "On" else "Off") { if (!guestBlocked()) panel = Panel.AutoSkip }
+                            MenuRow(R.drawable.player_next, "Auto Skip Intro/Outro", if (autoSkip && !isGuest) "On" else "Off") { if (!guestBlocked()) panel = Panel.AutoSkip }
                         }
                         item {
-                            MenuRow("Quality", if (quality == 0) "Auto" else "${quality}p") { panel = Panel.Quality }
+                            MenuRow(R.drawable.player_quality, "Quality", if (quality == 0) "Auto" else "${quality}p") { panel = Panel.Quality }
                         }
-                        item { MenuRow("Audio boost", if (boostDb == 0) "Off" else "+$boostDb dB") { panel = Panel.Boost } }
-                        item { MenuRow("HDR & Dolby Vision", if (hdrOn) "On" else "Auto") { panel = Panel.Hdr } }
-                        item { MenuRow("Playback speed", if (speed == 1f) "Normal" else "${speed}x") { if (!guestBlocked()) panel = Panel.Speed } }
+                        item { MenuRow(R.drawable.player_volume, "Audio boost", if (boostDb == 0) "Off" else "+$boostDb dB") { panel = Panel.Boost } }
+                        item { MenuRow(R.drawable.player_brightness, "HDR & Dolby Vision", if (hdrOn) "On" else "Auto") { panel = Panel.Hdr } }
+                        item { MenuRow(R.drawable.player_speed, "Playback speed", if (speed == 1f) "Normal" else "${speed}x") { if (!guestBlocked()) panel = Panel.Speed } }
                     }
                     Panel.Quality -> {
                         val heights = remember(tracks) { videoHeights(tracks) }
@@ -1974,7 +1974,7 @@ private fun SidePanel(title: String, onClose: () -> Unit, wide: Boolean = false,
                 modifier = Modifier
                     .fillMaxHeight()
                     .width(panelWidth)
-                    .background(Color(0xFF0B0B0D))
+                    .background(Color(0xFF141519))
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
                     .padding(top = 12.dp),
             ) {
@@ -1982,13 +1982,13 @@ private fun SidePanel(title: String, onClose: () -> Unit, wide: Boolean = false,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                    Text(title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     if (title.isEmpty()) Spacer(Modifier.weight(1f))
                     Icon(
-                        painter = painterResource(R.drawable.fluent_dismiss_regular),
+                        painter = painterResource(R.drawable.player_close),
                         contentDescription = "Close",
-                        tint = Color(0xFFB4B4BA),
-                        modifier = Modifier.size(22.dp).clip(CircleShape).clickable(onClick = onClose),
+                        tint = Color.White,
+                        modifier = Modifier.size(24.dp).clip(CircleShape).clickable(onClick = onClose),
                     )
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF222226)))
@@ -2182,27 +2182,13 @@ private fun EpisodeRow(ep: EpisodeInfo, playing: Boolean, watched: Boolean, onCl
 @Composable
 private fun PanelRow(label: String, selected: Boolean, onClick: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().height(48.dp).clickable(onClick = onClick).padding(horizontal = 20.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(onClick = onClick).padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(modifier = Modifier.width(32.dp)) {
-            if (selected) {
-                Icon(
-                    painter = painterResource(R.drawable.fluent_checkmark_regular),
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-        }
-        Text(
-            label,
-            color = if (selected) Color.White else Color(0xFF9A9AA2),
-            fontSize = 14.sp,
-            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Text(label, color = if (selected) KiroBlue else Color.White, fontSize = 15.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f))
+        if (selected) Icon(painterResource(R.drawable.player_check), contentDescription = "Selected", tint = KiroBlue, modifier = Modifier.size(22.dp))
     }
 }
 
@@ -2263,7 +2249,7 @@ private fun TracksDialog(
                 .widthIn(max = 780.dp).fillMaxWidth()
                 .fillMaxHeight(0.88f)
                 .clip(RoundedCornerShape(topStart=16.dp,topEnd=16.dp))
-                .background(Color(0xFF242529))
+                .background(Color(0xFF141519))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { },
         ) {
             Column(modifier = Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 16.dp)) {
@@ -2350,28 +2336,13 @@ private fun TracksDialog(
 @Composable
 private fun TrackColumn(title: String, labels: List<String>, picked: Int, onPick: (Int) -> Unit, modifier: Modifier) {
     Column(modifier = modifier) {
-        Text(title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(bottom = 10.dp))
+        Text(title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, bottom = 8.dp))
         if (labels.isEmpty()) {
             Text("None available", color = Color(0xFF8E8E93), fontSize = 14.sp, modifier = Modifier.padding(start = 40.dp, top = 8.dp))
         }
         LazyColumn {
             items(labels.size) { i ->
-                val selected = i == picked
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(46.dp).clickable { onPick(i) },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    androidx.compose.material3.RadioButton(selected,null,Modifier.width(32.dp),
-                        colors=androidx.compose.material3.RadioButtonDefaults.colors(selectedColor=KiroBlue,unselectedColor=Color.LightGray))
-                    Text(
-                        labels[i],
-                        color = if (selected) Color.White else Color(0xFF9A9AA2),
-                        fontSize = 15.sp,
-                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                PanelRow(label = labels[i], selected = i == picked) { onPick(i) }
             }
         }
     }
@@ -2380,19 +2351,17 @@ private fun TrackColumn(title: String, labels: List<String>, picked: Int, onPick
 private val SkipMarker = Color(0xFF86BEFF)
 
 @Composable
-private fun MenuRow(label: String, value: String, onClick: () -> Unit) {
+private fun MenuRow(icon: Int, label: String, value: String, onClick: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().height(48.dp).clickable(onClick = onClick).padding(horizontal = 20.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-        Text(value, color = Color(0xFF9A9AA2), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp))
-        Icon(
-            painter = painterResource(R.drawable.fluent_chevron_left_regular),
-            contentDescription = null,
-            tint = Color(0xFF5E5E63),
-            modifier = Modifier.padding(start = 6.dp).size(16.dp).rotate(180f),
-        )
+        Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+        Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f).padding(horizontal = 16.dp))
+        Text(value, color = KiroBlue, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 130.dp))
+        Icon(painterResource(R.drawable.player_chevron), contentDescription = null, tint = Color(0xFF8E8F96),
+            modifier = Modifier.padding(start = 6.dp).size(20.dp))
     }
 }
 
