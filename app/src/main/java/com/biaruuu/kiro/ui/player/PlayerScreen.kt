@@ -1771,9 +1771,6 @@ private fun Controls(
             // The small player on the watch page.
             Row(Modifier.fillMaxWidth().padding(4.dp)) {
                 WatchIcon(R.drawable.player_back, "Back", onClick = onClose)
-                Spacer(Modifier.weight(1f))
-                WatchIcon(R.drawable.player_subtitles, "Audio and subtitles", onClick = onTracks)
-                WatchIcon(R.drawable.player_settings, "Player settings", onClick = onMore)
             }
             if (!failed) {
                 Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(32.dp),
@@ -1791,8 +1788,6 @@ private fun Controls(
                 Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("${formatTime(position)} / ${formatTime(duration)}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     Spacer(Modifier.weight(1f))
-                    Action(R.drawable.player_quality, if (quality == 0) "Auto" else "${quality}p", true, onQuality)
-                    Action(R.drawable.player_speed, speedText(speed), true, onSpeed)
                     WatchIcon(R.drawable.player_fullscreen, "Fullscreen", onClick = enterFullscreen)
                 }
                 SeekBar(position, duration, skipSegments, onSeekStart, onSeekPreview, onSeekEnd,
@@ -1957,22 +1952,6 @@ private fun LockedPrompt(asking: Boolean, onClick: () -> Unit) {
 private fun BigButton(icon: Int, description: String, size: Int, onClick: () -> Unit) {
     Box(Modifier.size((size + 16).dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(painterResource(icon), contentDescription = description, tint = Color.White, modifier = Modifier.size(size.dp))
-    }
-}
-
-/** An icon with its name beside it, for the bottom bar. */
-@Composable
-private fun Action(icon: Int, label: String, showLabel: Boolean, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick)
-            .heightIn(min = 40.dp).padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(painterResource(icon), contentDescription = if (showLabel) null else label, tint = Color.White, modifier = Modifier.size(22.dp))
-        if (showLabel) {
-            Spacer(Modifier.width(6.dp))
-            Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-        }
     }
 }
 

@@ -4,6 +4,12 @@
 - Tidier punctuation following Netflix's guides: ellipsis spacing, "?!" order and no double spaces.
 - Test build: not yet checked on a device.
 
+## [1.0.108]
+- The small player now has only back, 10 seconds back and forward, play or pause, the time, the seek bar and fullscreen.
+- Quality, speed, settings, and audio and subtitles are in the fullscreen player.
+- Like and dislike use outline thumbs that fill in blue when you pick one.
+- Test build: not yet checked on a device.
+
 ## [1.0.107]
 - New video player layout: the episode name sits at the top, with settings and the screen lock at the top right.
 - New icons drawn for Kiro, including outline 10-second buttons.

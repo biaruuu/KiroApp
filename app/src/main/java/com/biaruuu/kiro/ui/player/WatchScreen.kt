@@ -343,8 +343,8 @@ private fun EpisodeReactions(id: Int, ep: Int) {
         } else if(next=="none") document.delete() else document.set(data)
         task.addOnFailureListener { KiroToast.show("Couldn’t save reaction", KiroToast.Kind.Error) }
     }
-    Reaction(R.drawable.ic_thumb_up, "Like", counts?.first?.takeIf { enabled }, choice == "up") { vote("up") }
-    Reaction(R.drawable.ic_thumb_down, "Dislike", counts?.second?.takeIf { enabled }, choice == "down") { vote("down") }
+    Reaction(if (choice == "up") R.drawable.ic_thumb_up else R.drawable.ic_thumb_up_outline, "Like", counts?.first?.takeIf { enabled }, choice == "up") { vote("up") }
+    Reaction(if (choice == "down") R.drawable.ic_thumb_down else R.drawable.ic_thumb_down_outline, "Dislike", counts?.second?.takeIf { enabled }, choice == "down") { vote("down") }
 }
 
 @Composable
