@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -124,7 +125,7 @@ private val MutedText = Color(0xFF8E8E93)
 
 private const val NO_SOURCE = "This episode isn't available right now"
 
-private enum class Panel { Menu, Tracks, Episodes, Speed, Quality, SubStyle, Boost, Hdr, AutoSkip, Party, Members, Chat }
+private enum class Panel { Menu, Tracks, Episodes, Speed, Quality, SubStyle, Boost, AutoSkip, Party, Members, Chat }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -375,7 +376,9 @@ private fun PlaybackSession(
     var pendingSeek by remember { mutableLongStateOf(0L) }
     val prefs = remember { context.getSharedPreferences("kiro_user_data", android.content.Context.MODE_PRIVATE) }
     var boostDb by remember { mutableIntStateOf(prefs.getInt("audio_boost_db", 0)) }
-    var hdrOn by remember { mutableStateOf(prefs.getBoolean("hdr_tunneling", false)) }
+    // Screen brightness picked with the slider in the fullscreen player; null leaves the phone's own.
+    var brightness by remember { mutableStateOf<Float?>(null) }
+    var unlockAsk by remember { mutableStateOf(false) }
     var preferredAudio by remember { mutableStateOf<String?>(null) }
     val subStyle = remember { SubtitleStyleStore.load(context) }
     var playerView by remember { mutableStateOf<PlayerView?>(null) }
@@ -773,14 +776,13 @@ private fun PlaybackSession(
         onDispose { com.biaruuu.kiro.data.Presence.watching.value = null }
     }
 
-    // HDR / Dolby Vision: hardware tunneling plus an HDR window, both left to the phone's decoder.
-    DisposableEffect(hdrOn) {
-        prefs.edit().putBoolean("hdr_tunneling", hdrOn).apply()
-        (exo.trackSelector as? androidx.media3.exoplayer.trackselection.DefaultTrackSelector)?.let { sel ->
-            sel.parameters = sel.buildUponParameters().setTunnelingEnabled(hdrOn).build()
-        }
+    // HDR10, HLG and Dolby Vision need no switch: the phone's decoder plays them, and the window
+    // moves to HDR colour while such a picture is selected.
+    val hdrPlaying = remember(tracks) { isHdrPlaying(tracks) }
+    DisposableEffect(hdrPlaying) {
+        prefs.edit().remove("hdr_tunneling").apply() // the old manual switch
         val window = (context as? android.app.Activity)?.window
-        if (hdrOn && android.os.Build.VERSION.SDK_INT >= 26) {
+        if (hdrPlaying && android.os.Build.VERSION.SDK_INT >= 26) {
             window?.colorMode = android.content.pm.ActivityInfo.COLOR_MODE_HDR
         }
         onDispose {
@@ -802,7 +804,7 @@ private fun PlaybackSession(
         when {
             !controlsVisible || inPip || locked || (!watch && !fullscreen) -> 0f
             embedded -> 46.dp.toPx()
-            else -> 88.dp.toPx()
+            else -> 100.dp.toPx()
         }
     }
     val controlInset = androidx.compose.animation.core.animateFloatAsState(
@@ -978,6 +980,20 @@ private fun PlaybackSession(
                 else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             locked = false
         }
+    }
+
+    // The slider changes this window only, and only while fullscreen.
+    DisposableEffect(activity, brightness, fullscreen) {
+        val window = activity?.window
+        fun apply(value: Float) {
+            window?.let { w -> w.attributes = w.attributes.apply { screenBrightness = value } }
+        }
+        val own = brightness
+        if (fullscreen && own != null) apply(own)
+        onDispose { apply(android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE) }
+    }
+    LaunchedEffect(controlsVisible, locked) {
+        if (!controlsVisible || !locked) unlockAsk = false
     }
 
     DisposableEffect(isPlaying) {
@@ -1225,7 +1241,7 @@ private fun PlaybackSession(
             }
             val counting = active != null && autoSkip && !isGuest && activeKey !in handledSkips
             val bottomPad by androidx.compose.animation.core.animateDpAsState(
-                if (embedded) (if (controlsVisible) 68.dp else 12.dp) else if (controlsVisible) 104.dp else 40.dp,
+                if (embedded) (if (controlsVisible) 68.dp else 12.dp) else if (controlsVisible) 116.dp else 40.dp,
                 androidx.compose.animation.core.tween(220),
                 label = "skip-bottom",
             )
@@ -1283,7 +1299,7 @@ private fun PlaybackSession(
             val posSec = position / 1000.0
             val skipShowing = skipSegments.any { posSec >= it.start - 0.5 && posSec < it.end - 1.0 }
             val bottomPad by androidx.compose.animation.core.animateDpAsState(
-                (if (controlsVisible) 104.dp else 40.dp) + (if (skipShowing) 56.dp else 0.dp),
+                (if (controlsVisible) 116.dp else 40.dp) + (if (skipShowing) 56.dp else 0.dp),
                 androidx.compose.animation.core.tween(220),
                 label = "next-bottom",
             )
@@ -1341,16 +1357,16 @@ private fun PlaybackSession(
             }
         }
 
-        // ---- Locked: only the unlock button ----
+        // ---- Locked: a lock button at the bottom; tapping it asks before unlocking ----
         if (locked && !inPip) {
             AnimatedVisibility(
                 visible = controlsVisible,
                 enter = fadeIn(),
                 exit = fadeOut(),
-                modifier = Modifier.align(Alignment.CenterStart).padding(start = 32.dp),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp),
             ) {
-                RoundButton(R.drawable.player_lock, "Unlock") {
-                    locked = false
+                LockedPrompt(asking = unlockAsk) {
+                    if (unlockAsk) locked = false else unlockAsk = true
                     interaction++
                 }
             }
@@ -1364,6 +1380,13 @@ private fun PlaybackSession(
                 Controls(
                     series = ui.base?.displayTitle.orEmpty(),
                     title = title,
+                    episodeLine = episode?.title?.let { "E$current \u201C$it\u201D" },
+                    speed = speed,
+                    quality = quality,
+                    brightness = brightness ?: remember { systemBrightness(context) },
+                    onBrightness = { brightness = it; interaction++ },
+                    onSpeed = { if (!guestBlocked()) panel = Panel.Speed },
+                    onQuality = { panel = Panel.Quality },
                     isPlaying = isPlaying,
                     buffering = buffering,
                     position = position,
@@ -1430,7 +1453,7 @@ private fun PlaybackSession(
             )
         }
         if (party != null && fullscreen && !inPip && panel == null) {
-            com.biaruuu.kiro.ui.party.PartyToast(Modifier.align(Alignment.BottomStart).padding(start = if (fullscreen) 20.dp else 12.dp, bottom = if (fullscreen) 96.dp else 70.dp).fillMaxWidth(if (fullscreen) 0.5f else 0.75f), onClick = openPartyChat)
+            com.biaruuu.kiro.ui.party.PartyToast(Modifier.align(Alignment.BottomStart).padding(start = if (fullscreen) 20.dp else 12.dp, bottom = if (fullscreen) 108.dp else 70.dp).fillMaxWidth(if (fullscreen) 0.5f else 0.75f), onClick = openPartyChat)
         }
 
         }
@@ -1464,7 +1487,6 @@ private fun PlaybackSession(
                     Panel.Quality -> "Quality"
                     Panel.SubStyle -> "Subtitle style"
                     Panel.Boost -> "Audio boost"
-                    Panel.Hdr -> "HDR & Dolby Vision"
                     Panel.AutoSkip -> "Auto Skip Intro/Outro"
                     Panel.Tracks -> "Audio & Subtitles"
                     Panel.Episodes -> "Episodes"
@@ -1481,12 +1503,7 @@ private fun PlaybackSession(
                         item {
                             MenuRow(R.drawable.player_next, "Auto Skip Intro/Outro", if (autoSkip && !isGuest) "On" else "Off") { if (!guestBlocked()) panel = Panel.AutoSkip }
                         }
-                        item {
-                            MenuRow(R.drawable.player_quality, "Quality", if (quality == 0) "Auto" else "${quality}p") { panel = Panel.Quality }
-                        }
                         item { MenuRow(R.drawable.player_volume, "Audio boost", if (boostDb == 0) "Off" else "+$boostDb dB") { panel = Panel.Boost } }
-                        item { MenuRow(R.drawable.player_brightness, "HDR & Dolby Vision", if (hdrOn) "On" else "Auto") { panel = Panel.Hdr } }
-                        item { MenuRow(R.drawable.player_speed, "Playback speed", if (speed == 1f) "Normal" else "${speed}x") { if (!guestBlocked()) panel = Panel.Speed } }
                     }
                     Panel.Quality -> {
                         val heights = remember(tracks) { videoHeights(tracks) }
@@ -1632,21 +1649,6 @@ private fun PlaybackSession(
                             )
                         }
                     }
-                    Panel.Hdr -> LazyColumn {
-                        items(listOf(false, true)) { on ->
-                            PanelRow(label = if (on) "On (hardware tunneling)" else "Auto", selected = hdrOn == on) {
-                                hdrOn = on
-                                panel = null
-                            }
-                        }
-                        item {
-                            Text(
-                                "HDR10 and Dolby Vision play through your phone's hardware decoder when the stream and screen support them. \"On\" also turns on hardware tunneling and an HDR display mode.",
-                                color = Color(0xFF6A6A70), fontSize = 12.sp, lineHeight = 18.sp,
-                                modifier = Modifier.padding(20.dp),
-                            )
-                        }
-                    }
                     Panel.Episodes -> {
                         val listState = androidx.compose.foundation.lazy.rememberLazyListState(
                             initialFirstVisibleItemIndex = episodes.indexOfFirst { it.number == current }.coerceAtLeast(0),
@@ -1706,10 +1708,33 @@ private fun applyQuality(exo: ExoPlayer, height: Int) {
     exo.trackSelectionParameters = p.build()
 }
 
+private fun isHdrPlaying(tracks: Tracks): Boolean = tracks.groups.any { group ->
+    group.type == C.TRACK_TYPE_VIDEO && (0 until group.length).any { i ->
+        val format = group.getTrackFormat(i)
+        val transfer = format.colorInfo?.colorTransfer
+        group.isTrackSelected(i) && (format.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION ||
+            transfer == C.COLOR_TRANSFER_ST2084 || transfer == C.COLOR_TRANSFER_HLG)
+    }
+}
+
+/** The phone's brightness setting as 0..1, where the slider starts. */
+private fun systemBrightness(context: Context): Float =
+    android.provider.Settings.System.getInt(context.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS, 128)
+        .coerceIn(0, 255) / 255f
+
+private fun speedText(speed: Float): String = if (speed == speed.toInt().toFloat()) "${speed.toInt()}x" else "${speed}x"
+
 @Composable
 private fun Controls(
     series: String,
     title: String,
+    episodeLine: String?,
+    speed: Float,
+    quality: Int,
+    brightness: Float,
+    onBrightness: (Float) -> Unit,
+    onSpeed: () -> Unit,
+    onQuality: () -> Unit,
     isPlaying: Boolean,
     buffering: Boolean,
     position: Long,
@@ -1766,6 +1791,8 @@ private fun Controls(
                 Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("${formatTime(position)} / ${formatTime(duration)}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     Spacer(Modifier.weight(1f))
+                    Action(R.drawable.player_quality, if (quality == 0) "Auto" else "${quality}p", true, onQuality)
+                    Action(R.drawable.player_speed, speedText(speed), true, onSpeed)
                     WatchIcon(R.drawable.player_fullscreen, "Fullscreen", onClick = enterFullscreen)
                 }
                 SeekBar(position, duration, skipSegments, onSeekStart, onSeekPreview, onSeekEnd,
@@ -1776,27 +1803,30 @@ private fun Controls(
         // Fullscreen. A narrow (upright) screen drops the words and keeps the icons.
         val compact = maxHeight < 280.dp
         val narrow = maxWidth < 560.dp
+        val screenWidth = maxWidth
         val sidePad = if (compact || narrow) 8.dp else 20.dp
 
-        // Top bar: back, show and episode, then subtitles, episodes and settings.
+        // Top bar: back and the episode on the left, settings and the screen lock on the right.
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = sidePad).padding(top = if (compact) 4.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             WatchIcon(R.drawable.player_back, "Back", onClick = onClose)
-            Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-                val main = series.ifBlank { title }
-                Text(main, color = Color.White, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (title != main) {
-                    Text(title, color = Color(0xFFC6C7CC), fontSize = 13.sp, lineHeight = 17.sp,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
+            Text(episodeLine ?: series.ifBlank { title }, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
             topExtra()
-            WatchIcon(R.drawable.player_subtitles, "Audio and subtitles", onClick = onTracks)
-            WatchIcon(R.drawable.player_episodes, "Episodes", onClick = onEpisodes)
             WatchIcon(R.drawable.player_settings, "Player settings", onClick = onMore)
+            WatchIcon(R.drawable.player_lock_open, "Lock", onClick = onLock)
+        }
+
+        // Left side: screen brightness.
+        if (!narrow) {
+            BrightnessSlider(
+                value = brightness,
+                height = if (compact) 70.dp else 110.dp,
+                onChange = onBrightness,
+                modifier = Modifier.align(Alignment.CenterStart).padding(start = sidePad),
+            )
         }
 
         // Centre: rewind 10, play / pause, forward 10.
@@ -1823,22 +1853,102 @@ private fun Controls(
             }
         }
 
-        // Bottom: the seek bar, then the time on the left and lock and next episode on the right.
+        // Bottom: the seek bar with the time left, then the labelled buttons spread across.
         Column(
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .padding(horizontal = sidePad + 8.dp).padding(bottom = if (compact) 4.dp else 12.dp),
         ) {
-            SeekBar(position, duration, skipSegments, onSeekStart, onSeekPreview, onSeekEnd, Modifier.fillMaxWidth())
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("${formatTime(position)} / ${formatTime(duration)}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                Spacer(Modifier.weight(1f))
-                Action(R.drawable.player_lock, "Lock", !narrow, onLock)
-                if (hasNext) {
-                    Spacer(Modifier.width(if (narrow) 4.dp else 20.dp))
-                    Action(R.drawable.player_next, "Next Episode", !narrow, onNext)
-                }
+                SeekBar(position, duration, skipSegments, onSeekStart, onSeekPreview, onSeekEnd, Modifier.weight(1f))
+                Spacer(Modifier.width(12.dp))
+                Text(formatTime((duration - position).coerceAtLeast(0L)), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            }
+            // Icons sit above the words when the screen is too small for them side by side.
+            val stacked = screenWidth < 760.dp
+            val tr = com.biaruuu.kiro.ui.i18n.I18n::tr
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                BarButton(R.drawable.player_quality, "${tr("Quality")} (${if (quality == 0) "Auto" else "${quality}p"})", stacked, onQuality)
+                BarButton(R.drawable.player_speed, "${tr("Speed")} (${speedText(speed)})", stacked, onSpeed)
+                BarButton(R.drawable.player_episodes, "Episodes", stacked, onEpisodes)
+                BarButton(R.drawable.player_subtitles, "Audio & Subtitles", stacked, onTracks)
+                if (hasNext) BarButton(R.drawable.player_next, "Next Ep.", stacked, onNext)
             }
         }
+    }
+}
+
+/** One labelled button in the bottom bar; each takes an equal share of the width. */
+@Composable
+private fun RowScope.BarButton(icon: Int, label: String, stacked: Boolean, onClick: () -> Unit) {
+    val modifier = Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick).heightIn(min = 44.dp).padding(horizontal = 4.dp)
+    val image = @Composable { Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp)) }
+    val words = @Composable {
+        Text(label, color = Color.White, fontSize = if (stacked) 11.sp else 13.sp, fontWeight = FontWeight.Bold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    if (stacked) {
+        Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            image()
+            words()
+        }
+    } else {
+        Row(modifier, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            image()
+            Spacer(Modifier.width(8.dp))
+            words()
+        }
+    }
+}
+
+/** Sun above a thin upright bar, filled from the bottom. Tap or drag anywhere on it. */
+@Composable
+private fun BrightnessSlider(value: Float, height: androidx.compose.ui.unit.Dp, onChange: (Float) -> Unit, modifier: Modifier) {
+    val change by rememberUpdatedState(onChange)
+    // Never fully dark: the screen must stay readable enough to slide back up.
+    fun pick(y: Float, full: Int) = change((1f - y / full).coerceIn(0.02f, 1f))
+    Column(modifier.width(44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(painterResource(R.drawable.player_brightness), contentDescription = "Brightness", tint = Color.White, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.height(8.dp))
+        Box(
+            modifier = Modifier.width(44.dp).height(height)
+                .pointerInput(Unit) { detectTapGestures { pick(it.y, size.height) } }
+                .pointerInput(Unit) {
+                    detectDragGestures { event, _ ->
+                        event.consume()
+                        pick(event.position.y, size.height)
+                    }
+                },
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            Box(Modifier.width(4.dp).fillMaxHeight().clip(CircleShape).background(Color.White.copy(alpha = 0.3f)))
+            Box(Modifier.width(4.dp).fillMaxHeight(value.coerceIn(0f, 1f)).clip(CircleShape).background(Color.White))
+        }
+    }
+}
+
+/** The locked screen's button: a white circle with a lock, which becomes an "Unlock controls?" pill. */
+@Composable
+private fun LockedPrompt(asking: Boolean, onClick: () -> Unit) {
+    val icon = @Composable { Icon(painterResource(R.drawable.player_lock), contentDescription = null, tint = Color.Black, modifier = Modifier.size(22.dp)) }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        if (asking) {
+            Row(
+                Modifier.height(44.dp).clip(CircleShape).background(Color.White).clickable(onClick = onClick).padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                icon()
+                Spacer(Modifier.width(8.dp))
+                Text("Unlock controls?", color = Color.Black, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+        } else {
+            Box(Modifier.size(44.dp).clip(CircleShape).background(Color.White).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+                icon()
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        val shadow = TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0xCC000000), androidx.compose.ui.geometry.Offset(0f, 1f), 6f))
+        Text("Screen Locked", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium, style = shadow)
+        Text("Tap to Unlock", color = Color(0xFFC6C7CC), fontSize = 12.sp, style = shadow)
     }
 }
 
@@ -1866,20 +1976,6 @@ private fun Action(icon: Int, label: String, showLabel: Boolean, onClick: () -> 
     }
 }
 
-@Composable
-private fun RoundButton(icon: Int, description: String, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.55f))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(painterResource(icon), contentDescription = description, tint = Color.White, modifier = Modifier.size(24.dp))
-    }
-}
-
 /** Thin line with white progress and a small white thumb. Tap or drag to seek. */
 @Composable
 private fun SeekBar(
@@ -1893,7 +1989,7 @@ private fun SeekBar(
     embedded: Boolean = false,
 ) {
     val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
-    val thumb = if (embedded) 12.dp else 16.dp
+    val thumb = if (embedded) 12.dp else 18.dp
     BoxWithConstraints(
         modifier = modifier
             .height(if (embedded) 28.dp else 32.dp)

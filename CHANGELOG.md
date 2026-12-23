@@ -4,6 +4,16 @@
 - Tidier punctuation following Netflix's guides: ellipsis spacing, "?!" order and no double spaces.
 - Test build: not yet checked on a device.
 
+## [1.0.107]
+- New video player layout: the episode name sits at the top, with settings and the screen lock at the top right.
+- New icons drawn for Kiro, including outline 10-second buttons.
+- Quality, playback speed, episodes, audio and subtitles, and next episode are now a row under the seek bar.
+- A brightness slider on the left side in fullscreen.
+- New screen lock: tap the lock, then confirm "Unlock controls?".
+- The seek bar now shows the time left.
+- HDR and Dolby Vision turn on by themselves when the video and your phone support them; the old setting is gone.
+- Test build: not yet checked on a device.
+
 ## [1.0.106]
 
 - Player menus restyled to match the new controls: settings with icons, clearer choices with a blue tick, and a matching Audio & Subtitles sheet.

@@ -70,7 +70,7 @@ internal val FIL_EXACT: Map<String, String> = mapOf(
     // Player
     "Playback speed" to "Bilis ng playback", "Quality" to "Kalidad", "Video quality" to "Kalidad ng video", "Subtitles" to "Subtitle",
     "Subtitle style" to "Istilo ng subtitle", "Audio" to "Audio", "Audio & Subtitles" to "Audio at Subtitle", "Audio boost" to "Audio boost",
-    "Next Episode" to "Susunod na Episode", "No more episodes" to "Wala nang episode", "Lock" to "I-lock", "Unlock" to "I-unlock",
+    "Speed" to "Bilis", "Next Ep." to "Susunod", "Screen Locked" to "Naka-lock ang Screen", "Tap to Unlock" to "I-tap para i-unlock", "Unlock controls?" to "I-unlock ang controls?", "Brightness" to "Liwanag", "Next Episode" to "Susunod na Episode", "No more episodes" to "Wala nang episode", "Lock" to "I-lock", "Unlock" to "I-unlock",
     "Mute" to "I-mute", "Unmute" to "I-unmute", "Skip" to "Laktawan", "Back 10 seconds" to "Bumalik ng 10 segundo",
     "Forward 10 seconds" to "Umabante ng 10 segundo", "HDR & Dolby Vision" to "HDR at Dolby Vision",
     "On (hardware tunneling)" to "Naka-on (hardware tunneling)", "Auto Skip Intro/Outro" to "Auto Skip Intro/Outro",
