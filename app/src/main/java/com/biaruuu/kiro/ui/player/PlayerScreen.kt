@@ -20,6 +20,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -1224,7 +1225,7 @@ private fun PlaybackSession(
             }
             val counting = active != null && autoSkip && !isGuest && activeKey !in handledSkips
             val bottomPad by androidx.compose.animation.core.animateDpAsState(
-                if (embedded) (if (controlsVisible) 48.dp else 12.dp) else if (controlsVisible) 118.dp else 40.dp,
+                if (embedded) (if (controlsVisible) 68.dp else 12.dp) else if (controlsVisible) 104.dp else 40.dp,
                 androidx.compose.animation.core.tween(220),
                 label = "skip-bottom",
             )
@@ -1235,15 +1236,16 @@ private fun PlaybackSession(
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = 32.dp, bottom = bottomPad),
             ) {
                 val seg = active
-                val shape = RoundedCornerShape(8.dp)
+                val shape = RoundedCornerShape(4.dp)
                 Box(
                     modifier = Modifier
                         .height(44.dp)
                         .clip(shape)
-                        .background(Color.White)
+                        .background(Color.Black.copy(alpha = 0.7f))
+                        .border(1.5.dp, Color.White, shape)
                         .drawBehind {
                             if (counting) {
-                                drawRect(KiroAccent.copy(alpha = 0.35f), size = androidx.compose.ui.geometry.Size(size.width * autoProgress.value, size.height))
+                                drawRect(KiroBlue.copy(alpha = 0.7f), size = androidx.compose.ui.geometry.Size(size.width * autoProgress.value, size.height))
                             }
                         }
                         .clickable { if (seg != null) skipNow(seg) },
@@ -1254,16 +1256,16 @@ private fun PlaybackSession(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            if (counting) "Skipping ${seg?.noun?.lowercase() ?: ""}..." else (seg?.label ?: "Skip"),
-                            color = Color.Black,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
+                            com.biaruuu.kiro.ui.i18n.I18n.tr(if (counting) "Skipping ${seg?.noun?.lowercase() ?: ""}..." else (seg?.label ?: "Skip")).uppercase(),
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
                         )
                         Spacer(Modifier.width(8.dp))
                         Icon(
-                            painter = painterResource(R.drawable.fluent_next_regular),
+                            painter = painterResource(R.drawable.player_next),
                             contentDescription = null,
-                            tint = Color.Black,
+                            tint = Color.White,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -1281,7 +1283,7 @@ private fun PlaybackSession(
             val posSec = position / 1000.0
             val skipShowing = skipSegments.any { posSec >= it.start - 0.5 && posSec < it.end - 1.0 }
             val bottomPad by androidx.compose.animation.core.animateDpAsState(
-                (if (controlsVisible) 118.dp else 40.dp) + (if (skipShowing) 56.dp else 0.dp),
+                (if (controlsVisible) 104.dp else 40.dp) + (if (skipShowing) 56.dp else 0.dp),
                 androidx.compose.animation.core.tween(220),
                 label = "next-bottom",
             )
@@ -1312,24 +1314,25 @@ private fun PlaybackSession(
                     Box(
                         modifier = Modifier
                             .height(44.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color.White)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color.Black.copy(alpha = 0.7f))
+                            .border(1.5.dp, Color.White, RoundedCornerShape(4.dp))
                             .drawBehind {
-                                drawRect(KiroAccent.copy(alpha = 0.35f), size = androidx.compose.ui.geometry.Size(size.width * fill, size.height))
+                                drawRect(KiroBlue.copy(alpha = 0.7f), size = androidx.compose.ui.geometry.Size(size.width * fill, size.height))
                             }
                             .clickable { if (next != null && !guestBlocked()) playEpisode(next.number) },
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         Row(modifier = Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                "Next Episode${if (next != null) " ${next.number}" else ""}",
-                                color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                                com.biaruuu.kiro.ui.i18n.I18n.tr("Next Episode${if (next != null) " ${next.number}" else ""}").uppercase(),
+                                color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                             )
                             Spacer(Modifier.width(8.dp))
                             Icon(
-                                painter = painterResource(R.drawable.fluent_next_regular),
+                                painter = painterResource(R.drawable.player_next),
                                 contentDescription = null,
-                                tint = Color.Black,
+                                tint = Color.White,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -1346,7 +1349,7 @@ private fun PlaybackSession(
                 exit = fadeOut(),
                 modifier = Modifier.align(Alignment.CenterStart).padding(start = 32.dp),
             ) {
-                RoundButton(R.drawable.fluent_lock_closed_regular, "Unlock") {
+                RoundButton(R.drawable.player_lock, "Unlock") {
                     locked = false
                     interaction++
                 }
@@ -1359,6 +1362,7 @@ private fun PlaybackSession(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 Controls(
+                    series = ui.base?.displayTitle.orEmpty(),
                     title = title,
                     isPlaying = isPlaying,
                     buffering = buffering,
@@ -1704,6 +1708,7 @@ private fun applyQuality(exo: ExoPlayer, height: Int) {
 
 @Composable
 private fun Controls(
+    series: String,
     title: String,
     isPlaying: Boolean,
     buffering: Boolean,
@@ -1738,161 +1743,126 @@ private fun Controls(
         ),
     ) {
         if (enterFullscreen != null) {
+            // The small player on the watch page.
             Row(Modifier.fillMaxWidth().padding(4.dp)) {
-                WatchIcon(R.drawable.ic_arrow_back, "Back", onClick = onClose)
+                WatchIcon(R.drawable.player_back, "Back", onClick = onClose)
                 Spacer(Modifier.weight(1f))
-                WatchIcon(R.drawable.fluent_closed_caption_regular, "Audio and subtitles", onClick = onTracks)
-                WatchIcon(R.drawable.fluent_more_vertical_regular, "Player settings", onClick = onMore)
+                WatchIcon(R.drawable.player_subtitles, "Audio and subtitles", onClick = onTracks)
+                WatchIcon(R.drawable.player_settings, "Player settings", onClick = onMore)
             }
             if (!failed) {
-                Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(24.dp),
+                Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(32.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    WatchIcon(R.drawable.fluent_skip_back_10_regular, "Rewind 10 seconds", 30, onClick = onBack10)
+                    WatchIcon(R.drawable.player_replay_10, "Rewind 10 seconds", 32, onClick = onBack10)
                     if (buffering) com.biaruuu.kiro.ui.components.KiroSpinner(size = 48.dp)
                     else WatchIcon(
-                        if (isPlaying) R.drawable.fluent_pause_filled else R.drawable.fluent_play_filled,
+                        if (isPlaying) R.drawable.player_pause else R.drawable.player_play,
                         if (isPlaying) "Pause" else "Play", 48, onClick = onTogglePlay,
                     )
-                    WatchIcon(R.drawable.fluent_skip_forward_10_regular, "Forward 10 seconds", 30, onClick = onForward10)
+                    WatchIcon(R.drawable.player_forward_10, "Forward 10 seconds", 32, onClick = onForward10)
                 }
             }
-            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 14.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Text(formatTime(position), color = Color.White, fontSize = 11.sp)
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${formatTime(position)} / ${formatTime(duration)}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Spacer(Modifier.weight(1f))
+                    WatchIcon(R.drawable.player_fullscreen, "Fullscreen", onClick = enterFullscreen)
+                }
                 SeekBar(position, duration, skipSegments, onSeekStart, onSeekPreview, onSeekEnd,
-                    Modifier.weight(1f).padding(horizontal = 8.dp), embedded = true)
-                Text(formatTime(duration), color = Color.White, fontSize = 11.sp)
-                WatchIcon(R.drawable.fluent_fullscreen_regular, "Fullscreen", onClick = enterFullscreen)
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp), embedded = true)
             }
             return@BoxWithConstraints
         }
+        // Fullscreen. A narrow (upright) screen drops the words and keeps the icons.
         val compact = maxHeight < 280.dp
-        val sidePad = if (compact) 14.dp else 24.dp
+        val narrow = maxWidth < 560.dp
+        val sidePad = if (compact || narrow) 8.dp else 20.dp
 
-        // Top bar: close, title, more.
+        // Top bar: back, show and episode, then subtitles, episodes and settings.
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = sidePad).padding(top = if (compact) 10.dp else 18.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = sidePad).padding(top = if (compact) 4.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                painter = painterResource(R.drawable.fluent_dismiss_regular),
-                contentDescription = "Close",
-                tint = Color.White.copy(alpha = 0.9f),
-                modifier = Modifier.size(22.dp).clip(CircleShape).clickable(onClick = onClose),
-            )
-            Spacer(Modifier.width(14.dp))
-            Text(
-                title,
-                color = Color.White.copy(alpha = 0.9f),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
+            WatchIcon(R.drawable.player_back, "Back", onClick = onClose)
+            Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                val main = series.ifBlank { title }
+                Text(main, color = Color.White, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (title != main) {
+                    Text(title, color = Color(0xFFC6C7CC), fontSize = 13.sp, lineHeight = 17.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
             topExtra()
-            Spacer(Modifier.width(12.dp))
-            Icon(
-                painter = painterResource(R.drawable.fluent_more_vertical_regular),
-                contentDescription = "More",
-                tint = Color.White.copy(alpha = 0.9f),
-                modifier = Modifier.size(22.dp).clip(CircleShape).clickable(onClick = onMore),
-            )
+            WatchIcon(R.drawable.player_subtitles, "Audio and subtitles", onClick = onTracks)
+            WatchIcon(R.drawable.player_episodes, "Episodes", onClick = onEpisodes)
+            WatchIcon(R.drawable.player_settings, "Player settings", onClick = onMore)
         }
 
         // Centre: rewind 10, play / pause, forward 10.
-        Row(
-            modifier = Modifier.align(Alignment.Center).padding(bottom = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(maxWidth * 0.17f),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.fluent_skip_back_10_regular),
-                contentDescription = "Back 10 seconds",
-                tint = Color.White,
-                modifier = Modifier.size(if (compact) 28.dp else 34.dp).clip(CircleShape).clickable(onClick = onBack10),
-            )
-            Box(
-                modifier = Modifier.size(if (compact) 44.dp else 56.dp).clip(CircleShape).clickable(onClick = onTogglePlay),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (buffering) {
-                    com.biaruuu.kiro.ui.components.KiroSpinner(size = if (compact) 36.dp else 48.dp)
-                } else {
-                    if (isPlaying) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            repeat(2) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(if (compact) 6.dp else 8.dp)
-                                        .height(if (compact) 24.dp else 32.dp)
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(Color.White),
-                                )
-                            }
-                        }
-                    } else {
-                        Icon(
-                            painter = painterResource(R.drawable.fluent_play_filled),
-                            contentDescription = "Play",
-                            tint = Color.White,
-                            modifier = Modifier.size(if (compact) 34.dp else 44.dp),
-                        )
-                    }
-                }
-            }
-            Icon(
-                painter = painterResource(R.drawable.fluent_skip_forward_10_regular),
-                contentDescription = "Forward 10 seconds",
-                tint = Color.White,
-                modifier = Modifier.size(if (compact) 28.dp else 34.dp).clip(CircleShape).clickable(onClick = onForward10),
-            )
-        }
-
-        // Bottom: times + seek bar, then the four actions.
-        Column(
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = if (compact) 6.dp else 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
+        if (!failed) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = sidePad),
+                modifier = Modifier.align(Alignment.Center),
+                horizontalArrangement = Arrangement.spacedBy((maxWidth * 0.12f).coerceIn(28.dp, 120.dp)),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(formatTime(position), color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                Spacer(Modifier.width(if (compact) 8.dp else 14.dp))
-                SeekBar(
-                    position = position,
-                    duration = duration,
-                    skipSegments = skipSegments,
-                    onSeekStart = onSeekStart,
-                    onSeekPreview = onSeekPreview,
-                    onSeekEnd = onSeekEnd,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(if (compact) 8.dp else 14.dp))
-                Text(formatTime(duration), color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                val side = if (compact) 36 else 44
+                val middle = if (compact) 52 else 68
+                BigButton(R.drawable.player_replay_10, "Rewind 10 seconds", side, onBack10)
+                if (buffering) {
+                    Box(Modifier.size((middle + 16).dp), contentAlignment = Alignment.Center) {
+                        com.biaruuu.kiro.ui.components.KiroSpinner(size = middle.dp)
+                    }
+                } else {
+                    BigButton(
+                        if (isPlaying) R.drawable.player_pause else R.drawable.player_play,
+                        if (isPlaying) "Pause" else "Play", middle, onTogglePlay,
+                    )
+                }
+                BigButton(R.drawable.player_forward_10, "Forward 10 seconds", side, onForward10)
             }
-            Spacer(Modifier.height(if (compact) 0.dp else 4.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 28.dp), verticalAlignment = Alignment.CenterVertically) {
-                Action(R.drawable.fluent_closed_caption_regular, if (compact) "Subtitles" else "Audio & Subtitles", true, onTracks)
-                Action(R.drawable.fluent_video_clip_multiple_regular, "Episodes", true, onEpisodes)
-                Action(R.drawable.fluent_next_regular, if (compact) "Next" else "Next Episode", hasNext, onNext)
-                Action(R.drawable.fluent_lock_open_regular, "Lock", true, onLock)
+        }
+
+        // Bottom: the seek bar, then the time on the left and lock and next episode on the right.
+        Column(
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .padding(horizontal = sidePad + 8.dp).padding(bottom = if (compact) 4.dp else 12.dp),
+        ) {
+            SeekBar(position, duration, skipSegments, onSeekStart, onSeekPreview, onSeekEnd, Modifier.fillMaxWidth())
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("${formatTime(position)} / ${formatTime(duration)}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.weight(1f))
+                Action(R.drawable.player_lock, "Lock", !narrow, onLock)
+                if (hasNext) {
+                    Spacer(Modifier.width(if (narrow) 4.dp else 20.dp))
+                    Action(R.drawable.player_next, "Next Episode", !narrow, onNext)
+                }
             }
         }
     }
 }
 
+/** A large centre control with room around it for the thumb. */
 @Composable
-private fun Action(icon: Int, label: String, enabled: Boolean, onClick: () -> Unit) {
-    val tint = if (enabled) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.35f)
+private fun BigButton(icon: Int, description: String, size: Int, onClick: () -> Unit) {
+    Box(Modifier.size((size + 16).dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(painterResource(icon), contentDescription = description, tint = Color.White, modifier = Modifier.size(size.dp))
+    }
+}
+
+/** An icon with its name beside it, for the bottom bar. */
+@Composable
+private fun Action(icon: Int, label: String, showLabel: Boolean, onClick: () -> Unit) {
     Row(
-        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 6.dp),
+        modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick)
+            .heightIn(min = 40.dp).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(label, color = tint, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Icon(painterResource(icon), contentDescription = if (showLabel) null else label, tint = Color.White, modifier = Modifier.size(22.dp))
+        if (showLabel) {
+            Spacer(Modifier.width(6.dp))
+            Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
     }
 }
 
@@ -1923,10 +1893,10 @@ private fun SeekBar(
     embedded: Boolean = false,
 ) {
     val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
-    val thumb = if (embedded) 10.dp else 14.dp
+    val thumb = if (embedded) 12.dp else 16.dp
     BoxWithConstraints(
         modifier = modifier
-            .height(if (embedded) 48.dp else 32.dp)
+            .height(if (embedded) 28.dp else 32.dp)
             .pointerInput(duration) {
                 detectTapGestures { offset ->
                     if (duration > 0) {
@@ -1956,7 +1926,7 @@ private fun SeekBar(
         contentAlignment = Alignment.CenterStart,
     ) {
         val travel = maxWidth - thumb
-        Box(modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f)))
+        Box(modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f)))
         // Amber stretches on the line mark what can be skipped (intro, outro, recap).
         if (duration > 0) {
             val usable = maxWidth - thumb
@@ -1967,13 +1937,13 @@ private fun SeekBar(
                     modifier = Modifier
                         .padding(start = thumb / 2 + usable * from)
                         .width(usable * (to - from))
-                        .height(3.dp)
+                        .height(4.dp)
                         .clip(RoundedCornerShape(2.dp))
                         .background(SkipMarker),
                 )
             }
         }
-        Box(modifier = Modifier.width(thumb / 2 + travel * fraction).height(3.dp).clip(CircleShape).background(KiroBlue))
+        Box(modifier = Modifier.width(thumb / 2 + travel * fraction).height(4.dp).clip(CircleShape).background(KiroBlue))
         Box(
             modifier = Modifier
                 .padding(start = travel * fraction)
