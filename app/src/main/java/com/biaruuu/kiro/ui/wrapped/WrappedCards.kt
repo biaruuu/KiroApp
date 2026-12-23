@@ -190,7 +190,7 @@ internal class WrappedPainter(context: Context, private val d: Wrapped.Data, pri
 
     /** Tilted columns of the top shows' posters, sliding past each other. */
     private fun posterWall(w: Float, h: Float, strength: Float) {
-        val list = art.posters.filterNotNull()
+        val list = art.cards.filterNotNull()
         if (list.isEmpty()) return
         val cw = w / 2.6f
         val ch = cw * 1.5f
@@ -375,7 +375,7 @@ internal class WrappedPainter(context: Context, private val d: Wrapped.Data, pri
                     enter(0.6f + i * 0.45f, fromX = 80f) {
                         box(16f, y - 6f, 328f, 84f, PANEL, 14f)
                         title("${i + 1}", 28f, 28f, y + 22f, if (i == 0) BLUE else MUTED)
-                        val poster = art.posters.getOrNull(i)
+                        val poster = art.cards.getOrNull(i)
                         box(62f, y, 48f, 72f, TRACK, 8f)
                         if (poster != null) rounded(poster, 62f, y, 48f, 72f, 8f, 1f)
                         val logo = art.logos.getOrNull(i)
@@ -533,13 +533,11 @@ internal class WrappedPainter(context: Context, private val d: Wrapped.Data, pri
         d.shows.take(3).forEachIndexed { i, show ->
             val x = 24f + i * 108f
             enter(2.0f + i * 0.2f) {
-                box(x, 424f, 96f, 126f, TRACK, 10f)
-                art.posters.getOrNull(i)?.let { rounded(it, x, 424f, 96f, 126f, 10f, 1f) }
+                box(x, 424f, 96f, 144f, TRACK, 10f)
+                art.cards.getOrNull(i)?.let { rounded(it, x, 424f, 96f, 144f, 10f, 1f) }
                 box(x + 6f, 430f, 24f, 24f, BLUE, 12f)
                 title("${i + 1}", 14f, x + 14f, 434f)
-                val logo = art.logos.getOrNull(i)
-                if (logo != null) fit(logo, x, 556f, 96f, 34f, center = true)
-                else text(show.title, 11f, x, 560f, WHITE, 96f)
+                if (art.cards.getOrNull(i) == null) text(show.title, 11f, x + 6f, 540f, WHITE, 84f)
             }
         }
     }

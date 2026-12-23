@@ -4,6 +4,12 @@
 - Tidier punctuation following Netflix's guides: ellipsis spacing, "?!" order and no double spaces.
 - Test build: not yet checked on a device.
 
+## [1.0.102]
+
+- Sign-in screen: five posters across, each with its title logo, in sharper quality.
+- Kiro Wrapped: sharper artwork, and title logos on the poster cards too.
+- Test build: not yet checked on a device.
+
 ## [1.0.101]
 
 - New sign-in screen: a moving wall of anime posters, a large Kiro logo, and a sheet with "Continue with Google", "Create Account" and "Log In".

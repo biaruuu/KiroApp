@@ -7,7 +7,6 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
-import android.graphics.drawable.BitmapDrawable
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -37,13 +36,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import coil.imageLoader
-import coil.request.ImageRequest
-import coil.request.SuccessResult
 import com.biaruuu.kiro.R
 import com.biaruuu.kiro.data.AniListRepository
 import com.biaruuu.kiro.data.Anime
 import com.biaruuu.kiro.data.Connectivity
+import com.biaruuu.kiro.ui.components.TitleCardArt
 import com.biaruuu.kiro.ui.components.approved
 import com.biaruuu.kiro.ui.i18n.Text
 import com.biaruuu.kiro.ui.theme.CrBody
@@ -53,8 +50,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 
-private const val WALL_SIZE = 18
+private const val WALL_SIZE = 30
+/** A little under five card widths, so five posters show across a phone. */
+private const val COLUMNS_ACROSS = 4.7f
 private val SheetColor = Color(0xFF101114)
 
 /** Genres kept off the sign-in screen, which anyone who opens the app sees. */
@@ -84,20 +84,32 @@ private fun welcomeShows(): List<Anime> {
     return approved(shows).take(WALL_SIZE)
 }
 
-/** Loads the posters a few at a time, so the wall fills in instead of waiting for all of them. */
+/**
+ * Builds the poster cards (art plus title logo) a few at a time, so the wall fills in instead of waiting for all.
+ * Cards are made at the size they are shown, so they stay sharp.
+ */
 @Composable
 private fun wallPosters(): List<Bitmap> {
     val context = LocalContext.current.applicationContext
-    val urls = welcomeShows().mapNotNull { it.posterUrl }
+    val shows = welcomeShows()
     var posters by remember { mutableStateOf(emptyList<Bitmap>()) }
-    LaunchedEffect(urls) {
+    LaunchedEffect(shows.map { it.id }) {
+        val metrics = context.resources.displayMetrics
+        val width = minOf(metrics.widthPixels / COLUMNS_ACROSS, 170f * metrics.density).toInt().coerceIn(300, 480)
         val loaded = ArrayList<Bitmap>()
-        for (group in urls.chunked(6)) {
+        for (group in shows.chunked(6)) {
             loaded += coroutineScope {
-                group.map { url ->
+                group.map { anime ->
                     async {
-                        val request = ImageRequest.Builder(context).data(url).allowHardware(false).size(320, 480).build()
-                        ((context.imageLoader.execute(request) as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap
+                        // Kiro's database first, then TMDB, the same as the details page.
+                        val meta = try {
+                            withTimeoutOrNull(8_000L) { AniListRepository.tmdbMeta(anime) }
+                        } catch (cancel: CancellationException) {
+                            throw cancel
+                        } catch (_: Exception) {
+                            null
+                        }
+                        TitleCardArt.card(context, meta, anime.posterUrl, anime.displayTitle, width)
                     }
                 }.awaitAll().filterNotNull()
             }
@@ -135,8 +147,8 @@ private fun PosterWall(modifier: Modifier = Modifier) {
         if (posters.isEmpty()) return@Canvas
         val w = size.width
         val h = size.height
-        // About two and a half posters across a phone, never wider than 180 dp on a tablet.
-        val cell = minOf(w / 2.6f, 180.dp.toPx())
+        // Five across a phone; on a tablet the cards stop growing at 170 dp and more columns appear.
+        val cell = minOf(w / COLUMNS_ACROSS, 170.dp.toPx())
         val tall = cell * 1.5f
         val gap = cell * 0.08f
         val step = tall + gap
@@ -151,12 +163,12 @@ private fun PosterWall(modifier: Modifier = Modifier) {
             for (column in 0 until columns) {
                 val x = -spread + column * (cell + gap)
                 val direction = if (column % 2 == 0) 1f else -1f
-                val move = (seconds.floatValue * cell * 0.16f * direction).mod(period)
+                val move = (seconds.floatValue * cell * 0.26f * direction).mod(period)
                 var row = ((move - spread) / step).toInt() - 2
                 while (true) {
                     val y = row * step - move
                     if (y > h + spread) break
-                    val index = (row + column * 5).mod(posters.size)
+                    val index = (row + column * 7).mod(posters.size)
                     val picture = posters[index]
                     val scale = maxOf(cell / picture.width, tall / picture.height)
                     matrix.setScale(scale, scale)
@@ -182,7 +194,8 @@ private fun WelcomeLogo(height: androidx.compose.ui.unit.Dp, modifier: Modifier 
     val enter = remember { Animatable(if (ValueAnimator.areAnimatorsEnabled()) 0f else 1f) }
     LaunchedEffect(Unit) { enter.animateTo(1f, tween(700, easing = FastOutSlowInEasing)) }
     Column(
-        modifier.graphicsLayer {
+        // A soft dark patch keeps the logo readable over bright posters.
+        modifier.background(Brush.radialGradient(listOf(Color.Black.copy(alpha = .8f), Color.Transparent))).padding(24.dp).graphicsLayer {
             alpha = enter.value
             scaleX = 0.8f + 0.2f * enter.value
             scaleY = 0.8f + 0.2f * enter.value
@@ -209,7 +222,7 @@ internal fun WelcomePage(ready: Boolean, panel: @Composable ColumnScope.() -> Un
         val fullHeight = maxHeight
         PosterWall(Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(
-            Brush.verticalGradient(0f to Color.Black.copy(alpha = .55f), .4f to Color.Black.copy(alpha = .45f), 1f to Color.Black.copy(alpha = .92f)),
+            Brush.verticalGradient(0f to Color.Black.copy(alpha = .35f), .45f to Color.Black.copy(alpha = .3f), 1f to Color.Black.copy(alpha = .88f)),
         ))
         val sheet: @Composable (Modifier, RoundedCornerShape) -> Unit = { modifier, shape ->
             Column(
