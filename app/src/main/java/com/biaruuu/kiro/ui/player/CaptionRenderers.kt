@@ -4,11 +4,6 @@ package com.biaruuu.kiro.ui.player
 
 import android.content.Context
 import android.os.Looper
-import android.graphics.Typeface
-import android.text.SpannableStringBuilder
-import android.text.Spanned
-import android.text.style.StyleSpan
-import androidx.media3.common.C
 import androidx.media3.common.text.Cue
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
@@ -47,7 +42,7 @@ internal class CaptionParsers(
     private val onFailure: (String) -> Unit,
     private val standard: SubtitleParser.Factory = DefaultSubtitleParserFactory(),
 ) : SubtitleParser.Factory by standard {
-    override fun create(format: Format): SubtitleParser = shaped(decoder(format), format.language)
+    override fun create(format: Format): SubtitleParser = decoder(format)
 
     private fun decoder(format: Format): SubtitleParser {
         val parser = standard.create(format)
@@ -85,101 +80,6 @@ internal class CaptionParsers(
                 if (!emitted) onFailure(id)
             }
         }
-    }
-
-    /** Netflix's timing and interruption rules on top of whatever decoded the file. */
-    private fun shaped(parser: SubtitleParser, language: String?): SubtitleParser = object : SubtitleParser by parser {
-        override fun parse(data: ByteArray, options: SubtitleParser.OutputOptions, output: Consumer<CuesWithTiming>) {
-            parse(data, 0, data.size, options, output)
-        }
-
-        override fun parse(
-            data: ByteArray, offset: Int, length: Int,
-            options: SubtitleParser.OutputOptions, output: Consumer<CuesWithTiming>,
-        ) {
-            val all = ArrayList<CuesWithTiming>()
-            parser.parse(data, offset, length, SubtitleParser.OutputOptions.allCues(), Consumer { all.add(it) })
-            val shaped = shape(all, language?.substringBefore('-')?.lowercase())
-            val from = options.startTimeUs
-            if (from == C.TIME_UNSET) shaped.forEach { output.accept(it) }
-            else {
-                // The same order the decoders use: from the asked time first, the earlier ones after.
-                fun later(c: CuesWithTiming) = c.durationUs == C.TIME_UNSET || c.startTimeUs + c.durationUs >= from
-                shaped.filter(::later).forEach { output.accept(it) }
-                if (options.outputAllCues) shaped.filterNot(::later).forEach { output.accept(it) }
-            }
-        }
-    }
-
-    private fun shape(all: List<CuesWithTiming>, language: String?): List<CuesWithTiming> {
-        // A lone embedded sample has no start time of its own: only the 7 second limit applies.
-        if (all.any { it.startTimeUs == C.TIME_UNSET || it.durationUs == C.TIME_UNSET }) {
-            return all.map { group ->
-                val d = group.durationUs
-                val placed = group.cues.any { placed(it) }
-                CuesWithTiming(
-                    group.cues.map { styled(it, language) }, group.startTimeUs,
-                    if (d == C.TIME_UNSET || placed) d else minOf(d, CaptionTiming.MAX_US),
-                )
-            }
-        }
-        // Decoders cut a caption wherever another one starts or ends; join it back together first.
-        class Open(val cue: Cue, val start: Long, var end: Long)
-        val joined = ArrayList<Open>()
-        var previous = emptyList<Open>()
-        for (group in all.sortedBy { it.startTimeUs }) {
-            val end = group.startTimeUs + group.durationUs
-            previous = group.cues.map { cue ->
-                previous.firstOrNull { it.end == group.startTimeUs && it.cue == cue }?.also { it.end = end }
-                    ?: Open(cue, group.startTimeUs, end).also { joined.add(it) }
-            }
-        }
-        val cues = joined.map { styled(it.cue, language) }
-        val parts = CaptionTiming.shape(joined.mapIndexed { i, e ->
-            CaptionTiming.Event(i, e.start, e.end, cues[i].text?.toString().orEmpty(), placed(cues[i]))
-        })
-        val edges = CaptionTiming.edges(parts)
-        val result = ArrayList<CuesWithTiming>()
-        for (i in 0 until edges.size - 1) {
-            val active = parts.filter { it.start <= edges[i] && it.end >= edges[i + 1] }
-            if (active.isEmpty()) continue
-            result.add(CuesWithTiming(active.map { slice(cues[it.source], it.from, it.to) }, edges[i], edges[i + 1] - edges[i]))
-        }
-        return result
-    }
-
-    private fun slice(cue: Cue, from: Int, to: Int): Cue {
-        val text = cue.text ?: return cue
-        if (from == 0 && to == text.length) return cue
-        val piece = SpannableStringBuilder(text.subSequence(from, to))
-        // An italic switch opened earlier in the caption still applies to this part.
-        text.subSequence(0, from).lastOrNull { it in '\uE000'..'\uE002' }?.let { piece.insert(0, it.toString()) }
-        return cue.buildUpon().setText(piece).build()
-    }
-
-    /** Punctuation and lyric rules from the style guides (see [NetflixText]). Signs are left as written. */
-    private fun styled(cue: Cue, language: String?): Cue {
-        val text = cue.text ?: return cue
-        if (placed(cue)) return cue
-        val out = SpannableStringBuilder(text)
-        val lyric = NetflixText.isLyric(out.toString())
-        for (rule in 0 until NetflixText.rules(language, lyric)) {
-            for (change in NetflixText.changes(out.toString(), language, rule)) {
-                out.replace(change.from, change.to, change.with)
-            }
-        }
-        for (at in NetflixText.lyricCapitals(out.toString(), language)) {
-            out.replace(at, at + 1, out[at].uppercaseChar().toString())
-        }
-        // Song lyrics are set in italics, line by line, so spoken lines beside them stay upright.
-        var start = 0
-        for (line in out.toString().split('\n')) {
-            if (NetflixText.isLyric(line)) {
-                out.setSpan(StyleSpan(Typeface.ITALIC), start, start + line.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            }
-            start += line.length + 1
-        }
-        return cue.buildUpon().setText(out).build()
     }
 
     private fun markItalics(data: ByteArray, offset: Int, length: Int): ByteArray? {

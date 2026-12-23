@@ -4,6 +4,12 @@
 - Tidier punctuation following Netflix's guides: ellipsis spacing, "?!" order and no double spaces.
 - Test build: not yet checked on a device.
 
+## [1.0.104]
+
+- Captions now look like Crunchyroll's: bold Trebuchet MS in white with a black outline and soft shadow, sitting lower on the video.
+- Captions show the subtitle file's own wording, line breaks and timing.
+- Test build: not yet checked on a device.
+
 ## [1.0.103]
 
 - Kiro Wrapped is now a feed: swipe up to move through it.

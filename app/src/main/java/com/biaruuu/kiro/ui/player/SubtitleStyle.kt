@@ -17,20 +17,20 @@ enum class DialogueMode(val label: String) {
  * How captions look. Font is a name from [SubtitleOptions.fonts] ;
  * size, background and edge are indexes into the option lists below.
  *
- * The defaults follow Netflix's Timed Text Style Guides and its phone preview: the phone's own font, white,
- * a black drop shadow, sized so 42 characters fit on a line, centred near the bottom, no box.
+ * The defaults copy the Crunchyroll look: Trebuchet MS, white with a black outline and a soft shadow,
+ * centred near the bottom, no box.
  */
 data class SubtitleStyle(
     val font: String = SubtitleOptions.DEFAULT_FONT,
     val size: Int = 1,
     val background: Int = SubtitleOptions.NO_BOX,
-    val edge: Int = SubtitleOptions.SHADOW,
+    val edge: Int = SubtitleOptions.OUTLINE,
     /** Optional: each new caption line fades in instead of popping on. */
     val fade: Boolean = false,
     /** Index into [SubtitleOptions.outlineColors]: Black or Navy. */
     val outline: Int = 0,
-    val strokePercent: Int = 20,
-    val bottomPermille: Int = 70,
+    val strokePercent: Int = 18,
+    val bottomPermille: Int = 50,
     val delayMs: Int = 0,
     val dialogue: DialogueMode = DialogueMode.SMART,
 )
@@ -39,7 +39,7 @@ object SubtitleOptions {
     /** Whatever font the phone itself uses, including one the owner picked where the phone allows it. */
     const val SYSTEM = "System"
     const val TREBUCHET = "Trebuchet MS"
-    const val DEFAULT_FONT = SYSTEM
+    const val DEFAULT_FONT = TREBUCHET
 
     /** Font name, bundled file (null = not a file) and the weight to use for variable fonts. */
     private data class Face(val asset: String?, val weight: Int)
@@ -63,8 +63,8 @@ object SubtitleOptions {
     /** Same four sizes as before: Small, Medium, Large, Extra Large. */
     val sizes = listOf("Small" to 14f, "Medium" to 18f, "Large" to 24f, "Extra Large" to 30f)
 
-    // Of the picture height. A 42-character line then takes about 62% of a 16:9 picture.
-    const val HEIGHT_FRACTION = 0.055f
+    // Text size as a share of the picture height (a 24 px line on a 360 px picture).
+    const val HEIGHT_FRACTION = 0.058f
 
     fun opticalScale(font: String): Float = when (font) {
         "Satoshi" -> .97f
@@ -88,6 +88,7 @@ object SubtitleOptions {
         "Outline" to CaptionStyleCompat.EDGE_TYPE_OUTLINE,
     )
     const val SHADOW = 1
+    const val OUTLINE = 2
 
     /** Outline colours: black, or the deep navy some anime releases use. */
     val outlineColors = listOf("Black" to Color.BLACK, "Navy" to Color.rgb(0x0B, 0x0B, 0x5E))
@@ -117,7 +118,6 @@ object SubtitleOptions {
                 try {
                     val builder = Typeface.Builder(context.assets, face.asset!!)
                     if (face.weight > 0) builder.setFontVariationSettings("'wght' ${face.weight}")
-                    // Trebuchet stays at its regular weight: the thick outline gives it the reference's body.
                     builder.build()
                 } catch (_: Exception) {
                     null
@@ -130,7 +130,7 @@ object SubtitleOptions {
 object SubtitleStyleStore {
     private const val PREFS = "kiro_user_data"
 
-    /** Captions look the same for everyone: Kiro's own style, Satoshi font. Nothing a viewer picked earlier applies. */
+    /** Captions look the same for everyone: Kiro's own style. Nothing a viewer picked earlier applies. */
     @Suppress("UNUSED_PARAMETER")
     fun load(context: Context): SubtitleStyle = SubtitleStyle()
 

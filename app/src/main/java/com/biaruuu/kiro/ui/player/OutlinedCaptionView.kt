@@ -22,8 +22,8 @@ import androidx.media3.common.text.Cue
 import androidx.media3.ui.CaptionStyleCompat
 
 /**
- * Draws captions following Netflix's Timed Text Style Guides: white sans-serif with a soft dark shadow,
- * centred, at most 42 characters a line (see [NetflixLines]), sitting just above the bottom of the video.
+ * Draws captions in the Crunchyroll look: white text with a black outline, centred just above the bottom of
+ * the video, with the subtitle file's own wording and line breaks.
  *
  * Smart mode preserves inline emphasis. Bitmap subtitles use Media3's own layout.
  */
@@ -106,6 +106,9 @@ class OutlinedCaptionView @JvmOverloads constructor(
         fillPaint.textSkewX = if (forceItalic && italicFace == null) -.20f else 0f
         strokePaint.typeface = fillPaint.typeface
         strokePaint.textSkewX = fillPaint.textSkewX
+        // The bundled Trebuchet is the regular weight; the reference's captions are bold.
+        fillPaint.isFakeBoldText = style.font == SubtitleOptions.TREBUCHET
+        strokePaint.isFakeBoldText = fillPaint.isFakeBoldText
         applySize()
         rebuild()
     }
@@ -166,28 +169,12 @@ class OutlinedCaptionView @JvmOverloads constructor(
         for (cue in cues.asReversed()) {
             val text = clean(cue.text ?: continue)
             if (text.isBlank()) continue
-            // Signs and other text the file places itself keep their own lines.
-            val placed = placed(cue)
-            if (!placed) netflixText(text)
             val widthFraction = if (cue.size in .1f..1f) minOf(.92f, cue.size) else .92f
             val w = (width * widthFraction).toInt().coerceAtLeast(1)
             val alignment = if (cue.position != Cue.DIMEN_UNSET) cue.textAlignment ?: Layout.Alignment.ALIGN_CENTER
                 else Layout.Alignment.ALIGN_CENTER
-            var fill = layoutOf(text, fillPaint, w, alignment)
-            // Dialogue never takes a third line: a line still too wide is set a little smaller.
-            // Lines of 42 characters or fewer must not wrap either, whatever the phone's font is.
-            val written = text.toString().split('\n')
-            val allowed = if (written.all { it.length <= NetflixLines.MAX_CHARS }) maxOf(1, minOf(2, written.size)) else 2
-            var shrink = 1f
-            while (!placed && fill.lineCount > allowed && shrink > .65f) {
-                shrink -= .05f
-                fillPaint.textSize = textSizePx * shrink
-                strokePaint.textSize = textSizePx * shrink
-                fill = layoutOf(text, fillPaint, w, alignment)
-            }
+            val fill = layoutOf(text, fillPaint, w, alignment)
             val stroke = layoutOf(text, strokePaint, w, alignment)
-            fillPaint.textSize = textSizePx
-            strokePaint.textSize = textSizePx
             val x = if (cue.position == Cue.DIMEN_UNSET) (width - w) / 2f else
                 (cue.position * width - w * anchor(cue.positionAnchor, .5f)).coerceIn(0f, (width - w).toFloat())
             val fractional = cue.lineType == Cue.LINE_TYPE_FRACTION && cue.line != Cue.DIMEN_UNSET
@@ -266,35 +253,10 @@ class OutlinedCaptionView @JvmOverloads constructor(
         return out
     }
 
-    /** The style guides' text rules that can be applied to a finished caption. Styling spans are kept. */
-    private fun netflixText(text: SpannableStringBuilder) {
-        var at = text.indexOf("...")
-        while (at >= 0) {
-            text.replace(at, at + 3, "\u2026")
-            at = text.indexOf("...")
-        }
-        val lines = text.toString().split('\n')
-        val speakers = lines.count { SPEAKER.containsMatchIn(it) }
-        if (speakers > 1) {
-            // Two speakers: one a line, a hyphen with no space.
-            for (match in SPEAKER.findAll(text.toString()).toList().asReversed()) {
-                text.replace(match.range.first, match.range.last + 1, "-")
-            }
-            return
-        }
-        var i = 0
-        while (i < text.length) {
-            if (text[i] == '\n') text.replace(i, i + 1, " ")
-            if (i > 0 && text[i] == ' ' && text[i - 1] == ' ') text.delete(i, i + 1) else i++
-        }
-        val split = NetflixLines.breakAt(text.toString())
-        if (split >= 0) text.replace(split, split + 1, "\n")
-    }
-
     private fun layoutOf(text: CharSequence, paint: TextPaint, width: Int, alignment: Layout.Alignment): StaticLayout =
         StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
             .setAlignment(alignment)
-            .setLineSpacing(paint.textSize * 1.54f - (paint.descent() - paint.ascent()), 1f)
+            .setLineSpacing(0f, 1f)
             .setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED) // only for a line still too wide
             .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
             .setIncludePad(false)
@@ -328,7 +290,6 @@ class OutlinedCaptionView @JvmOverloads constructor(
 
     private companion object {
         const val FULL_LINE = "I have to tell you something before you go"
-        val SPEAKER = Regex("""(?m)^[-\u2013\u2014][ \t]*(?=[^-\u2013\u2014 ])""")
         val ITALIC_MARKER = Regex("""(?i)</?i>|\{\\i[01]\}|[\uE000-\uE002]""")
     }
 }
