@@ -123,7 +123,7 @@ private val PanelBackground = Color(0xFF18181B)
 private val TrackGrey = Color(0xFF3A3A3F)
 private val MutedText = Color(0xFF8E8E93)
 
-private const val NO_SOURCE = "This episode isn't available right now"
+private const val NO_SOURCE = "Sorry, this episode isn't available yet. Please wait until a source adds it."
 
 private enum class Panel { Menu, Tracks, Episodes, Speed, Quality, SubStyle, Boost, AutoSkip, Party, Members, Chat }
 
@@ -1171,7 +1171,11 @@ private fun PlaybackSession(
                 modifier = Modifier.align(Alignment.Center),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(message, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text(
+                    message, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 32.dp),
+                )
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(

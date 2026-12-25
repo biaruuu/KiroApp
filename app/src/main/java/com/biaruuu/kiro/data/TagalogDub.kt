@@ -210,7 +210,7 @@ object TagalogDub {
         return all.values.firstOrNull { e ->
             if (e.episode != episode) return@firstOrNull false
             val t = norm(e.title)
-            t.isNotEmpty() && wanted.any { it == t || t.startsWith(it) || it.startsWith(t) }
+            t.isNotEmpty() && wanted.any { it == t }
         }
     }
 }

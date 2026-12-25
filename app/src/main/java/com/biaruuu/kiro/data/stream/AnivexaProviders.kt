@@ -147,7 +147,8 @@ class AnikotoProvider : StreamProvider {
         val jobs = ordered.map { e -> Callable { inspect(b, e.key) } }
         val inspected = POOL.invokeAll(jobs, 20, java.util.concurrent.TimeUnit.SECONDS).mapNotNull { runCatching { it.get() }.getOrNull() }
         val pick = (if (req.malId > 0) inspected.firstOrNull { s -> s.eps.any { it.mal == req.malId } } else null)
-            ?: inspected.firstOrNull()
+            // Never fall back to a show that names a different MAL id: that is another season or arc.
+            ?: inspected.firstOrNull { s -> req.malId <= 0 || s.eps.all { it.mal <= 0 } }
         pick?.let { shows[req.animeId] = it }
         return pick
     }
@@ -760,10 +761,14 @@ class AniHQProvider : StreamProvider {
         if (avMarkersConflict(wanted, c.titles)) return null
         var best = 0.0
         for (w in wanted.map { avNorm(it) }.filter { it.isNotEmpty() }) for (t in c.titles.map { avNorm(it) }.filter { it.isNotEmpty() }) {
+            // A part-title only counts when the two are nearly the same length, so a base series
+            // is never taken for a later arc ("Tokyo Revengers" for "Tokyo Revengers: Santen ...").
+            val ratio = minOf(w.length, t.length).toDouble() / maxOf(w.length, t.length)
             val sc = when {
                 w == t -> 1.0
-                w.startsWith(t) || t.startsWith(w) -> 0.8 * minOf(w.length, t.length) / maxOf(w.length, t.length) + 0.2
-                w.contains(t) || t.contains(w) -> 0.6 * minOf(w.length, t.length) / maxOf(w.length, t.length) + 0.1
+                ratio < 0.85 -> 0.0
+                w.startsWith(t) || t.startsWith(w) -> 0.8 * ratio + 0.2
+                w.contains(t) || t.contains(w) -> 0.6 * ratio + 0.1
                 else -> 0.0
             }
             if (sc > best) best = sc

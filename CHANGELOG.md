@@ -4,6 +4,12 @@
 - Tidier punctuation following Netflix's guides: ellipsis spacing, "?!" order and no double spaces.
 - Test build: not yet checked on a device.
 
+## [1.0.110]
+
+- Fixed: a new episode with no source yet could play the same episode number from another season or arc.
+- When no source has the episode, the player now says it isn't available yet and asks you to wait.
+- Test build: not yet checked on a device.
+
 ## [1.0.109]
 - Episodes now show how many people liked and disliked them.
 - A like or dislike you gave earlier is added to the count when you open that episode again.
