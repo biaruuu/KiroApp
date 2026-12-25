@@ -1176,6 +1176,12 @@ private fun PlaybackSession(
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     modifier = Modifier.padding(horizontal = 32.dp),
                 )
+                val due = if (message == NO_SOURCE) com.biaruuu.kiro.data.ReleaseTimes.at(animeId, com.biaruuu.kiro.data.ReleaseTimes.SUB, current) else null
+                val wait = (due ?: 0L) - System.currentTimeMillis() / 1000
+                if (wait > 0) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(com.biaruuu.kiro.ui.detail.countdownLabel(wait), color = KiroAccent, fontSize = 13.sp)
+                }
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(

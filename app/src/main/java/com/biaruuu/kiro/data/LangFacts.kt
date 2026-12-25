@@ -79,7 +79,7 @@ object LangFacts {
             synchronized(this) {
                 entries.putAll(saved)
                 loaded = true
-                for ((k, flow) in flows) flow.value = entries[k.first]?.get(k.second)?.fact
+                for ((k, flow) in flows) flow.value = shown(k.first, k.second, entries[k.first]?.get(k.second)?.fact)
                 for ((id, flow) in summaries) flow.value = summarize(id, now)
             }
         }
@@ -93,7 +93,35 @@ object LangFacts {
             count++
             facts = facts.union(entry.fact)
         }
-        return count to facts
+        val sub = ReleaseTimes.released(id, ReleaseTimes.SUB)
+        val dub = ReleaseTimes.released(id, ReleaseTimes.DUB)
+        return count to EpFact(
+            enAudio = dub?.let { it > 0 } ?: facts.enAudio,
+            enSubs = sub?.let { it > 0 } ?: facts.enSubs,
+            ja = facts.ja || (sub ?: 0) > 0,
+        )
+    }
+
+    /** AnimeSchedule's release times decide English audio and captions; stream lookups fill in the rest. */
+    private fun shown(id: Int, episode: Int, found: EpFact?): EpFact? {
+        val sub = ReleaseTimes.released(id, ReleaseTimes.SUB)
+        val dub = ReleaseTimes.released(id, ReleaseTimes.DUB)
+        if (sub == null && dub == null) return found
+        val base = found ?: none
+        return EpFact(
+            enAudio = dub?.let { episode <= it } ?: base.enAudio,
+            enSubs = sub?.let { episode <= it } ?: base.enSubs,
+            ja = base.ja || (sub != null && episode <= sub),
+        )
+    }
+
+    @Synchronized
+    fun releasesChanged() {
+        val now = System.currentTimeMillis()
+        for ((k, flow) in flows) {
+            flow.value = shown(k.first, k.second, entries[k.first]?.get(k.second)?.takeIf { it.fresh(now) }?.fact)
+        }
+        for ((id, flow) in summaries) flow.value = summarize(id, now)
     }
 
     @Synchronized
@@ -104,7 +132,7 @@ object LangFacts {
 
     @Synchronized
     fun flow(animeId: Int, episode: Int): StateFlow<EpFact?> {
-        val current = entries[animeId]?.get(episode)?.takeIf { it.fresh(System.currentTimeMillis()) }?.fact
+        val current = shown(animeId, episode, entries[animeId]?.get(episode)?.takeIf { it.fresh(System.currentTimeMillis()) }?.fact)
         return flows.getOrPut(animeId to episode) { MutableStateFlow(current) }.also { it.value = current }
     }
 
@@ -144,7 +172,7 @@ object LangFacts {
                 if (old != null && old.fresh(now) && !old.empty && old.savedAt >= savedAt) continue
                 val fact = EpFact(m and 1 != 0, m and 2 != 0, m and 4 != 0)
                 episodes[ep] = Entry(savedAt, fact, empty = false, partial = false)
-                flows[animeId to ep]?.value = fact
+                flows[animeId to ep]?.value = shown(animeId, ep, fact)
                 changed = true
             }
             if (changed) summaries[animeId]?.value = summarize(animeId, now)
@@ -170,7 +198,7 @@ object LangFacts {
             val fact = if (partial && old != null) old.fact.union(found) else found
             if (old != null && old.fact == fact && (partial || (!old.partial && now - old.savedAt < 60_000L))) return
             episodes[episode] = Entry(now, fact, sources.isEmpty(), partial)
-            flows[animeId to episode]?.value = fact
+            flows[animeId to episode]?.value = shown(animeId, episode, fact)
             summaries[animeId]?.value = summarize(animeId, now)
             if (!partial) persist(app)
         }
@@ -182,6 +210,10 @@ object LangFacts {
     suspend fun ensureEpisode(context: Context, request: StreamRequest): Unit = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         load(app)
+        // The release schedule already answers both, so no stream lookup is needed.
+        ReleaseTimes.ensure(app)
+        if (ReleaseTimes.released(request.animeId, ReleaseTimes.SUB) != null &&
+            ReleaseTimes.released(request.animeId, ReleaseTimes.DUB) != null) return@withContext
         // Marks other phones already shared arrive first (at most 2.5 s), so most episodes need no stream lookup.
         SharedLangs.ensureLoaded(app, request.animeId)
         val k = request.animeId to request.episode

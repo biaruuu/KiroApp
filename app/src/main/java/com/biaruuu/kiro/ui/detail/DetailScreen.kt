@@ -346,8 +346,21 @@ private fun DetailContent(
     val history = remember(anime.id, watchedVersion, cloudVersion) {
         WatchHistory.all(context).filter { it.animeId == anime.id && it.canResume() && it.episode !in watchedEps }
     }
-    val allAired = remember(allEpisodes, detail, anime.status) {
-        releasedEpisodes(allEpisodes, detail?.nextEpisode ?: 0, anime.status).sortedBy { it.number }
+    val releases by com.biaruuu.kiro.data.ReleaseTimes.board.collectAsStateWithLifecycle()
+    LaunchedEffect(anime.id) { com.biaruuu.kiro.data.ReleaseTimes.ensure(context) }
+    // The first episode not yet out with English subs, when the schedule knows; else AniList's next one.
+    val upcomingNumber = remember(releases, anime.id, detail) {
+        val times = com.biaruuu.kiro.data.ReleaseTimes
+        val japan = detail?.nextEpisode ?: 0
+        val out = times.released(anime.id, times.SUB)
+        val trusted = out != null && (
+            if (japan > 0) kotlin.math.abs(out + 1 - japan) <= 2
+            else times.upcoming(anime.id, times.SUB)?.episode == out + 1
+        )
+        if (out != null && trusted) out + 1 else japan
+    }
+    val allAired = remember(allEpisodes, upcomingNumber, anime.status) {
+        releasedEpisodes(allEpisodes, upcomingNumber, anime.status).sortedBy { it.number }
     }
     val seasons = remember(anime, seasonsFromState, allAired, root.picker) {
         seasonChoices(anime, seasonsFromState, allAired, root.picker)
@@ -358,8 +371,9 @@ private fun DetailContent(
     val releasedAsc = remember(allAired, selected) { allAired.filter { selected.contains(it.number) } }
     val released = remember(releasedAsc, newestFirst) { if (newestFirst) releasedAsc.asReversed() else releasedAsc }
     val groups = remember(released, episodeCols) { released.chunked(episodeCols) }
-    val nextEp = detail?.nextEpisode?.takeIf { selected.contains(it) } ?: 0
-    val nextAt = detail?.nextAiringAt ?: 0L
+    val nextEp = upcomingNumber.takeIf { it > 0 && selected.contains(it) } ?: 0
+    val nextAt = com.biaruuu.kiro.data.ReleaseTimes.at(anime.id, com.biaruuu.kiro.data.ReleaseTimes.SUB, nextEp)
+        ?: detail?.nextAiringAt?.takeIf { nextEp == detail?.nextEpisode } ?: 0L
     val downloads by com.biaruuu.kiro.data.Downloads.items.collectAsStateWithLifecycle()
     val localEpisodes = remember(downloads, anime.id) {
         downloads.asSequence().filter { it.animeId == anime.id }.associateBy { it.episode }
@@ -603,6 +617,21 @@ private fun DetailContent(
                             Spacer(Modifier.width(16.dp))
                             GenreBlock(genres, Modifier.weight(1f))
                         }
+                    }
+                    val latestSub = remember(releases, anime.id) { com.biaruuu.kiro.data.ReleaseTimes.released(anime.id, com.biaruuu.kiro.data.ReleaseTimes.SUB) }
+                    val latestDub = remember(releases, anime.id) { com.biaruuu.kiro.data.ReleaseTimes.released(anime.id, com.biaruuu.kiro.data.ReleaseTimes.DUB) }
+                    val latestLine = listOfNotNull(
+                        latestSub?.takeIf { it > 0 }?.let { "Sub E$it" },
+                        latestDub?.takeIf { it > 0 }?.let { "Dub E$it" },
+                    ).joinToString("  ·  ")
+                    if (latestLine.isNotEmpty()) {
+                        val links = androidx.compose.ui.platform.LocalUriHandler.current
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Latest: $latestLine  ·  AnimeSchedule.net",
+                            color = ChipText, fontSize = 12.sp,
+                            modifier = Modifier.clickable { runCatching { links.openUri("https://animeschedule.net") } },
+                        )
                     }
                     val rate = ratingLabel(anime.averageScore, detail?.ratingCount ?: 0)
                     if (rate != null) {

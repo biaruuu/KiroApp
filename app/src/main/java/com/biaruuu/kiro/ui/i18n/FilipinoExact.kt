@@ -78,6 +78,7 @@ internal val FIL_EXACT: Map<String, String> = mapOf(
     "Normal" to "Normal", "Small" to "Maliit", "Medium" to "Katamtaman", "Large" to "Malaki", "Extra Large" to "Napakalaki",
     "Solid" to "Solid", "Transparent" to "Transparent", "Semi-Transparent" to "Semi-Transparent", "Outline" to "Outline",
     "Subtle Shadow" to "Banayad na Anino", "TEXT STYLE" to "ISTILO NG TEXT", "Playback failed" to "Hindi na-play",
+    "Release times from AnimeSchedule.net" to "Mga oras ng release mula sa AnimeSchedule.net",
     "Sorry, this episode isn't available yet. Please wait until a source adds it." to "Paumanhin, hindi pa available ang episode na ito. Maghintay hanggang may source nang maglagay nito.",
     "Makes quiet dialogue louder. Loud scenes may distort at +20 dB." to "Pinalalakas ang mahihinang dialogo. Maaaring magkabasag ang tunog sa +20 dB.",
     "Stuck loading? Report this episode" to "Natigil ang pag-load? I-report ang episode na ito",

@@ -4,6 +4,14 @@
 - Tidier punctuation following Netflix's guides: ellipsis spacing, "?!" order and no double spaces.
 - Test build: not yet checked on a device.
 
+## [1.0.111]
+
+- Release times now come from AnimeSchedule.net: the schedule, the countdown to the next subbed episode and the latest releases on Home.
+- A show's page lists the latest subbed and dubbed episode.
+- EN mic and EN captions marks follow the dub and sub release dates for recent shows.
+- The English Dubbed filter in Schedule lists that day's dub releases.
+- Test build: not yet checked on a device.
+
 ## [1.0.110]
 
 - Fixed: a new episode with no source yet could play the same episode number from another season or arc.

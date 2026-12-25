@@ -14,6 +14,7 @@ class MainActivity : ComponentActivity() {
         // Only the system starting window should keep the static launch artwork.
         setTheme(R.style.Theme_Kiro)
         super.onCreate(savedInstanceState)
+        com.biaruuu.kiro.data.ReleaseTimes.warm(this)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),

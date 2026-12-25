@@ -9,6 +9,8 @@ import com.biaruuu.kiro.data.Anime
 import com.biaruuu.kiro.data.ApiErrors
 import com.biaruuu.kiro.data.Catalog
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,6 +39,14 @@ class HomeViewModel : ViewModel() {
 
     private suspend fun refreshLatest() {
         try {
+            // Newest English-subbed releases first; AniList's airing list is the fallback.
+            com.biaruuu.kiro.data.ReleaseTimes.ensure()
+            val released = com.biaruuu.kiro.data.ReleaseTimes.latestIds().take(30)
+            val subbed = withContext(Dispatchers.IO) { com.biaruuu.kiro.data.AniListExtra.byIds(released) }
+            if (subbed.isNotEmpty()) {
+                _latest.value = subbed.take(16)
+                return
+            }
             val until = AniListRepository.episodeWindowEnd()
             val newest = linkedMapOf<Int, Anime>()
             var page = 1

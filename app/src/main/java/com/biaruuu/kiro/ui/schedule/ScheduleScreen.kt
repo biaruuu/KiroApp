@@ -73,13 +73,26 @@ fun ScheduleScreen(onAnimeClick:(Anime)->Unit,modifier:Modifier=Modifier,onPlay:
     var replay by remember { mutableStateOf<Airing?>(null) }
     val start=monday.atStartOfDay(zone).toEpochSecond()
     val end=monday.plusDays(7).atStartOfDay(zone).toEpochSecond()
-    var data by remember(start,end) { mutableStateOf(AniListExtra.lastSchedule(start,end)) }
+    var data by remember(start,end) { mutableStateOf(AniListExtra.lastSchedule(start-86400,end)) }
     var failure by remember(start,end) { mutableStateOf(false) }
     LaunchedEffect(start,end,attempt,now/600) {
         failure=false
         delay(140)
-        val fresh=withContext(Dispatchers.IO) { AniListExtra.schedule(start,end) }
+        val fresh=withContext(Dispatchers.IO) { AniListExtra.schedule(start-86400,end) }
         if(fresh==null) failure=true else data=fresh
+    }
+    // Times shown are the English-sub releases; the dub filter lists the dub releases instead.
+    val releases by ReleaseTimes.board.collectAsStateWithLifecycle()
+    LaunchedEffect(now/900) { ReleaseTimes.ensure(context) }
+    val subbed=remember(data,releases) {
+        data?.map { Airing(it.anime,it.episode,ReleaseTimes.at(it.anime.id,ReleaseTimes.SUB,it.episode) ?: it.airingAt) }
+    }
+    val dubbedRows by produceState(emptyList<Airing>(),start,end,releases,filter) {
+        value=if(filter!="English Dubbed") emptyList() else withContext(Dispatchers.IO) {
+            val due=ReleaseTimes.between(ReleaseTimes.DUB,start,end)
+            val anime=AniListExtra.byIds(due.map {it.id}).associateBy {it.id}
+            due.mapNotNull { r -> anime[r.id]?.let { Airing(it,r.episode,r.at) } }.sortedBy {it.airingAt}
+        }
     }
     val watchedVersion by WatchedStore.version.collectAsStateWithLifecycle()
     val cloud by CloudSync.version.collectAsStateWithLifecycle()
@@ -170,8 +183,9 @@ fun ScheduleScreen(onAnimeClick:(Anime)->Unit,modifier:Modifier=Modifier,onPlay:
         if(filter!=filters.first()) Text("$filter  ×",Modifier.clickable {filter=filters.first()}.padding(start=16.dp,top=8.dp),color=KiroBlue)
         HorizontalPager(state=pager,modifier=Modifier.weight(1f)) { index ->
             val date=first.plusDays(index.toLong())
-            val rows=remember(date,data,zone,query) {
-                data.orEmpty().filter { it.episode>0 && Instant.ofEpochSecond(it.airingAt).atZone(zone).toLocalDate()==date &&
+            val source=if(filter=="English Dubbed") dubbedRows else subbed.orEmpty()
+            val rows=remember(date,source,zone,query) {
+                source.filter { it.episode>0 && Instant.ofEpochSecond(it.airingAt).atZone(zone).toLocalDate()==date &&
                     it.anime.displayTitle.contains(query.trim(),true) }.distinctBy { it.anime.id to it.episode }
             }
             val permittedRows=permitted(rows,{it.anime.id},{it.anime})
@@ -185,7 +199,7 @@ fun ScheduleScreen(onAnimeClick:(Anime)->Unit,modifier:Modifier=Modifier,onPlay:
                     "Upcoming" -> row.airingAt>now
                     "Released" -> row.airingAt<=now
                     "Subtitled" -> fact?.enSubs==true || local?.subtitles?.any { it.isEnglish() }==true
-                    "English Dubbed" -> fact?.enAudio==true || local?.audio=="English"
+                    "English Dubbed" -> true
                     "Filipino Dubbed" -> local?.audio=="Filipino" || (dubs.any { it.id==id } && ep in TagalogDub.episodeNumbers(id))
                     else -> true
                 }
@@ -196,6 +210,12 @@ fun ScheduleScreen(onAnimeClick:(Anime)->Unit,modifier:Modifier=Modifier,onPlay:
                 if(data==null && !failure) item { KiroSpinner(Modifier.padding(24.dp),size=28.dp) }
                 else if(shown.isEmpty() && data!=null) item {
                     Text("No matching episodes for this day.",Modifier.padding(vertical=24.dp),color=muted,fontFamily=CrBody)
+                }
+                if(releases.isNotEmpty()) item {
+                    val links=androidx.compose.ui.platform.LocalUriHandler.current
+                    Text("Release times from AnimeSchedule.net",
+                        Modifier.padding(top=8.dp).clickable { runCatching { links.openUri("https://animeschedule.net") } },
+                        color=muted,fontSize=12.sp,fontFamily=CrBody)
                 }
                 for(upcoming in listOf(false,true)) {
                     val group=shown.filter { (it.airingAt>now)==upcoming }.let { if(upcoming) it else it.asReversed() }

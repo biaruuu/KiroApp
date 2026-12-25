@@ -125,6 +125,22 @@ object AniListExtra {
         return out
     }
 
+    /** These titles, in the order asked for; empty when AniList can't be reached. */
+    fun byIds(ids: List<Int>): List<Anime> {
+        if (ids.isEmpty()) return emptyList()
+        val q = "query(\$ids:[Int]){Page(perPage:50){media(id_in:\$ids,type:ANIME){$MEDIA}}}"
+        val found = HashMap<Int, Anime>()
+        for (chunk in ids.distinct().sorted().chunked(50)) {
+            val arr = post(q, JSONObject().put("ids", JSONArray(chunk)), AniListGate.Priority.BACKGROUND)
+                ?.optJSONObject("Page")?.optJSONArray("media") ?: continue
+            for (i in 0 until arr.length()) {
+                val m = arr.optJSONObject(i) ?: continue
+                if (!m.optBoolean("isAdult")) parse(m).let { found[it.id] = it }
+            }
+        }
+        return ids.mapNotNull { found[it] }
+    }
+
     fun aired(ids: List<Int>, fromSec: Long, toSec: Long): List<Airing>? {
         val out = ArrayList<Airing>()
         val q = "query(\$ids:[Int],\$s:Int,\$e:Int){Page(perPage:50){airingSchedules(mediaId_in:\$ids,airingAt_greater:\$s," +
