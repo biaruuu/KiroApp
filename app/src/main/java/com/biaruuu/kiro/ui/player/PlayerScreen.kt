@@ -1664,7 +1664,7 @@ private fun PlaybackSession(
                             initialFirstVisibleItemIndex = episodes.indexOfFirst { it.number == current }.coerceAtLeast(0),
                         )
                         LazyColumn(state = listState) {
-                            items(episodes, key = { it.number }) { ep ->
+                            items(episodes.distinctBy { it.number }, key = { it.number }) { ep ->
                                 EpisodeRow(ep, ep.number == current, ep.number in watchedEps) {
                                     if (guestBlocked()) {
                                         // Guests follow the host.
@@ -2120,7 +2120,7 @@ private fun EpisodeShelf(
                 contentPadding = PaddingValues(horizontal = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                items(episodes, key = { it.number }) { ep ->
+                items(episodes.distinctBy { it.number }, key = { it.number }) { ep ->
                     val playing = ep.number == current
                     Column(
                         modifier = Modifier

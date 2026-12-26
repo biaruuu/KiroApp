@@ -203,7 +203,7 @@ fun DetailScreen(
                             onCreateKirolist = onCreateKirolist,
                             episodesFromState = state.episodes,
                             seasonsFromState = state.seasons,
-                            similar = com.biaruuu.kiro.ui.components.approved(state.similar),
+                            similar = com.biaruuu.kiro.ui.components.approved(state.similar.distinctBy { it.id }),
                             root = root,
                             selection = current,
                             onSeason = { choice, options ->
@@ -368,7 +368,7 @@ private fun DetailContent(
     val selected = seasons.firstOrNull { it.key == selection }
         ?: seasons.firstOrNull { it.key.animeId == anime.id && it.contains(history.firstOrNull()?.episode ?: 1) }
         ?: seasons.first { it.key.animeId == anime.id }
-    val releasedAsc = remember(allAired, selected) { allAired.filter { selected.contains(it.number) } }
+    val releasedAsc = remember(allAired, selected) { allAired.filter { selected.contains(it.number) }.distinctBy { it.number } }
     val released = remember(releasedAsc, newestFirst) { if (newestFirst) releasedAsc.asReversed() else releasedAsc }
     val groups = remember(released, episodeCols) { released.chunked(episodeCols) }
     val nextEp = upcomingNumber.takeIf { it > 0 && selected.contains(it) } ?: 0

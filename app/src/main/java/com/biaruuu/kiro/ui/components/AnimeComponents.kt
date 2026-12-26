@@ -150,7 +150,7 @@ fun AnimeRow(
             contentPadding = PaddingValues(horizontal = dims.gutter),
             horizontalArrangement = Arrangement.spacedBy(dims.cardSpacing),
         ) {
-            items(items, key = { it.id }, contentType = { "poster" }) { anime ->
+            items(items.distinctBy { it.id }, key = { it.id }, contentType = { "poster" }) { anime ->
                 CrPosterCard(
                     anime = anime,
                     onClick = { onAnimeClick(anime) },
@@ -180,7 +180,7 @@ fun RankedRow(
             contentPadding = PaddingValues(horizontal = dims.gutter),
             horizontalArrangement = Arrangement.spacedBy(dims.cardSpacing),
         ) {
-            itemsIndexed(items, key = { _, anime -> anime.id }, contentType = { _, _ -> "ranked" }) { index, anime ->
+            itemsIndexed(items.distinctBy { it.id }, key = { _, anime -> anime.id }, contentType = { _, _ -> "ranked" }) { index, anime ->
                 CrPosterCard(
                     anime = anime,
                     onClick = { onAnimeClick(anime) },

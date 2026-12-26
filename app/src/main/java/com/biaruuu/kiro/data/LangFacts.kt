@@ -124,12 +124,13 @@ object LangFacts {
     }
 
     @Synchronized
-    fun releasesChanged() {
+    fun releasesChanged(only: Set<Int>? = null) {
         val now = System.currentTimeMillis()
         for ((k, flow) in flows) {
+            if (only != null && k.first !in only) continue
             flow.value = shown(k.first, k.second, entries[k.first]?.get(k.second)?.takeIf { it.fresh(now) }?.fact)
         }
-        for ((id, flow) in summaries) flow.value = summarize(id, now)
+        for ((id, flow) in summaries) if (only == null || id in only) flow.value = summarize(id, now)
     }
 
     @Synchronized

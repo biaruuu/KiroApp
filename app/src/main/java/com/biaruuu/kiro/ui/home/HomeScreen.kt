@@ -58,7 +58,7 @@ fun HomeScreen(
     val watchedVersion by WatchedStore.version.collectAsStateWithLifecycle()
     val watched = remember(watchedVersion) { WatchedStore.watchedByTitle(appContext) }
     val history = remember(recentHistory, watched) {
-        recentHistory.filter { it.canResume() && it.episode !in watched[it.animeId].orEmpty() }
+        recentHistory.filter { it.canResume() && it.episode !in watched[it.animeId].orEmpty() }.distinctBy { it.animeId }
     }
     // The single latest thing watched or finished decides the recommendations.
     val seeds = remember(history, watchedVersion) {

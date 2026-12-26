@@ -63,7 +63,7 @@ object ReleaseTimes {
         }
         scope.launch {
             while (true) {
-                kotlinx.coroutines.delay(60)
+                kotlinx.coroutines.delay(150)
                 val ids = synchronized(queued) {
                     queued.take(30).also { queued.removeAll(it.toSet()); if (it.isEmpty()) asking = false }
                 }
@@ -84,7 +84,7 @@ object ReleaseTimes {
             appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()
                 ?.putString(INFO, org.json.JSONArray(whole.map { (id, v) -> org.json.JSONArray(listOf(id, v[0], v[1])) }).toString())
                 ?.apply()
-            LangFacts.releasesChanged()
+            LangFacts.releasesChanged(ids.toSet())
         } catch (_: Exception) {
             // Ask again in a minute.
             ids.forEach { asked[it] = System.currentTimeMillis() - ASK_AGAIN_MS + RETRY_MS }
