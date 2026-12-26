@@ -75,9 +75,36 @@ async function build() {
   return { at: Math.floor(Date.now() / 1000), partial: unknown.length > batch.length, shows: [...shows.values()] };
 }
 
+// Every whole-title answer saved so far, so the app has them before a show is opened.
+async function savedTitles() {
+  const all: { key: string; data: { sub: number; dub: number } }[] = [];
+  for (let from = 0; from < 5000; from += 1000) {
+    const { data, error } = await cache().select("key,data").like("key", "anime:%").order("key").range(from, from + 999);
+    if (error) throw new Error("cache read");
+    all.push(...data);
+    if (data.length < 1000) break;
+  }
+  return all;
+}
+
+// Looks up the most popular shows in Kiro's catalog ahead of time, a few per refresh.
+async function prefill(known: Set<number>) {
+  const { data } = await db.from("catalog").select("id").order("popularity", { ascending: false, nullsFirst: false }).limit(1000);
+  const next = (data ?? []).map((r) => Number(r.id)).filter((id) => id > 0 && !known.has(id)).slice(0, 30);
+  if (next.length) await titles(next);
+}
+
 async function refresh() {
-  const data = await build();
+  const board = await build();
+  const saved = await savedTitles();
+  const info = saved.filter((r) => r.data.sub === 1 || r.data.dub === 1)
+    .map((r) => [Number(r.key.slice(6)), r.data.sub, r.data.dub]);
+  const data = { ...board, info };
   await cache().upsert({ key: "board", data, fetched_at: new Date().toISOString() });
+  if (!board.partial) {
+    // @ts-ignore: provided by the Supabase edge runtime
+    EdgeRuntime.waitUntil(prefill(new Set(saved.map((r) => Number(r.key.slice(6))))).catch((e) => console.error(String(e))));
+  }
   return data;
 }
 

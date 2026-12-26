@@ -63,7 +63,7 @@ object ReleaseTimes {
         }
         scope.launch {
             while (true) {
-                kotlinx.coroutines.delay(400)
+                kotlinx.coroutines.delay(60)
                 val ids = synchronized(queued) {
                     queued.take(30).also { queued.removeAll(it.toSet()); if (it.isEmpty()) asking = false }
                 }
@@ -130,7 +130,9 @@ object ReleaseTimes {
     }
 
     private fun publish(body: String): Boolean = try {
-        val rows = JSONObject(body).getJSONArray("shows")
+        val json = JSONObject(body)
+        json.optJSONArray("info")?.let { keep(it) }
+        val rows = json.getJSONArray("shows")
         val out = HashMap<Int, ArrayList<Release>>()
         for (i in 0 until rows.length()) {
             val r = rows.getJSONArray(i)

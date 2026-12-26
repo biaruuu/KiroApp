@@ -4,6 +4,11 @@
 - Tidier punctuation following Netflix's guides: ellipsis spacing, "?!" order and no double spaces.
 - Test build: not yet checked on a device.
 
+## [1.0.114]
+
+- EN captions and EN mic marks load sooner: answers for many shows now arrive when the app starts, and others are asked for as soon as you open them.
+- Test build: not yet checked on a device.
+
 ## [1.0.113]
 
 - Removed the latest sub and dub line from the show page.
