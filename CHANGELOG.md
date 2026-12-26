@@ -4,6 +4,14 @@
 - Tidier punctuation following Netflix's guides: ellipsis spacing, "?!" order and no double spaces.
 - Test build: not yet checked on a device.
 
+## [1.0.112]
+
+- Schedule has All, Sub and Dub tabs, with a countdown on each upcoming episode and two columns on wide screens.
+- Notifications has an Episodes tab: new sub and dub releases from the last three days and what is coming in the next day, with countdowns. Developer news is on the News tab.
+- Shows that AnimeSchedule lists get their EN mic and EN captions marks from it, without checking the streaming sources first.
+- Removes saved downloads that could hold the wrong video: any saved before the episode aired, and Tokyo Revengers: War of the Three Titans copies saved before this update. Download those again.
+- Test build: not yet checked on a device.
+
 ## [1.0.111]
 
 - Release times now come from AnimeSchedule.net: the schedule, the countdown to the next subbed episode and the latest releases on Home.

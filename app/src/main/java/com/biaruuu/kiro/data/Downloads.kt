@@ -579,6 +579,39 @@ object Downloads {
         dropMeta(app, id)
     }
 
+    /** Shows whose copies saved before 1.0.112 may hold another season's video. */
+    private val mismatched = setOf(178083) // Tokyo Revengers: War of the Three Titans
+
+    /**
+     * Removes saved copies that can't be the right episode: ones saved before the episode had
+     * aired, and, once, those of [mismatched] shows.
+     */
+    fun dropWrongCopies(context: Context) {
+        val app = context.applicationContext
+        io.execute {
+            val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val once = !prefs.getBoolean("dropped_mismatched", false)
+            val meta = loadMeta(app)
+            val wrong = ArrayList<Pair<Int, Int>>()
+            for (id in meta.keys()) {
+                val m = meta.optJSONObject(id) ?: continue
+                val anime = m.optInt("animeId")
+                val episode = m.optInt("episode")
+                val savedAt = m.optLong("at") / 1000
+                val aired = ReleaseTimes.firstRelease(anime, episode)
+                if ((once && anime in mismatched) || (savedAt > 0 && aired != null && savedAt < aired - 3600)) {
+                    wrong.add(anime to episode)
+                }
+            }
+            main.post {
+                runCatching {
+                    wrong.forEach { (anime, episode) -> remove(app, anime, episode) }
+                    if (once) prefs.edit().putBoolean("dropped_mismatched", true).apply()
+                }
+            }
+        }
+    }
+
     /** Deletes every downloaded episode of one series. */
     fun removeSeries(context: Context, animeId: Int) {
         _items.value.filter { it.animeId == animeId }.forEach { remove(context, it.animeId, it.episode) }

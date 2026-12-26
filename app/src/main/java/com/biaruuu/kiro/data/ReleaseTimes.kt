@@ -21,6 +21,7 @@ import org.json.JSONObject
  * ahead; anything outside that is left to what the app already knew.
  */
 object ReleaseTimes {
+    const val RAW = 0
     const val SUB = 1
     const val DUB = 2
     private const val PREFS = "release_times"
@@ -101,6 +102,13 @@ object ReleaseTimes {
     /** When [episode] comes out (or came out), in epoch seconds; null if unknown. */
     fun at(id: Int, air: Int, episode: Int): Long? =
         of(id, air).firstOrNull { it.episode == episode && it.at > 0 }?.at
+
+    /** The earliest time any copy of this episode could exist, in epoch seconds; null if unknown. */
+    fun firstRelease(id: Int, episode: Int): Long? =
+        listOfNotNull(at(id, RAW, episode), at(id, SUB, episode)).minOrNull()
+
+    fun delayed(id: Int, air: Int, episode: Int): Boolean =
+        of(id, air).any { it.episode == episode && it.at == 0L }
 
     fun upcoming(id: Int, air: Int): Release? {
         val now = nowSeconds()

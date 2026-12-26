@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,9 +63,36 @@ private val VerifiedBlue = Color(0xFF1D9BF0)
 private class Entry(val key: String, val time: Long, val announcement: Announcement?, val release: UpdateChecker.Release?)
 private typealias Announcement = com.biaruuu.kiro.data.Announcement
 
+/** Set when an update notification is tapped, so the page opens on the news. */
+internal var openNewsNext = false
+
+/** New episodes (sub and dub) on one tab, the developer's news and new versions on the other. */
+@Composable
+fun NotificationsPage(onOpen: (String) -> Unit, onRoute: (String) -> Unit) {
+    var tab by rememberSaveable { mutableStateOf(if (openNewsNext) 1 else 0) }
+    LaunchedEffect(Unit) { openNewsNext = false }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            listOf("Episodes", "News").forEachIndexed { i, label ->
+                Column(
+                    Modifier.weight(1f).clickable { tab = i }.padding(top = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(label, color = if (tab == i) Color.White else ListMuted, fontSize = 14.sp, fontFamily = CrBrand, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(10.dp))
+                    Box(Modifier.fillMaxWidth().height(2.dp).background(if (tab == i) KiroBlue else ListDivider))
+                }
+            }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (tab == 0) EpisodeNotices(onRoute) else NewsList(onOpen)
+        }
+    }
+}
+
 /** Messages and new versions, newest first, each shown as coming from the verified developer. */
 @Composable
-fun NotificationsPage(onOpen: (String) -> Unit) {
+private fun NewsList(onOpen: (String) -> Unit) {
     val context = LocalContext.current
     var releases by remember { mutableStateOf<List<UpdateChecker.Release>?>(null) }
     val announcements by Announcements.list.collectAsState()

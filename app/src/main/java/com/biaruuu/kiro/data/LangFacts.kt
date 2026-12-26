@@ -210,9 +210,9 @@ object LangFacts {
     suspend fun ensureEpisode(context: Context, request: StreamRequest): Unit = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         load(app)
-        // The release schedule already answers both, so no stream lookup is needed.
+        // AnimeSchedule lists this show's releases, so mark from those without asking any stream provider.
         ReleaseTimes.ensure(app)
-        if (ReleaseTimes.released(request.animeId, ReleaseTimes.SUB) != null &&
+        if (ReleaseTimes.released(request.animeId, ReleaseTimes.SUB) != null ||
             ReleaseTimes.released(request.animeId, ReleaseTimes.DUB) != null) return@withContext
         // Marks other phones already shared arrive first (at most 2.5 s), so most episodes need no stream lookup.
         SharedLangs.ensureLoaded(app, request.animeId)

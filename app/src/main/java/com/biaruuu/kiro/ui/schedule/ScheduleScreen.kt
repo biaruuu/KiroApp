@@ -11,6 +11,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -38,7 +40,10 @@ import kotlinx.coroutines.*
 
 private val muted=Color(0xFFA1A1A1)
 private val line=Color(0xFF242529)
-private val filters=listOf("All Anime","My Watchlist","Upcoming","Released","Subtitled","English Dubbed","Filipino Dubbed")
+private val filters=listOf("All Anime","My Watchlist","Upcoming","Released","Filipino Dubbed")
+private val tracks=listOf("All","Sub","Dub")
+/** One line of the schedule: [air] is 1 sub, 2 dub, 0 the Japanese airing (no sub time known). */
+private class Slot(val row:Airing,val air:Int) { val key="${row.anime.id}:${row.episode}:$air" }
 private val first=LocalDate.of(2000,1,3)
 private val last=LocalDate.of(2037,12,31)
 private fun page(d:LocalDate)=(d.coerceIn(first,last).toEpochDay()-first.toEpochDay()).toInt()
@@ -81,17 +86,21 @@ fun ScheduleScreen(onAnimeClick:(Anime)->Unit,modifier:Modifier=Modifier,onPlay:
         val fresh=withContext(Dispatchers.IO) { AniListExtra.schedule(start-86400,end) }
         if(fresh==null) failure=true else data=fresh
     }
-    // Times shown are the English-sub releases; the dub filter lists the dub releases instead.
+    // Sub and dub release times come from AnimeSchedule; AniList fills in shows it does not list.
+    var track by rememberSaveable { mutableStateOf(tracks.first()) }
     val releases by ReleaseTimes.board.collectAsStateWithLifecycle()
     LaunchedEffect(now/900) { ReleaseTimes.ensure(context) }
-    val subbed=remember(data,releases) {
-        data?.map { Airing(it.anime,it.episode,ReleaseTimes.at(it.anime.id,ReleaseTimes.SUB,it.episode) ?: it.airingAt) }
-    }
-    val dubbedRows by produceState(emptyList<Airing>(),start,end,releases,filter) {
-        value=if(filter!="English Dubbed") emptyList() else withContext(Dispatchers.IO) {
-            val due=ReleaseTimes.between(ReleaseTimes.DUB,start,end)
-            val anime=AniListExtra.byIds(due.map {it.id}).associateBy {it.id}
-            due.mapNotNull { r -> anime[r.id]?.let { Airing(it,r.episode,r.at) } }.sortedBy {it.airingAt}
+    val slots by produceState<List<Slot>?>(null,start,end,data,releases) {
+        value=withContext(Dispatchers.IO) {
+            val due=ReleaseTimes.between(ReleaseTimes.SUB,start,end)+ReleaseTimes.between(ReleaseTimes.DUB,start,end)
+            val known=data.orEmpty().associate { it.anime.id to it.anime }
+            val more=AniListExtra.byIds(due.map {it.id}.distinct().filter {it !in known}).associateBy {it.id}
+            val listed=due.mapNotNull { r -> (known[r.id] ?: more[r.id])?.let { Slot(Airing(it,r.episode,r.at),r.air) } }
+            val japan=data.orEmpty().filter {
+                ReleaseTimes.at(it.anime.id,ReleaseTimes.SUB,it.episode)==null &&
+                    !ReleaseTimes.delayed(it.anime.id,ReleaseTimes.SUB,it.episode)
+            }.map { Slot(it,0) }
+            if(data==null && listed.isEmpty()) null else (listed+japan).sortedBy {it.row.airingAt}
         }
     }
     val watchedVersion by WatchedStore.version.collectAsStateWithLifecycle()
@@ -102,7 +111,7 @@ fun ScheduleScreen(onAnimeClick:(Anime)->Unit,modifier:Modifier=Modifier,onPlay:
         onDispose { remove.run() }
     }
     val mine=remember(changes,cloud) { MyListStore.all(context).mapTo(HashSet()) {it.id} }
-    val history=remember(watchedVersion,cloud,changes,data) { WatchHistory.all(context).associateBy {it.animeId to it.episode} }
+    val history=remember(watchedVersion,cloud,changes,data,slots) { WatchHistory.all(context).associateBy {it.animeId to it.episode} }
     val watched=remember(watchedVersion,cloud) { WatchedStore.watchedByTitle(context) }
     val downloads by Downloads.items.collectAsStateWithLifecycle()
     val saved=remember(downloads) { downloads.filter { it.completed }.associateBy { it.animeId to it.episode } }
@@ -178,57 +187,71 @@ fun ScheduleScreen(onAnimeClick:(Anime)->Unit,modifier:Modifier=Modifier,onPlay:
             Box(Modifier.fillMaxWidth().height(1.dp).background(line))
             Box(Modifier.offset(x=offset).width(width).height(2.dp).background(KiroBlue))
         }
+        Row(Modifier.padding(start=16.dp,end=16.dp,top=10.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            tracks.forEach { name ->
+                Text(name,color=if(track==name) Color.Black else Color.White,fontSize=13.sp,fontFamily=CrBrand,fontWeight=FontWeight.Bold,
+                    modifier=Modifier.clip(RoundedCornerShape(18.dp)).background(if(track==name) KiroBlue else line)
+                        .clickable {track=name}.padding(horizontal=20.dp,vertical=8.dp))
+            }
+        }
         if(failure) Text(if(data==null) "Schedule unavailable. Tap to retry." else "Showing saved schedule. Tap to retry.",
             Modifier.clickable {attempt++}.padding(16.dp),color=KiroBlue)
         if(filter!=filters.first()) Text("$filter  ×",Modifier.clickable {filter=filters.first()}.padding(start=16.dp,top=8.dp),color=KiroBlue)
         HorizontalPager(state=pager,modifier=Modifier.weight(1f)) { index ->
             val date=first.plusDays(index.toLong())
-            val source=if(filter=="English Dubbed") dubbedRows else subbed.orEmpty()
-            val rows=remember(date,source,zone,query) {
-                source.filter { it.episode>0 && Instant.ofEpochSecond(it.airingAt).atZone(zone).toLocalDate()==date &&
-                    it.anime.displayTitle.contains(query.trim(),true) }.distinctBy { it.anime.id to it.episode }
+            val rows=remember(date,slots,zone,query,track) {
+                slots.orEmpty().filter { it.row.episode>0 && Instant.ofEpochSecond(it.row.airingAt).atZone(zone).toLocalDate()==date &&
+                    (track=="All" || it.air==tracks.indexOf(track)) &&
+                    it.row.anime.displayTitle.contains(query.trim(),true) }.distinctBy { it.key }
             }
-            val permittedRows=permitted(rows,{it.anime.id},{it.anime})
-            val shown=permittedRows.filter { row ->
-                val id=row.anime.id
-                val ep=row.episode
-                val local=saved[id to ep]
-                val fact=rememberEpisodeLangs(id,ep)
+            val shown=permitted(rows,{it.row.anime.id},{it.row.anime}).filter { slot ->
+                val id=slot.row.anime.id
+                val ep=slot.row.episode
                 when(filter) {
                     "My Watchlist" -> id in mine
-                    "Upcoming" -> row.airingAt>now
-                    "Released" -> row.airingAt<=now
-                    "Subtitled" -> fact?.enSubs==true || local?.subtitles?.any { it.isEnglish() }==true
-                    "English Dubbed" -> true
-                    "Filipino Dubbed" -> local?.audio=="Filipino" || (dubs.any { it.id==id } && ep in TagalogDub.episodeNumbers(id))
+                    "Upcoming" -> slot.row.airingAt>now
+                    "Released" -> slot.row.airingAt<=now
+                    "Filipino Dubbed" -> saved[id to ep]?.audio=="Filipino" || (dubs.any { it.id==id } && ep in TagalogDub.episodeNumbers(id))
                     else -> true
                 }
             }
-            LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=16.dp,vertical=18.dp)) {
-                item { Text((if(date==today) "Today, " else date.label("EEEE, "))+date.label("MMMM d"),
-                    fontFamily=CrBrand,fontSize=18.sp,fontWeight=FontWeight.Bold,color=Color.White) }
-                if(data==null && !failure) item { KiroSpinner(Modifier.padding(24.dp),size=28.dp) }
-                else if(shown.isEmpty() && data!=null) item {
-                    Text("No matching episodes for this day.",Modifier.padding(vertical=24.dp),color=muted,fontFamily=CrBody)
-                }
-                if(releases.isNotEmpty()) item {
-                    val links=androidx.compose.ui.platform.LocalUriHandler.current
-                    Text("Release times from AnimeSchedule.net",
-                        Modifier.padding(top=8.dp).clickable { runCatching { links.openUri("https://animeschedule.net") } },
-                        color=muted,fontSize=12.sp,fontFamily=CrBody)
-                }
-                for(upcoming in listOf(false,true)) {
-                    val group=shown.filter { (it.airingAt>now)==upcoming }.let { if(upcoming) it else it.asReversed() }
-                    if(group.isEmpty()) continue
-                    item { Text(if(upcoming) "Upcoming" else "Recently Released",Modifier.padding(top=20.dp,bottom=6.dp),
-                        color=Color.White,fontSize=16.sp,fontFamily=CrBody) }
-                    items(group,key={"${it.anime.id}:${it.episode}"}) { row ->
-                        val id=row.anime.id
-                        val ep=row.episode
-                        val local=saved[id to ep]
-                        val progress=if(ep in watched[id].orEmpty()) 1f else history[id to ep]?.progress() ?: 0f
-                        ScheduleEntry(row,zone,now,id in mine,local,progress,opening=="$id:$ep",
-                            dubs.any { it.id==id } && ep in TagalogDub.episodeNumbers(id)) { open(row) }
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                // Two columns on tablets and in landscape.
+                val columns=if(maxWidth>=600.dp) 2 else 1
+                LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=16.dp,vertical=18.dp)) {
+                    item { Text((if(date==today) "Today, " else date.label("EEEE, "))+date.label("MMMM d"),
+                        fontFamily=CrBrand,fontSize=18.sp,fontWeight=FontWeight.Bold,color=Color.White) }
+                    if(slots==null && !failure) item { KiroSpinner(Modifier.padding(24.dp),size=28.dp) }
+                    else if(shown.isEmpty() && slots!=null) item {
+                        Text("No matching episodes for this day.",Modifier.padding(vertical=24.dp),color=muted,fontFamily=CrBody)
+                    }
+                    for(upcoming in listOf(false,true)) {
+                        val group=shown.filter { (it.row.airingAt>now)==upcoming }.let { if(upcoming) it else it.asReversed() }
+                        if(group.isEmpty()) continue
+                        item { Text(if(upcoming) "Upcoming" else "Recently Released",Modifier.padding(top=20.dp,bottom=6.dp),
+                            color=Color.White,fontSize=16.sp,fontFamily=CrBody) }
+                        items(group.chunked(columns),key={it.first().key}) { line_ ->
+                            Row(horizontalArrangement=Arrangement.spacedBy(20.dp)) {
+                                line_.forEach { slot ->
+                                    val row=slot.row
+                                    val id=row.anime.id
+                                    val ep=row.episode
+                                    val local=saved[id to ep]
+                                    val progress=if(ep in watched[id].orEmpty()) 1f else history[id to ep]?.progress() ?: 0f
+                                    Box(Modifier.weight(1f)) {
+                                        ScheduleEntry(row,slot.air,zone,now,id in mine,local,progress,opening=="$id:$ep",
+                                            dubs.any { it.id==id } && ep in TagalogDub.episodeNumbers(id)) { open(row) }
+                                    }
+                                }
+                                repeat(columns-line_.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                    if(releases.isNotEmpty()) item {
+                        val links=androidx.compose.ui.platform.LocalUriHandler.current
+                        Text("Release times from AnimeSchedule.net",
+                            Modifier.padding(top=16.dp).clickable { runCatching { links.openUri("https://animeschedule.net") } },
+                            color=muted,fontSize=12.sp,fontFamily=CrBody)
                     }
                 }
             }
@@ -240,41 +263,44 @@ fun ScheduleScreen(onAnimeClick:(Anime)->Unit,modifier:Modifier=Modifier,onPlay:
 }
 
 @Composable
-private fun ScheduleEntry(row:Airing,zone:ZoneId,now:Long,mine:Boolean,local:Downloads.Item?,progress:Float,
+private fun ScheduleEntry(row:Airing,air:Int,zone:ZoneId,now:Long,mine:Boolean,local:Downloads.Item?,progress:Float,
                           opening:Boolean,fil:Boolean,open:()->Unit) {
     val a=row.anime
     val ep=row.episode
     val duration=row.airingAt-now
     val time=Instant.ofEpochSecond(row.airingAt).atZone(zone).format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
-    val fact=rememberEpisodeLangs(a.id,ep)
     val info=remember(a.id,ep) { AniListRepository.cachedTmdbEpisodes(a.id)?.firstOrNull { it.number==ep } }
     val name=remember(a.id,ep,local) { EpisodeTitles.clean(info?.title ?: local?.episodeTitle,ep) ?: EpisodeTitles.cached(a.id,ep) }
-    val minutes=kotlin.math.abs(duration)/60
-    val relative=when {minutes<1 -> "now";minutes<60 -> "${minutes}m";minutes<1440 -> "${minutes/60}h ${minutes%60}m";else -> "${minutes/1440}d"}
     val status=when {
         opening -> "Checking playback…"
         local!=null -> "Downloaded"
-        duration>0 -> if(minutes<1) "$time · In <1m" else "$time · In $relative"
-        minutes<1 -> "Just aired"
-        else -> "Aired $relative ago"
+        duration>0 -> "In ${spanLabel(duration)}"
+        -duration<60 -> "Just released"
+        else -> "Released ${spanLabel(duration)} ago"
     }
-    Row(Modifier.fillMaxWidth().clickable(onClick=open).padding(vertical=14.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.fillMaxWidth(.46f).aspectRatio(16f/9f).background(line)) {
-            AsyncImage(info?.thumbnailUrl ?: local?.thumb ?: a.bannerUrl ?: a.heroUrl,null,
-                Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
-            if(mine) Icon(painterResource(R.drawable.fluent_checkmark_regular),"Watchlist",
-                Modifier.padding(4.dp).background(Color.Black).size(18.dp),tint=KiroBlue)
-            if(progress>0) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(progress.coerceIn(0f,1f)).height(3.dp).background(KiroBlue))
+    Column(Modifier.fillMaxWidth().clickable(onClick=open)) {
+        Row(Modifier.fillMaxWidth().padding(vertical=12.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.fillMaxWidth(.44f).aspectRatio(16f/9f).clip(RoundedCornerShape(4.dp)).background(line)) {
+                AsyncImage(info?.thumbnailUrl ?: local?.thumb ?: a.bannerUrl ?: a.heroUrl,null,
+                    Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
+                if(mine) Icon(painterResource(R.drawable.fluent_checkmark_regular),"Watchlist",
+                    Modifier.padding(4.dp).background(Color.Black).size(18.dp),tint=KiroBlue)
+                if(duration>0) CountdownPill(duration,Modifier.align(Alignment.BottomEnd).padding(4.dp))
+                if(progress>0) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(progress.coerceIn(0f,1f)).height(3.dp).background(KiroBlue))
+            }
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                Text(a.displayTitle,color=Color.White,fontFamily=CrBrand,fontWeight=FontWeight.Bold,fontSize=14.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
+                Text(if(name==null) "Episode $ep" else "E$ep - $name",color=muted,fontFamily=CrBody,fontSize=13.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
+                Row(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically) {
+                    AirTag(air)
+                    if(fil) Text("FIL",color=muted,fontSize=11.sp,fontFamily=CrBody)
+                    Text(time,color=Color.White,fontSize=12.sp,fontFamily=CrBody,maxLines=1)
+                }
+                Text(status,color=if(duration>0 || opening || local!=null) KiroBlue else muted,fontSize=12.sp,fontFamily=CrBody)
+            }
         }
-        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-            Text(a.displayTitle,color=Color.White,fontFamily=CrBrand,fontWeight=FontWeight.Bold,fontSize=14.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
-            Text(if(name==null) "Episode $ep" else "E$ep - $name",color=Color.White,fontFamily=CrBody,fontSize=14.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
-            AudioSubLine(dubbed=fil || local?.audio=="Filipino",enAudio=fact?.enAudio==true || local?.audio=="English",
-                enSubs=fact?.enSubs==true || local?.subtitles?.any {it.isEnglish()}==true,gap=5)
-            Text(status,color=if(opening || local!=null) KiroBlue else muted,fontSize=12.sp,fontFamily=CrBody)
-        }
+        HorizontalDivider(color=line)
     }
-    HorizontalDivider(color=line)
 }
 
 @Composable

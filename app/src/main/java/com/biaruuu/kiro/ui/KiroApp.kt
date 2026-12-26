@@ -281,6 +281,7 @@ private fun KiroScaffold() {
     val updateRequest by com.biaruuu.kiro.data.UpdateChecker.request.collectAsState()
     LaunchedEffect(updateRequest) {
         if (updateRequest != null) {
+            if (updateRequest == "notifications") com.biaruuu.kiro.ui.me.openNewsNext = true
             backStack.add(if (updateRequest == "notifications") "s:notifications" else "s:whatsnew-$updateRequest")
             com.biaruuu.kiro.data.UpdateChecker.request.value = null
         }
@@ -459,6 +460,7 @@ private fun KiroScaffold() {
                 page = parts.getOrNull(1) ?: "",
                 onBack = { popTop() },
                 onOpen = { backStack.add("s:$it") },
+                onRoute = { backStack.add(it) },
                 modifier = Modifier.fillMaxSize(),
             )
         } else if (id != null) {

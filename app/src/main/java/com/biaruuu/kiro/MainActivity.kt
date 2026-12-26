@@ -5,6 +5,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.activity.enableEdgeToEdge
 import com.biaruuu.kiro.ui.KiroApp
 import com.biaruuu.kiro.ui.theme.KiroTheme
@@ -14,7 +16,11 @@ class MainActivity : ComponentActivity() {
         // Only the system starting window should keep the static launch artwork.
         setTheme(R.style.Theme_Kiro)
         super.onCreate(savedInstanceState)
-        com.biaruuu.kiro.data.ReleaseTimes.warm(this)
+        val app = applicationContext
+        lifecycleScope.launch {
+            com.biaruuu.kiro.data.ReleaseTimes.ensure(app)
+            com.biaruuu.kiro.data.Downloads.dropWrongCopies(app)
+        }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),

@@ -86,7 +86,7 @@ private val DisabledText = com.biaruuu.kiro.ui.theme.KiroOnSurfaceMuted
 
 /** A full-screen settings page opened from the Me tab. */
 @Composable
-fun SettingsPage(page: String, onBack: () -> Unit, modifier: Modifier = Modifier, onOpen: (String) -> Unit = {}) {
+fun SettingsPage(page: String, onBack: () -> Unit, modifier: Modifier = Modifier, onOpen: (String) -> Unit = {}, onRoute: (String) -> Unit = {}) {
     var sub by remember { mutableStateOf<String?>(null) }
     BackHandler(enabled = page == "account" && sub != null) { sub = null }
     val title = when (page) {
@@ -124,7 +124,7 @@ fun SettingsPage(page: String, onBack: () -> Unit, modifier: Modifier = Modifier
                 "whatsnew-current" -> WhatsNewPage(latest = false, onBack = onBack)
                 "terms" -> com.biaruuu.kiro.ui.legal.LegalContent(terms = true)
                 "privacy" -> com.biaruuu.kiro.ui.legal.LegalContent(terms = false)
-                "notifications" -> NotificationsPage(onOpen)
+                "notifications" -> NotificationsPage(onOpen, onRoute)
                 "admin" -> AdminPage()
                 "customize" -> HelpPage()
                 "achievements" -> AchievementsPage()
