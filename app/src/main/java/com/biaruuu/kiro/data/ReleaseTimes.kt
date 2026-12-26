@@ -40,6 +40,64 @@ object ReleaseTimes {
     private var nextFetch = 0L
     private val http = OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS).build()
 
+    // Shows outside the timetable: id -> [sub, dub], 1 when the whole show has it, -1 when unknown.
+    private val whole = java.util.concurrent.ConcurrentHashMap<Int, IntArray>()
+    private val asked = java.util.concurrent.ConcurrentHashMap<Int, Long>()
+    private val queued = LinkedHashSet<Int>()
+    private var asking = false
+    @Volatile private var appContext: Context? = null
+    private const val INFO = "info"
+    private const val ASK_AGAIN_MS = 6 * 3_600_000L
+
+    fun allSubbed(id: Int) = whole[id]?.get(0) == 1
+    fun allDubbed(id: Int) = whole[id]?.get(1) == 1
+
+    /** Queues a title to be looked up; titles asked together go in one request. */
+    fun want(id: Int) {
+        if (id <= 0 || System.currentTimeMillis() - (asked[id] ?: 0L) < ASK_AGAIN_MS) return
+        synchronized(queued) {
+            asked[id] = System.currentTimeMillis()
+            queued.add(id)
+            if (asking) return
+            asking = true
+        }
+        scope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(400)
+                val ids = synchronized(queued) {
+                    queued.take(30).also { queued.removeAll(it.toSet()); if (it.isEmpty()) asking = false }
+                }
+                if (ids.isEmpty()) break
+                lookUp(ids)
+            }
+        }
+    }
+
+    private fun lookUp(ids: List<Int>) {
+        try {
+            val request = Request.Builder().url("${Catalog.URL}/functions/v1/anime-schedule?ids=${ids.joinToString(",")}")
+                .header("apikey", Catalog.KEY).build()
+            http.newCall(request).execute().use {
+                if (!it.isSuccessful) throw java.io.IOException("HTTP ${it.code}")
+                keep(JSONObject(it.body?.string().orEmpty()).getJSONArray("info"))
+            }
+            appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()
+                ?.putString(INFO, org.json.JSONArray(whole.map { (id, v) -> org.json.JSONArray(listOf(id, v[0], v[1])) }).toString())
+                ?.apply()
+            LangFacts.releasesChanged()
+        } catch (_: Exception) {
+            // Ask again in a minute.
+            ids.forEach { asked[it] = System.currentTimeMillis() - ASK_AGAIN_MS + RETRY_MS }
+        }
+    }
+
+    private fun keep(rows: org.json.JSONArray) {
+        for (i in 0 until rows.length()) {
+            val r = rows.getJSONArray(i)
+            whole[r.getInt(0)] = intArrayOf(r.getInt(1), r.getInt(2))
+        }
+    }
+
     fun warm(context: Context) {
         val app = context.applicationContext
         scope.launch { ensure(app) }
@@ -49,6 +107,8 @@ object ReleaseTimes {
     suspend fun ensure(context: Context? = null): Unit = withContext(Dispatchers.IO) {
         lock.withLock {
             val prefs = context?.applicationContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            if (context != null) appContext = context.applicationContext
+            if (whole.isEmpty()) prefs?.getString(INFO, null)?.let { runCatching { keep(org.json.JSONArray(it)) } }
             if (state.value.isEmpty()) prefs?.getString(KEY, null)?.let { publish(it) }
             val now = System.currentTimeMillis()
             if (now < nextFetch) return@withLock

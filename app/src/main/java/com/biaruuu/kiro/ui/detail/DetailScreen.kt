@@ -618,21 +618,6 @@ private fun DetailContent(
                             GenreBlock(genres, Modifier.weight(1f))
                         }
                     }
-                    val latestSub = remember(releases, anime.id) { com.biaruuu.kiro.data.ReleaseTimes.released(anime.id, com.biaruuu.kiro.data.ReleaseTimes.SUB) }
-                    val latestDub = remember(releases, anime.id) { com.biaruuu.kiro.data.ReleaseTimes.released(anime.id, com.biaruuu.kiro.data.ReleaseTimes.DUB) }
-                    val latestLine = listOfNotNull(
-                        latestSub?.takeIf { it > 0 }?.let { "Sub E$it" },
-                        latestDub?.takeIf { it > 0 }?.let { "Dub E$it" },
-                    ).joinToString("  ·  ")
-                    if (latestLine.isNotEmpty()) {
-                        val links = androidx.compose.ui.platform.LocalUriHandler.current
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "Latest: $latestLine  ·  AnimeSchedule.net",
-                            color = ChipText, fontSize = 12.sp,
-                            modifier = Modifier.clickable { runCatching { links.openUri("https://animeschedule.net") } },
-                        )
-                    }
                     val rate = ratingLabel(anime.averageScore, detail?.ratingCount ?: 0)
                     if (rate != null) {
                         Spacer(Modifier.height(9.dp))

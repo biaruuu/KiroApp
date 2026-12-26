@@ -96,8 +96,8 @@ object LangFacts {
         val sub = ReleaseTimes.released(id, ReleaseTimes.SUB)
         val dub = ReleaseTimes.released(id, ReleaseTimes.DUB)
         return count to EpFact(
-            enAudio = dub?.let { it > 0 } ?: facts.enAudio,
-            enSubs = sub?.let { it > 0 } ?: facts.enSubs,
+            enAudio = dub?.let { it > 0 } ?: (facts.enAudio || ReleaseTimes.allDubbed(id)),
+            enSubs = sub?.let { it > 0 } ?: (facts.enSubs || ReleaseTimes.allSubbed(id)),
             ja = facts.ja || (sub ?: 0) > 0,
         )
     }
@@ -106,13 +106,21 @@ object LangFacts {
     private fun shown(id: Int, episode: Int, found: EpFact?): EpFact? {
         val sub = ReleaseTimes.released(id, ReleaseTimes.SUB)
         val dub = ReleaseTimes.released(id, ReleaseTimes.DUB)
-        if (sub == null && dub == null) return found
+        val subbed = ReleaseTimes.allSubbed(id)
+        val dubbed = ReleaseTimes.allDubbed(id)
+        if (sub == null && dub == null && !subbed && !dubbed) return found
         val base = found ?: none
         return EpFact(
-            enAudio = dub?.let { episode <= it } ?: base.enAudio,
-            enSubs = sub?.let { episode <= it } ?: base.enSubs,
-            ja = base.ja || (sub != null && episode <= sub),
+            enAudio = dub?.let { episode <= it } ?: (base.enAudio || dubbed),
+            enSubs = sub?.let { episode <= it } ?: (base.enSubs || subbed),
+            ja = base.ja || (sub?.let { episode <= it } ?: subbed),
         )
+    }
+
+    private fun askSchedule(id: Int) {
+        if (ReleaseTimes.released(id, ReleaseTimes.SUB) == null || ReleaseTimes.released(id, ReleaseTimes.DUB) == null) {
+            ReleaseTimes.want(id)
+        }
     }
 
     @Synchronized
@@ -126,12 +134,14 @@ object LangFacts {
 
     @Synchronized
     fun title(id: Int): StateFlow<Pair<Int, EpFact>> {
+        askSchedule(id)
         val current = summarize(id, System.currentTimeMillis())
         return summaries.getOrPut(id) { MutableStateFlow(current) }.also { it.value = current }
     }
 
     @Synchronized
     fun flow(animeId: Int, episode: Int): StateFlow<EpFact?> {
+        askSchedule(animeId)
         val current = shown(animeId, episode, entries[animeId]?.get(episode)?.takeIf { it.fresh(System.currentTimeMillis()) }?.fact)
         return flows.getOrPut(animeId to episode) { MutableStateFlow(current) }.also { it.value = current }
     }
@@ -213,7 +223,8 @@ object LangFacts {
         // AnimeSchedule lists this show's releases, so mark from those without asking any stream provider.
         ReleaseTimes.ensure(app)
         if (ReleaseTimes.released(request.animeId, ReleaseTimes.SUB) != null ||
-            ReleaseTimes.released(request.animeId, ReleaseTimes.DUB) != null) return@withContext
+            ReleaseTimes.released(request.animeId, ReleaseTimes.DUB) != null ||
+            (ReleaseTimes.allSubbed(request.animeId) && ReleaseTimes.allDubbed(request.animeId))) return@withContext
         // Marks other phones already shared arrive first (at most 2.5 s), so most episodes need no stream lookup.
         SharedLangs.ensureLoaded(app, request.animeId)
         val k = request.animeId to request.episode

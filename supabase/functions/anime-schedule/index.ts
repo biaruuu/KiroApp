@@ -1,6 +1,7 @@
 // Sub, dub and raw release times from AnimeSchedule.net (https://animeschedule.net), for the Kiro app.
-// The application token stays here as the ANIMESCHEDULE_TOKEN secret. The function takes no
-// parameters and serves one cached board, so callers cannot make it spend AnimeSchedule's limit.
+// The application token stays here as the ANIMESCHEDULE_TOKEN secret. With no parameters it serves
+// one cached board; ?ids=1,2 (AniList ids) adds what is known about whole titles. Answers are cached
+// and new lookups are capped per minute, so callers cannot run through AnimeSchedule's limit.
 // Deployed with verify_jwt off: the data is public.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
@@ -80,11 +81,76 @@ async function refresh() {
   return data;
 }
 
+// What AnimeSchedule says about whole titles, for shows the timetable doesn't cover.
+const DAY_MS = 86_400_000;
+const PER_MINUTE = 90; // stays under AnimeSchedule's 120 a minute
+
+const aired = (date: unknown) => {
+  const t = Date.parse(String(date));
+  return t > 0 && t <= Date.now(); // AnimeSchedule writes year 1 for "no date"
+};
+
+function facts(a: any) {
+  const started = a.status === "Finished" || a.status === "Ongoing";
+  return {
+    sub: started ? 1 : -1,
+    // Only a finished show can be called dubbed all through; a missing date is "unknown", not "no".
+    dub: a.status === "Finished" && aired(a.dubPremier) ? 1 : -1,
+  };
+}
+
+const anilistId = (a: any) => Number(/anime\/(\d+)/.exec(a?.websites?.aniList ?? "")?.[1] ?? 0);
+
+async function titles(ids: number[]) {
+  const out = new Map<number, { sub: number; dub: number }>();
+  const { data } = await cache().select("key,data,fetched_at").in("key", ids.map((id) => "anime:" + id));
+  for (const row of data ?? []) {
+    const ttl = row.data.sub === 1 && row.data.dub === 1 ? 30 * DAY_MS : DAY_MS;
+    if (Date.now() - Date.parse(row.fetched_at) < ttl) out.set(Number(row.key.slice(6)), row.data);
+  }
+  let missing = ids.filter((id) => !out.has(id));
+  const recent = await cache().select("key", { count: "exact", head: true })
+    .like("key", "anime:%").gt("fetched_at", new Date(Date.now() - 60_000).toISOString());
+  if (!missing.length || (recent.count ?? 0) >= PER_MINUTE) return out;
+
+  const save = async (id: number, value: { sub: number; dub: number }) => {
+    out.set(id, value);
+    await cache().upsert({ key: "anime:" + id, data: value, fetched_at: new Date().toISOString() });
+  };
+  const batch = await api("/anime?" + missing.map((id) => "anilist-ids=" + id).join("&")).catch(() => null);
+  for (const a of batch?.body?.anime ?? []) {
+    const id = anilistId(a);
+    if (missing.includes(id)) await save(id, facts(a));
+  }
+  missing = missing.filter((id) => !out.has(id));
+  for (let i = 0; i < missing.length; i += 5) {
+    await Promise.all(missing.slice(i, i + 5).map(async (id) => {
+      const r = await api("/anime?anilist-ids=" + id).catch(() => null);
+      if (!r || (r.status !== 200 && r.status !== 404)) return;
+      const found = r.body?.anime ?? [];
+      const a = found.find((x: any) => anilistId(x) === id) ?? (found.length === 1 ? found[0] : null);
+      await save(id, a ? facts(a) : { sub: -1, dub: -1 });
+    }));
+  }
+  return out;
+}
+
 const reply = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 Deno.serve(async (req: Request) => {
   if (req.method !== "GET") return reply(405, { error: "GET only" });
+  const asked = new URL(req.url).searchParams.get("ids");
+  if (asked !== null) {
+    const ids = [...new Set(asked.split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0 && n < 10_000_000))].slice(0, 30);
+    if (!ids.length) return reply(400, { error: "No ids" });
+    try {
+      return reply(200, { info: [...await titles(ids)].map(([id, v]) => [id, v.sub, v.dub]) });
+    } catch (e) {
+      console.error(String(e));
+      return reply(503, { error: "Release times are unavailable" });
+    }
+  }
   const { data: row } = await cache().select("data,fetched_at").eq("key", "board").maybeSingle();
   if (row) {
     const age = Date.now() - Date.parse(row.fetched_at);

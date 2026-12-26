@@ -4,6 +4,12 @@
 - Tidier punctuation following Netflix's guides: ellipsis spacing, "?!" order and no double spaces.
 - Test build: not yet checked on a device.
 
+## [1.0.113]
+
+- Removed the latest sub and dub line from the show page.
+- EN captions and EN mic marks now also come from AnimeSchedule for older and finished shows.
+- Test build: not yet checked on a device.
+
 ## [1.0.112]
 
 - Schedule has All, Sub and Dub tabs, with a countdown on each upcoming episode and two columns on wide screens.
