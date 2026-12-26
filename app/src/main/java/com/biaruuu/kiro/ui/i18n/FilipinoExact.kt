@@ -2,6 +2,7 @@ package com.biaruuu.kiro.ui.i18n
 
 /** Filipino (Tagalog) for every fixed sentence and label in the app. */
 internal val FIL_EXACT: Map<String, String> = mapOf(
+    "Loading your anime…" to "Nilo-load ang iyong anime…",
     "or" to "o",
     "Welcome to Kiro" to "Maligayang pagdating sa Kiro",
     "Sign in to save your Kirolist and keep watching" to "Mag-sign in para mai-save ang iyong Kirolist at tuloy ang panonood",

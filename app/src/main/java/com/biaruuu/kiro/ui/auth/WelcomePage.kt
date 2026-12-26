@@ -1,5 +1,20 @@
 package com.biaruuu.kiro.ui.auth
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.delay
 import android.animation.ValueAnimator
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
@@ -57,6 +72,8 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 
 private const val WALL_SIZE = 30
+/** The longest the loading screen waits for the posters before showing the sign-in buttons anyway. */
+private const val LOADING_LIMIT_MS = 12_000L
 /** A little under five card widths, so five posters show across a phone. */
 private const val COLUMNS_ACROSS = 4.7f
 private val SheetColor = Color(0xFF101114)
@@ -98,7 +115,7 @@ private fun welcomeShows(): List<Anime> {
  * made every tile on the wall change picture. Cards are made at the size they are shown, so they stay sharp.
  */
 @Composable
-private fun wallPosters(): List<Bitmap> {
+private fun wallPosters(progress: (Float) -> Unit): List<Bitmap> {
     val context = LocalContext.current.applicationContext
     var posters by remember { mutableStateOf(wallCache) }
     if (posters.isNotEmpty()) return posters
@@ -108,6 +125,7 @@ private fun wallPosters(): List<Bitmap> {
         val metrics = context.resources.displayMetrics
         val width = minOf(metrics.widthPixels / COLUMNS_ACROSS, 170f * metrics.density).toInt().coerceIn(300, 480)
         val gate = Semaphore(8)
+        var finished = 0
         val loaded = coroutineScope {
             shows.map { anime ->
                 async {
@@ -120,7 +138,12 @@ private fun wallPosters(): List<Bitmap> {
                         } catch (_: Exception) {
                             null
                         }
-                        withTimeoutOrNull(6_000L) { TitleCardArt.card(context, meta, anime.posterUrl, anime.displayTitle, width) }
+                        val card = withTimeoutOrNull(6_000L) {
+                            TitleCardArt.card(context, meta, anime.posterUrl, anime.displayTitle, width)
+                        }
+                        finished++
+                        progress(finished / shows.size.toFloat())
+                        card
                     }
                 }
             }.awaitAll().filterNotNull()
@@ -135,8 +158,7 @@ private fun wallPosters(): List<Bitmap> {
 
 /** Tilted columns of posters sliding up and down past each other, as in Kiro Wrapped. */
 @Composable
-private fun PosterWall(modifier: Modifier = Modifier) {
-    val posters = wallPosters()
+private fun PosterWall(posters: List<Bitmap>, modifier: Modifier = Modifier) {
     val owner = LocalLifecycleOwner.current
     val seconds = remember { mutableFloatStateOf(0f) }
     // Only moves while the screen is showing, and not at all when the phone's animations are off.
@@ -200,6 +222,51 @@ private fun PosterWall(modifier: Modifier = Modifier) {
     }
 }
 
+/** The Kiro cat breathing inside a turning blue ring, with how much of the poster wall is ready. */
+@Composable
+private fun WelcomeLoading(progress: Float) {
+    val moving = remember { ValueAnimator.areAnimatorsEnabled() }
+    val loop = rememberInfiniteTransition(label = "loading")
+    val turn by loop.animateFloat(0f, 360f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "turn")
+    val breathe by loop.animateFloat(0.92f, 1.04f, infiniteRepeatable(tween(850, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breathe")
+    val shown by animateFloatAsState(progress, tween(250), label = "progress")
+    Column(
+        // Takes every touch, so nothing behind it can be pressed by accident.
+        Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) {
+            awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
+        },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(Modifier.size(148.dp), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxSize()) {
+                val line = 4.dp.toPx()
+                val inset = line / 2f
+                val ring = Size(size.width - line, size.height - line)
+                drawCircle(KiroBlue.copy(alpha = .16f), radius = (size.minDimension - line) / 2f, style = Stroke(line))
+                drawArc(KiroBlue, if (moving) turn - 90f else -90f, 90f, false, Offset(inset, inset), ring,
+                    style = Stroke(line, cap = StrokeCap.Round))
+            }
+            Icon(
+                painterResource(R.drawable.ic_kiro_mark), null,
+                Modifier.size(84.dp).graphicsLayer {
+                    val scale = if (moving) breathe else 1f
+                    scaleX = scale
+                    scaleY = scale
+                },
+                tint = KiroBlue,
+            )
+        }
+        Text("Kiro", Modifier.padding(top = 18.dp), color = Color.White, fontFamily = CrBrand,
+            fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 40.sp)
+        Text("Loading your anime…", Modifier.padding(top = 6.dp), color = Color(0xFFB5B6BC),
+            fontFamily = CrBody, fontSize = 14.sp, lineHeight = 20.sp)
+        Box(Modifier.padding(top = 18.dp).width(180.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF242529))) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(shown.coerceIn(0f, 1f)).background(KiroBlue))
+        }
+    }
+}
+
 /** The big cat and name over the posters. */
 @Composable
 private fun WelcomeLogo(height: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
@@ -229,12 +296,23 @@ private fun WelcomeLogo(height: androidx.compose.ui.unit.Dp, modifier: Modifier 
 /** The sign-in screen: a moving wall of posters, the Kiro logo, and a sheet with the sign-in buttons. */
 @Composable
 internal fun WelcomePage(ready: Boolean, panel: @Composable ColumnScope.() -> Unit) {
-    val rise = remember { Animatable(if (ready || !ValueAnimator.areAnimatorsEnabled()) 1f else 0f) }
-    LaunchedEffect(ready) { if (ready) rise.animateTo(1f, tween(450, easing = FastOutSlowInEasing)) }
+    val rise = remember { Animatable(if ((ready && wallCache.isNotEmpty()) || !ValueAnimator.areAnimatorsEnabled()) 1f else 0f) }
+    var progress by remember { mutableFloatStateOf(0f) }
+    val posters = wallPosters { progress = it }
+    var waitedEnough by remember { mutableStateOf(false) }
+    LaunchedEffect(ready) {
+        if (ready) {
+            delay(LOADING_LIMIT_MS)
+            waitedEnough = true
+        }
+    }
+    // The page appears with its posters in place; a slow or missing connection never keeps anyone out.
+    val loaded = posters.isNotEmpty() || waitedEnough
+    LaunchedEffect(ready, loaded) { if (ready && loaded) rise.animateTo(1f, tween(450, easing = FastOutSlowInEasing)) }
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
         val wide = maxWidth > maxHeight * 1.2f
         val fullHeight = maxHeight
-        PosterWall(Modifier.fillMaxSize())
+        PosterWall(posters, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(
             Brush.verticalGradient(0f to Color.Black.copy(alpha = .35f), .45f to Color.Black.copy(alpha = .3f), 1f to Color.Black.copy(alpha = .88f)),
         ))
@@ -267,6 +345,9 @@ internal fun WelcomePage(ready: Boolean, panel: @Composable ColumnScope.() -> Un
                     RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                 )
             }
+        }
+        AnimatedVisibility(!loaded, enter = EnterTransition.None, exit = fadeOut(tween(450))) {
+            WelcomeLoading(progress)
         }
     }
 }
