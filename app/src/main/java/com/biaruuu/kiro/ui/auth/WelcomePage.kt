@@ -39,6 +39,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.biaruuu.kiro.R
 import com.biaruuu.kiro.data.AniListRepository
 import com.biaruuu.kiro.data.Anime
+import com.biaruuu.kiro.data.Catalog
 import com.biaruuu.kiro.data.Connectivity
 import com.biaruuu.kiro.ui.components.TitleCardArt
 import com.biaruuu.kiro.ui.components.approved
@@ -50,6 +51,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 
 private const val WALL_SIZE = 30
@@ -60,6 +64,9 @@ private val SheetColor = Color(0xFF101114)
 /** Genres kept off the sign-in screen, which anyone who opens the app sees. */
 private val hiddenGenres = setOf("Ecchi", "Hentai")
 
+/** The finished wall, so going to Log In and back shows the same posters. */
+private var wallCache: List<Bitmap> = emptyList()
+
 /** Posters from the same public, disk-cached Home query the app uses, even during offline startup. */
 @Composable
 private fun welcomeShows(): List<Anime> {
@@ -69,8 +76,10 @@ private fun welcomeShows(): List<Anime> {
     LaunchedEffect(online) {
         Connectivity.start(context)
         if (!online && shows.isNotEmpty()) return@LaunchedEffect
+        if (shows.isNotEmpty()) return@LaunchedEffect
         try {
-            val home = AniListRepository.loadHome()
+            val home = withTimeoutOrNull(4_000L) { Catalog.homeContent().firstOrNull { it != null } }
+                ?: AniListRepository.loadHome()
             val all = (home.hero + home.sections.flatMap { it.items })
                 .distinctBy { it.id }
                 .filter { anime -> anime.posterUrl != null && anime.genres.none { it in hiddenGenres } }
@@ -85,35 +94,40 @@ private fun welcomeShows(): List<Anime> {
 }
 
 /**
- * Builds the poster cards (art plus title logo) a few at a time, so the wall fills in instead of waiting for all.
- * Cards are made at the size they are shown, so they stay sharp.
+ * Builds all the poster cards (art plus title logo), then hands them over together: adding them a few at a time
+ * made every tile on the wall change picture. Cards are made at the size they are shown, so they stay sharp.
  */
 @Composable
 private fun wallPosters(): List<Bitmap> {
     val context = LocalContext.current.applicationContext
+    var posters by remember { mutableStateOf(wallCache) }
+    if (posters.isNotEmpty()) return posters
     val shows = welcomeShows()
-    var posters by remember { mutableStateOf(emptyList<Bitmap>()) }
-    LaunchedEffect(shows.map { it.id }) {
+    LaunchedEffect(shows.isNotEmpty()) {
+        if (shows.isEmpty()) return@LaunchedEffect
         val metrics = context.resources.displayMetrics
         val width = minOf(metrics.widthPixels / COLUMNS_ACROSS, 170f * metrics.density).toInt().coerceIn(300, 480)
-        val loaded = ArrayList<Bitmap>()
-        for (group in shows.chunked(6)) {
-            loaded += coroutineScope {
-                group.map { anime ->
-                    async {
+        val gate = Semaphore(8)
+        val loaded = coroutineScope {
+            shows.map { anime ->
+                async {
+                    gate.withPermit {
                         // Kiro's database first, then TMDB, the same as the details page.
                         val meta = try {
-                            withTimeoutOrNull(8_000L) { AniListRepository.tmdbMeta(anime) }
+                            withTimeoutOrNull(3_000L) { AniListRepository.tmdbMeta(anime) }
                         } catch (cancel: CancellationException) {
                             throw cancel
                         } catch (_: Exception) {
                             null
                         }
-                        TitleCardArt.card(context, meta, anime.posterUrl, anime.displayTitle, width)
+                        withTimeoutOrNull(6_000L) { TitleCardArt.card(context, meta, anime.posterUrl, anime.displayTitle, width) }
                     }
-                }.awaitAll().filterNotNull()
-            }
-            if (loaded.isNotEmpty()) posters = loaded.toList()
+                }
+            }.awaitAll().filterNotNull()
+        }
+        if (loaded.isNotEmpty()) {
+            wallCache = loaded
+            posters = loaded
         }
     }
     return posters

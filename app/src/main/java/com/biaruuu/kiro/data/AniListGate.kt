@@ -36,7 +36,6 @@ object AniListGate {
     private const val USER_QUEUE_MS = 20_000L
     private const val BACKGROUND_QUEUE_MS = 8_000L
     private const val DEFAULT_RETRY_AFTER_S = 30L
-    private const val BUSY_TOAST_GAP_MS = 60_000L
 
     enum class Priority { USER, BACKGROUND }
 
@@ -45,7 +44,7 @@ object AniListGate {
 
     /** AniList asked us to wait (HTTP 429), or the gate is paused because it did. */
     class RateLimitedException(@JvmField val retryAtMs: Long) :
-        IOException("AniList is rate limiting requests. Wait a moment and retry.") {
+        IOException("The server is busy. Wait a moment and try again.") {
         fun secondsLeft(): Int = ((retryAtMs - System.currentTimeMillis() + 999) / 1000).toInt().coerceAtLeast(1)
     }
 
@@ -82,7 +81,6 @@ object AniListGate {
     private val networkCount = AtomicInteger(0)
     private val coalescedCount = AtomicInteger(0)
     @Volatile private var dayKey = System.currentTimeMillis() / 86_400_000L
-    @Volatile private var lastBusyToast = 0L
 
     private val _state = MutableStateFlow(GateState())
     @JvmStatic val state: StateFlow<GateState> get() = _state.asStateFlow()
@@ -98,17 +96,9 @@ object AniListGate {
         publish()
     }
 
-    /** Call when saved data was shown because AniList was busy. Shows the toast at most once a minute. */
+    /** Saved data is shown quietly when the server is busy; there is nothing the viewer needs to do. */
     @JvmStatic
-    fun noteStaleUsed() {
-        val now = System.currentTimeMillis()
-        if (now - lastBusyToast < BUSY_TOAST_GAP_MS) return
-        lastBusyToast = now
-        com.biaruuu.kiro.ui.components.KiroToast.show(
-            "AniList is busy, showing saved data",
-            com.biaruuu.kiro.ui.components.KiroToast.Kind.Info,
-        )
-    }
+    fun noteStaleUsed() = Unit
 
     @JvmStatic
     fun post(payload: String, source: String, priority: Priority): Reply = post(payload, source, priority, null)
@@ -135,7 +125,7 @@ object AniListGate {
     private fun unwrap(task: FutureTask<Reply>): Reply = try {
         task.get()
     } catch (e: ExecutionException) {
-        throw (e.cause as? IOException) ?: IOException(e.cause?.message ?: "AniList request failed", e.cause)
+        throw (e.cause as? IOException) ?: IOException(e.cause?.message ?: "Request failed", e.cause)
     } catch (e: InterruptedException) {
         Thread.currentThread().interrupt()
         throw IOException("Interrupted")
@@ -154,7 +144,7 @@ object AniListGate {
             while (true) {
                 waitForTurn(priority, cancelled)
                 if (!slots.tryAcquire(if (user) USER_QUEUE_MS else BACKGROUND_QUEUE_MS, TimeUnit.MILLISECONDS)) {
-                    throw IOException("AniList is busy. Please try again.")
+                    throw IOException("The server is busy. Please try again.")
                 }
                 if (userCounted) { userQueued.decrementAndGet(); userCounted = false }
                 var code = 0
@@ -207,7 +197,7 @@ object AniListGate {
                             sleep(1_000L)
                             continue
                         }
-                        throw IOException("AniList error (HTTP $code)")
+                        throw IOException("Server error (HTTP $code)")
                     }
                     else -> return Reply(code, text)
                 }

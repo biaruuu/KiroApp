@@ -14,6 +14,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 sealed interface HomeUiState {
@@ -33,9 +34,8 @@ class HomeViewModel : ViewModel() {
     private val _latest = MutableStateFlow<List<Anime>>(emptyList())
     val latest = _latest.asStateFlow()
     private var autoRetries = 0
-    /** When AniList last answered. A live answer from Kiro's database never replaces a newer AniList one. */
-    private var anilistAt = 0L
-    private var anilistMoreAt = 0L
+    /** True once Home is showing rows from Kiro's database; nothing else then replaces them. */
+    private var fromCatalog = false
 
     private suspend fun refreshLatest() {
         try {
@@ -67,31 +67,34 @@ class HomeViewModel : ViewModel() {
         // sync job updates them. AniList (below) stays the fallback and the quick refresh.
         viewModelScope.launch {
             Catalog.homeContent().collect { content ->
-                if (content != null && System.currentTimeMillis() - anilistAt > CATALOG_FRESH_MS) {
-                    _state.value = HomeUiState.Success(content)
+                if (content != null) {
+                    fromCatalog = true
+                    // The featured slider keeps the same shows and pictures while the app is open.
+                    val hero = (_state.value as? HomeUiState.Success)?.content?.hero
+                    _state.value = HomeUiState.Success(
+                        if (hero.isNullOrEmpty()) content else HomeContent(hero, content.sections, content.aired),
+                    )
                 }
             }
         }
         viewModelScope.launch {
             Catalog.moreSections().collect { rows ->
-                if (rows.isNotEmpty() && System.currentTimeMillis() - anilistMoreAt > CATALOG_FRESH_MS) _more.value = rows
+                if (rows.isNotEmpty()) _more.value = rows
             }
         }
         load()
-        // Keep the Top 10 live: quietly reload every few minutes while the app is open.
+        // Database rows update by themselves. Release lists (and the fallback rows) refresh every few minutes.
         viewModelScope.launch {
             while (true) {
                 kotlinx.coroutines.delay(REFRESH_MS)
-                if (_state.value is HomeUiState.Success) {
-                    try {
-                        _state.value = HomeUiState.Success(AniListRepository.loadHome())
-                        anilistAt = System.currentTimeMillis()
-                        refreshLatest()
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        // keep showing what we have
-                    }
+                if (_state.value !is HomeUiState.Success) continue
+                try {
+                    if (!fromCatalog) _state.value = HomeUiState.Success(AniListRepository.loadHome())
+                    refreshLatest()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // keep showing what we have
                 }
             }
         }
@@ -99,7 +102,7 @@ class HomeViewModel : ViewModel() {
 
     private companion object {
         const val REFRESH_MS = 5 * 60 * 1000L
-        const val CATALOG_FRESH_MS = 2 * 60 * 1000L
+        const val CATALOG_WAIT_MS = 4000L
     }
 
     fun load() {
@@ -107,9 +110,14 @@ class HomeViewModel : ViewModel() {
         if (_state.value !is HomeUiState.Success) _state.value = HomeUiState.Loading
         viewModelScope.launch {
             val releases = launch { refreshLatest() }
+            if (_state.value !is HomeUiState.Success) {
+                kotlinx.coroutines.withTimeoutOrNull(CATALOG_WAIT_MS) { _state.first { it is HomeUiState.Success } }
+            }
+            // The database answered: no need to ask anywhere else.
+            if (fromCatalog) return@launch
             try {
-                _state.value = HomeUiState.Success(AniListRepository.loadHome())
-                anilistAt = System.currentTimeMillis()
+                val content = AniListRepository.loadHome()
+                if (!fromCatalog) _state.value = HomeUiState.Success(content)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -129,8 +137,7 @@ class HomeViewModel : ViewModel() {
             for (group in groups.indices) launch {
                 try {
                     groups[group] = AniListRepository.loadHomeGroup(group)
-                    _more.value = groups.flatten()
-                    anilistMoreAt = System.currentTimeMillis()
+                    if (!fromCatalog) _more.value = groups.flatten()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {

@@ -506,7 +506,7 @@ private fun DetailContent(
       Box(modifier = Modifier.fillMaxSize()) {
         // ---- Fixed hero: textless art (and trailer). It stays put and darkens while the page scrolls over it ----
         Box(modifier = Modifier.fillMaxWidth().height(heroHeight).align(Alignment.TopCenter).clipToBounds().background(Color.Black)) {
-            com.biaruuu.kiro.ui.components.HdArtwork(anime, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, metadata = meta)
+            com.biaruuu.kiro.ui.components.HdArtwork(anime, Modifier.fillMaxSize(), alignment = Alignment.TopCenter)
             if (!showSeasons && artVisible && trailerId != null && AppSettings.autoplayPreviews(context)) {
                 val alpha by animateFloatAsState(
                     if (trailerPlaying) 1f else 0.01f,

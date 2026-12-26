@@ -2,6 +2,12 @@ package com.biaruuu.kiro.ui.i18n
 
 /** Filipino (Tagalog) for every fixed sentence and label in the app. */
 internal val FIL_EXACT: Map<String, String> = mapOf(
+    "or" to "o",
+    "Welcome to Kiro" to "Maligayang pagdating sa Kiro",
+    "Sign in to save your Kirolist and keep watching" to "Mag-sign in para mai-save ang iyong Kirolist at tuloy ang panonood",
+    "Save your Kirolist and pick up where you left off." to "I-save ang iyong Kirolist at ituloy kung saan ka huminto.",
+    "Welcome back. Log in to keep watching." to "Maligayang pagbabalik. Mag-log in para magpatuloy sa panonood.",
+
     "Create Account" to "Gumawa ng Account", "Log In" to "Mag-log In",
     "BROWSE FREE" to "MAG-BROWSE NANG LIBRE",
     "Terms of Service" to "Mga Tuntunin ng Serbisyo",
@@ -52,7 +58,7 @@ internal val FIL_EXACT: Map<String, String> = mapOf(
     "Recently active" to "Kamakailang aktibo", "Search by title, tag" to "Hanapin ayon sa pamagat, tag",
     "No results" to "Walang resulta", "Try a different title or pick another genre." to "Subukan ang ibang pamagat o pumili ng ibang genre.",
     "Sort episodes" to "Ayusin ang mga episode", "Open anime" to "Buksan ang anime", "Tap to rate" to "I-tap para mag-rate",
-    "Source: AniList" to "Pinagmulan: AniList", "What's it about?" to "Tungkol saan ito?",
+    "What's it about?" to "Tungkol saan ito?",
     // Genres
     "Action" to "Aksyon", "Adventure" to "Pakikipagsapalaran", "Comedy" to "Komedya", "Drama" to "Drama", "Fantasy" to "Pantasya",
     "Horror" to "Katatakutan", "Music" to "Musika", "Mystery" to "Misteryo", "Romance" to "Romansa", "Sci-Fi" to "Sci-Fi",
@@ -80,7 +86,6 @@ internal val FIL_EXACT: Map<String, String> = mapOf(
     "Subtle Shadow" to "Banayad na Anino", "TEXT STYLE" to "ISTILO NG TEXT", "Playback failed" to "Hindi na-play",
     "Coming up" to "Paparating",
     "No new episodes right now." to "Walang bagong episode sa ngayon.",
-    "Release times from AnimeSchedule.net" to "Mga oras ng release mula sa AnimeSchedule.net",
     "Sorry, this episode isn't available yet. Please wait until a source adds it." to "Paumanhin, hindi pa available ang episode na ito. Maghintay hanggang may source nang maglagay nito.",
     "Makes quiet dialogue louder. Loud scenes may distort at +20 dB." to "Pinalalakas ang mahihinang dialogo. Maaaring magkabasag ang tunog sa +20 dB.",
     "Stuck loading? Report this episode" to "Natigil ang pag-load? I-report ang episode na ito",

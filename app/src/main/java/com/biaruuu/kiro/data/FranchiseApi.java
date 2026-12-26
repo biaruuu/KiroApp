@@ -245,7 +245,7 @@ public final class FranchiseApi {
         AniListGate.Reply r = AniListGate.post(body.toString(), "franchise", AniListGate.Priority.USER, cancelled::get);
         // AniList answers 404 with partial data when one id is missing; the data is still usable.
         if ((r.code < 200 || r.code >= 300) && !r.body.contains("\"data\"")) {
-            throw new IOException("AniList error (HTTP " + r.code + ")");
+            throw new IOException("Server error (HTTP " + r.code + ")");
         }
         return new JSONObject(r.body);
     }

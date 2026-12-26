@@ -8,6 +8,7 @@ import android.widget.EditText
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -28,6 +29,7 @@ import androidx.core.widget.doAfterTextChanged
 import com.biaruuu.kiro.R
 import com.biaruuu.kiro.ui.i18n.I18n
 import com.biaruuu.kiro.ui.i18n.Text
+import com.biaruuu.kiro.ui.theme.CrBody
 import com.biaruuu.kiro.ui.theme.KiroBlue
 
 /** Native editable controls give Android password managers stable autofill hints.
@@ -42,14 +44,14 @@ internal fun LoginField(
     val latestChange by rememberUpdatedState(change)
     val latestSubmit by rememberUpdatedState(submit)
     val translated = I18n.tr(label)
-    val accent by animateColorAsState(if (focused) KiroBlue else Color(0xFF54565C), tween(170), label = "focus")
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp))
-        .background(Color(0xFF242529))) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(start = 16.dp),
+    val accent by animateColorAsState(if (focused) KiroBlue else Color(0xFF34353C), tween(170), label = "focus")
+    val shape = RoundedCornerShape(12.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).background(Color(0xFF1A1B1F)).border(1.5.dp, accent, shape)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(start = 16.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(vertical = 5.dp)) {
                 if (value.isNotEmpty() || focused) {
-                    Text(label, fontSize = 12.sp, lineHeight = 16.sp, color = if (focused) KiroBlue else Color(0xFFB9BBC1))
+                    Text(label, fontFamily = CrBody, fontSize = 12.sp, lineHeight = 16.sp, color = if (focused) KiroBlue else Color(0xFFB9BBC1))
                 }
                 AndroidView(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 26.dp),
@@ -115,6 +117,5 @@ internal fun LoginField(
                 }
             } else Spacer(Modifier.width(16.dp))
         }
-        Spacer(Modifier.fillMaxWidth().height(2.dp).background(accent))
     }
 }

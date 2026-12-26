@@ -50,6 +50,39 @@ fun rememberTmdbMeta(anime: Anime): State<TmdbMeta?> = androidx.compose.runtime.
     }
 }
 
+/** The picture each card settled on. It is chosen once and not swapped again while the app is open. */
+private val chosenArt = java.util.concurrent.ConcurrentHashMap<String, CardArt>()
+
+/** How long a card stays blank waiting for better artwork before it keeps the plain cover. */
+private const val ART_WAIT_MS = 2500L
+
+private val ArtBlank = Color(0xFF17181B)
+
+private data class CardArt(val image: String?, val logo: String? = null)
+
+/** The answer about a title's artwork; [meta] is null when there is none. */
+class SettledMeta(val meta: TmdbMeta?)
+
+/** Null while the artwork is still being looked up, so nothing is drawn that would be replaced a moment later. */
+@Composable
+fun rememberSettledMeta(anime: Anime): SettledMeta? = androidx.compose.runtime.key(anime.id) {
+    produceState<SettledMeta?>(initialValue = AniListRepository.cachedMeta(anime.id)?.let { SettledMeta(it) }, anime.id) {
+        if (value == null) {
+            value = SettledMeta(
+                kotlinx.coroutines.withTimeoutOrNull(ART_WAIT_MS) {
+                    try {
+                        AniListRepository.tmdbMeta(anime)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                },
+            )
+        }
+    }.value
+}
+
 /** Trim transparent padding once on Coil's worker thread so Fit uses the logo's ink bounds. */
 private object TrimLogo : coil.transform.Transformation {
     override val cacheKey = "kiro.title.trim.v1"
@@ -153,8 +186,8 @@ private fun Badge(top: String, bottom: String, topBg: Color, topFg: Color, botto
 
 
 /**
- * Full-bleed artwork for a hero. AniList's cover is shown straight away and is swapped for the
- * full-resolution TMDB poster as soon as one is found, so the picture ends up sharp on any screen.
+ * Full-bleed artwork for a hero: the full-resolution poster when there is one, otherwise the cover.
+ * Nothing is shown until that is known, so the picture never changes in front of the viewer.
  */
 @androidx.compose.runtime.Composable
 fun HdArtwork(
@@ -162,16 +195,21 @@ fun HdArtwork(
     modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
     contentDescription: String? = null,
     alignment: androidx.compose.ui.Alignment = androidx.compose.ui.Alignment.Center,
-    metadata: TmdbMeta? = rememberTmdbMeta(anime).value,
 ) {
-    var failed by remember(anime.id, metadata?.posterUrl) { mutableStateOf(false) }
-    coil.compose.AsyncImage(
-        model = if (failed) anime.heroUrl else metadata?.posterUrl ?: anime.heroUrl,
+    val settled = rememberSettledMeta(anime)
+    val key = "hero:${anime.id}"
+    val art = chosenArt[key] ?: settled?.let { found ->
+        val image = found.meta?.posterUrl?.takeIf { it.isNotBlank() } ?: anime.heroUrl
+        CardArt(image).also { if (image != null) chosenArt[key] = it }
+    }
+    var failed by remember(anime.id, art?.image) { mutableStateOf(false) }
+    AsyncImage(
+        model = if (failed) anime.heroUrl else art?.image,
         onError = { failed = true },
         contentDescription = contentDescription,
-        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+        contentScale = ContentScale.Crop,
         alignment = alignment,
-        modifier = modifier,
+        modifier = modifier.background(ArtBlank),
     )
 }
 
@@ -179,48 +217,45 @@ fun HdArtwork(
 private const val LOGO_FIRST = true
 
 /**
- * A poster with the show's title artwork. The AniList cover shows first and TMDB images fade in over it:
- * 1) TMDB title logo over TMDB's textless poster (or the cover), on a bottom scrim; 2) no logo: TMDB's English poster
- * (its title is drawn in); 3) the plain cover. Sizes are proportional, so it suits any poster size. It fills its
- * parent; the caller sets the 2:3 size and draws any corner badge on top.
+ * A poster with the show's title artwork, picked once: 1) title logo over the textless poster (or the cover), on a
+ * bottom scrim; 2) no logo: the English poster (its title is drawn in); 3) the plain cover. Sizes are proportional,
+ * so it suits any poster size. It fills its parent; the caller sets the 2:3 size and draws any corner badge on top.
  */
 @Composable
 fun TitleArtPoster(anime: Anime, modifier: Modifier = Modifier, contentDescription: String? = anime.displayTitle) {
-    val meta by rememberTmdbMeta(anime)
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val logo = meta?.logoUrl
-    val textless = meta?.textlessCardUrl
-    val english = meta?.cardPosterUrl
-    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+    val settled = rememberSettledMeta(anime)
+    val key = "card:${anime.id}"
+    val art = chosenArt[key] ?: settled?.let { found ->
+        val logo = found.meta?.logoUrl?.takeIf { LOGO_FIRST && it.isNotBlank() }
+        val image = if (logo != null) {
+            found.meta?.textlessCardUrl?.takeIf { it.isNotBlank() } ?: anime.posterUrl
+        } else {
+            found.meta?.cardPosterUrl?.takeIf { it.isNotBlank() } ?: anime.posterUrl
+        }
+        CardArt(image, logo).also { if (image != null) chosenArt[key] = it }
+    }
+    var failed by remember(anime.id, art?.image) { mutableStateOf(false) }
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.background(ArtBlank)) {
         val h = maxHeight
         AsyncImage(
-            model = anime.posterUrl, contentDescription = contentDescription, contentScale = ContentScale.Crop,
+            model = if (failed) anime.posterUrl else art?.image,
+            onError = { failed = true },
+            contentDescription = contentDescription, contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
         )
-        if (LOGO_FIRST && !logo.isNullOrEmpty()) {
-            if (!textless.isNullOrEmpty()) {
-                AsyncImage(
-                    model = coil.request.ImageRequest.Builder(context).data(textless).crossfade(true).build(),
-                    contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
-                )
-            }
-            androidx.compose.foundation.layout.Box(
+        val logo = art?.logo
+        if (logo != null) {
+            Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.35f).background(
                     androidx.compose.ui.graphics.Brush.verticalGradient(
-                        listOf(androidx.compose.ui.graphics.Color.Transparent, androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f)),
+                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f)),
                     ),
                 ),
             )
             AsyncImage(
-                model = coil.request.ImageRequest.Builder(context).data(logo).crossfade(true).build(),
-                contentDescription = null, contentScale = ContentScale.Fit,
+                model = logo, contentDescription = null, contentScale = ContentScale.Fit,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = h * 0.05f)
                     .fillMaxWidth(0.8f).heightIn(max = h * 0.23f),
-            )
-        } else if (!english.isNullOrEmpty()) {
-            AsyncImage(
-                model = coil.request.ImageRequest.Builder(context).data(english).crossfade(true).build(),
-                contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
             )
         }
     }

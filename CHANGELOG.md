@@ -4,6 +4,15 @@
 - Tidier punctuation following Netflix's guides: ellipsis spacing, "?!" order and no double spaces.
 - Test build: not yet checked on a device.
 
+## [1.0.116]
+
+- The "busy, showing saved data" pop-up is gone. Saved data is now shown quietly.
+- Home and the release lists use Kiro's own database first, so there is less waiting on busy servers.
+- Posters settle on one picture instead of showing one and then swapping it. The sign-in poster wall no longer reshuffles while loading, and the featured slider keeps the same shows.
+- Names of the information services were removed from screens and error messages. Required credits are on the Privacy Policy page.
+- Refreshed sign-in screens: one font style throughout, rounded fields, clearer headings and an "or" divider.
+- Test build: not yet checked on a device.
+
 ## [1.0.115]
 
 - Guarded scrolling lists against repeated entries, which can close the app.

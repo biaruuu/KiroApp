@@ -76,7 +76,6 @@ import com.biaruuu.kiro.data.WatchHistory
 import com.biaruuu.kiro.data.WatchedStore
 import com.biaruuu.kiro.ui.search.CardActions
 import com.biaruuu.kiro.ui.theme.CrBody
-import com.biaruuu.kiro.ui.components.rememberTmdbMeta
 import com.biaruuu.kiro.ui.i18n.Text
 import com.biaruuu.kiro.ui.theme.Dimens
 import com.biaruuu.kiro.ui.theme.CrBrand
@@ -231,7 +230,8 @@ private fun PhoneHeroPage(
     onOpen: (Anime) -> Unit,
     buttons: @Composable (Boolean) -> Unit,
 ) {
-    val tmdb by rememberTmdbMeta(anime)
+    val settled = com.biaruuu.kiro.ui.components.rememberSettledMeta(anime)
+    val tmdb = settled?.meta
     val genres = remember(anime) { heroGenres(anime).joinToString(", ") }
     val synopsis = remember(anime) {
         NativeCore.cleanDescription(anime.description).replace(Regex("\\s+"), " ").trim()
@@ -239,7 +239,7 @@ private fun PhoneHeroPage(
     Box(Modifier.fillMaxSize().background(KiroBackground)) {
         com.biaruuu.kiro.ui.components.HdArtwork(
             anime, Modifier.fillMaxSize().clickable { onOpen(anime) }, anime.displayTitle,
-            alignment = Alignment.TopCenter, metadata = tmdb,
+            alignment = Alignment.TopCenter,
         )
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(
             0f to Color.Transparent, .42f to Color.Transparent,
@@ -249,7 +249,7 @@ private fun PhoneHeroPage(
         )))
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
             Box(Modifier.widthIn(max = 232.dp).fillMaxWidth().height(72.dp), contentAlignment = Alignment.BottomStart) {
-                TitleLogo(tmdb?.takeIf { it.textlessCardUrl != null }?.logoUrl,
+                if (settled != null) TitleLogo(tmdb?.takeIf { it.textlessCardUrl != null }?.logoUrl,
                     anime.displayTitle, Alignment.BottomStart, maxHeight = 72.dp) {
                     Text(anime.displayTitle, style = TextStyle(shadow = TextShadow), fontSize = 28.sp,
                         lineHeight = 32.sp, fontFamily = CrBrand, fontWeight = FontWeight.Bold, color = KiroText,

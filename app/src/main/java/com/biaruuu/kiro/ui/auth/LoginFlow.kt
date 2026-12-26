@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -41,6 +42,7 @@ import com.biaruuu.kiro.ui.components.PageTopBar
 import com.biaruuu.kiro.ui.i18n.Text
 import com.biaruuu.kiro.ui.theme.CrBody
 import com.biaruuu.kiro.ui.theme.CrBrand
+import com.biaruuu.kiro.ui.theme.CrunchyrollType
 import com.biaruuu.kiro.ui.theme.KiroBlue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -81,7 +83,7 @@ private fun Action(
         enabled || loading -> KiroBlue
         else -> Color(0xFF242529)
     }
-    Row(Modifier.fillMaxWidth().scale(scale).heightIn(min = 48.dp).clip(shape).background(bg)
+    Row(Modifier.fillMaxWidth().scale(scale).heightIn(min = 52.dp).clip(shape).background(bg)
         .then(if (outline) Modifier.border(1.5.dp, KiroBlue, shape) else Modifier)
         .clickable(interactionSource = interactions, indication = null, enabled = enabled && !loading,
             role = Role.Button, onClick = onClick).padding(horizontal = 10.dp, vertical = 8.dp),
@@ -92,8 +94,8 @@ private fun Action(
                 Icon(painterResource(R.drawable.google_g_logo), null, Modifier.size(20.dp), tint = Color.Unspecified)
                 Spacer(Modifier.width(10.dp))
             }
-            Text(label, color = fg, fontFamily = CrBody, fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center, fontSize = 15.sp, lineHeight = 20.sp)
+            Text(label, color = fg, fontFamily = CrBrand, fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center, fontSize = 16.sp, lineHeight = 20.sp)
         }
     }
 }
@@ -115,10 +117,24 @@ private fun Notice(message: String?, error: Boolean = true) {
     }
 }
 
+/** A thin line with "or" in the middle, between the two ways of signing in. */
 @Composable
-private fun FormPage(title: String, back: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+private fun OrDivider() {
+    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f).height(1.dp).background(Color(0xFF2E2F35)))
+        Text("or", Modifier.padding(horizontal = 14.dp), color = Subtext, fontFamily = CrBody, fontSize = 13.sp)
+        Box(Modifier.weight(1f).height(1.dp).background(Color(0xFF2E2F35)))
+    }
+}
+
+@Composable
+private fun FormPage(
+    title: String, back: () -> Unit, subtitle: String? = null, content: @Composable ColumnScope.() -> Unit,
+) {
     CenteredPage {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+        Column(Modifier.fillMaxSize()
+            .background(Brush.verticalGradient(0f to KiroBlue.copy(alpha = .16f), .35f to Color.Transparent))
+            .statusBarsPadding().navigationBarsPadding().imePadding()) {
             Box(Modifier.fillMaxWidth().heightIn(min = 64.dp), contentAlignment = Alignment.Center) {
                 IconButton(onClick = back, modifier = Modifier.align(Alignment.CenterStart).padding(start = 4.dp)) {
                     Icon(painterResource(R.drawable.ic_arrow_back), "Back", tint = Color.White, modifier = Modifier.size(24.dp))
@@ -127,8 +143,10 @@ private fun FormPage(title: String, back: () -> Unit, content: @Composable Colum
             }
             Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp, vertical = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(title, Modifier.fillMaxWidth().padding(bottom = 24.dp), color = Color.White,
-                    fontFamily = CrBrand, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
+                Text(title, Modifier.fillMaxWidth().padding(bottom = if (subtitle == null) 24.dp else 6.dp), color = Color.White,
+                    fontFamily = CrBrand, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
+                if (subtitle != null) Text(subtitle, Modifier.fillMaxWidth().padding(bottom = 24.dp), color = Subtext,
+                    fontFamily = CrBody, fontSize = 15.sp, lineHeight = 22.sp)
                 content()
                 Spacer(Modifier.height(20.dp))
             }
@@ -144,7 +162,7 @@ private fun LegalLinks(show: (Destination) -> Unit) {
             fontFamily = CrBody, fontSize = 12.sp, lineHeight = 16.sp, textAlign = TextAlign.Center)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
             listOf(Destination.Terms, Destination.Privacy).forEachIndexed { index, page ->
-                if (index > 0) Text("·", color = color)
+                if (index > 0) Text("·", color = color, fontFamily = CrBody)
                 Text(if (index == 0) "Terms of Service" else "Privacy Policy",
                     Modifier.weight(1f, fill = false).clickable(role = Role.Button) { show(page) }
                         .padding(horizontal = 7.dp, vertical = 6.dp),
@@ -206,16 +224,20 @@ internal fun LoginFlow(ready: Boolean, startAtLogin: Boolean) {
         }
     }
     val validEmail = Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()
-    AnimatedContent(page, modifier = Modifier.fillMaxSize().background(Color.Black),
+    CrunchyrollType { AnimatedContent(page, modifier = Modifier.fillMaxSize().background(Color.Black),
         transitionSpec = {
             (fadeIn(tween(220)) + slideInHorizontally(tween(240)) { if (targetState == Destination.Welcome) -it/8 else it/8 })
                 .togetherWith(fadeOut(tween(155)))
         }, label = "auth") { screen ->
         when (screen) {
             Destination.Welcome -> WelcomePage(ready) {
+                Text("Welcome to Kiro", color = Color.White, fontFamily = CrBrand, fontWeight = FontWeight.Bold,
+                    fontSize = 22.sp, lineHeight = 28.sp, textAlign = TextAlign.Center)
+                Text("Sign in to save your Kirolist and keep watching", Modifier.padding(top = 4.dp, bottom = 16.dp),
+                    color = Subtext, fontFamily = CrBody, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
                 if (google) {
                     Action("Continue with Google", idle, googleBusy, google = true, light = true) { googleLogin() }
-                    Spacer(Modifier.height(10.dp))
+                    OrDivider()
                 }
                 Action("Create Account", idle) { go(Destination.Register) }
                 Spacer(Modifier.height(10.dp))
@@ -274,16 +296,17 @@ internal fun LoginFlow(ready: Boolean, startAtLogin: Boolean) {
                         else -> AuthRepository.signIn(email.trim(), password, done)
                     }
                 }
-                FormPage(title, ::back) {
-                    if (reset) Text("Enter your email to request a password reset link.",
-                        Modifier.fillMaxWidth().padding(bottom = 20.dp), color = Subtext, fontSize = 15.sp, lineHeight = 22.sp)
+                val subtitle = if (reset) "Enter your email to request a password reset link."
+                    else if (register) "Save your Kirolist and pick up where you left off."
+                    else "Welcome back. Log in to keep watching."
+                FormPage(title, ::back, subtitle) {
                     LoginField("Email", email, { email = it; error = null; info = null }, idle, false, register, reset, ::submit)
                     if (!reset) {
                         Spacer(Modifier.height(14.dp))
                         LoginField("Password", password, { password = it; error = null }, idle, true, register, !register, ::submit)
                         if (register) {
                             Text("Use at least 6 characters", Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                                fontSize = 13.sp, color = if (password.length >= 6) KiroBlue else Subtext)
+                                fontSize = 13.sp, fontFamily = CrBody, color = if (password.length >= 6) KiroBlue else Subtext)
                             LoginField("Confirm password", confirmation, { confirmation = it; error = null },
                                 idle, true, true, true, ::submit)
                         } else Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
@@ -296,7 +319,7 @@ internal fun LoginFlow(ready: Boolean, startAtLogin: Boolean) {
                     Action(if (!reset) title else if (cooldown > 0) "Resend email ($cooldown)" else "Send reset link",
                         idle && valid, busy) { submit() }
                     if (google && !reset) {
-                        Spacer(Modifier.height(8.dp))
+                        OrDivider()
                         Action("Continue with Google", idle, googleBusy, google = true) { googleLogin() }
                     }
                     Link(if (reset) "Back to login" else if (register) "Already have an account? Log in" else "New to Kiro? Create account",
@@ -305,7 +328,7 @@ internal fun LoginFlow(ready: Boolean, startAtLogin: Boolean) {
                 }
             }
         }
-    }
+    } }
 }
 
 @Composable
@@ -337,7 +360,7 @@ internal fun VerificationPage(email: String, leave: () -> Unit) {
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
     BackHandler { if (!busy) leave() }
-    FormPage("Verify your email", { if (!busy) leave() }) {
+    CrunchyrollType { FormPage("Verify your email", { if (!busy) leave() }) {
         Icon(painterResource(R.drawable.fluent_mail_filled), null, Modifier.size(58.dp), tint = KiroBlue)
         Text("Open the verification link sent to", Modifier.padding(top = 20.dp), fontSize = 16.sp, color = Subtext)
         Text(email, Modifier.padding(vertical = 8.dp), fontSize = 17.sp, color = Color.White,
@@ -360,5 +383,5 @@ internal fun VerificationPage(email: String, leave: () -> Unit) {
             }
         }
         Link("Back to login", Color.White, !busy, leave)
-    }
+    } }
 }

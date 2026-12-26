@@ -162,7 +162,7 @@ fun MoreDetailScreen(animeId: Int, onBack: () -> Unit, modifier: Modifier = Modi
                     }
 
                     Spacer(Modifier.height(32.dp))
-                    Text("Source: AniList", color = Muted, fontFamily = CrBody, fontSize = 12.sp)
+                    
                     Spacer(Modifier.navigationBarsPadding().height(32.dp))
                 }
             }

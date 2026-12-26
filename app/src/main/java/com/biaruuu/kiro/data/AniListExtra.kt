@@ -127,12 +127,17 @@ object AniListExtra {
 
     private val titles = ConcurrentHashMap<Int, Anime>()
 
-    /** These titles, in the order asked for; empty when AniList can't be reached. */
+    /** These titles, in the order asked for: Kiro's database first, AniList only for the ones it lacks. */
     fun byIds(ids: List<Int>): List<Anime> {
         if (ids.isEmpty()) return emptyList()
         val q = "query(\$ids:[Int]){Page(perPage:50){media(id_in:\$ids,type:ANIME){$MEDIA}}}"
         val found = HashMap<Int, Anime>()
         for (id in ids) titles[id]?.let { found[id] = it }
+        Catalog.byIds(ids.filter { it !in found }).forEach { (id, anime) ->
+            found[id] = anime
+            titles[id] = anime
+            AnimeCache.put(anime)
+        }
         for (chunk in ids.distinct().filter { it !in found }.sorted().chunked(50)) {
             val arr = post(q, JSONObject().put("ids", JSONArray(chunk)), AniListGate.Priority.BACKGROUND)
                 ?.optJSONObject("Page")?.optJSONArray("media") ?: continue

@@ -247,12 +247,6 @@ fun ScheduleScreen(onAnimeClick:(Anime)->Unit,modifier:Modifier=Modifier,onPlay:
                             }
                         }
                     }
-                    if(releases.isNotEmpty()) item {
-                        val links=androidx.compose.ui.platform.LocalUriHandler.current
-                        Text("Release times from AnimeSchedule.net",
-                            Modifier.padding(top=16.dp).clickable { runCatching { links.openUri("https://animeschedule.net") } },
-                            color=muted,fontSize=12.sp,fontFamily=CrBody)
-                    }
                 }
             }
         }

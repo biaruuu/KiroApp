@@ -223,7 +223,7 @@ public final class AniListApi {
             addSection(sections, "Coming Soon", mediaList(data, "upcoming"));
 
             if (hero.isEmpty() && sections.isEmpty()) {
-                throw new IOException("AniList returned no anime. Please try again.");
+                throw new IOException("No anime found. Please try again.");
             }
             Map<Integer, Integer> aired = new HashMap<>();
             JSONObject page = data.optJSONObject("trending");
@@ -617,7 +617,7 @@ public final class AniListApi {
 
     private static <T> T parse(int code, String text, Parser<T> parser) throws IOException {
         if (code == 429) {
-            throw new IOException("AniList is rate limiting requests. Wait a moment and retry.");
+            throw new IOException("The server is busy. Wait a moment and try again.");
         }
 
         JSONObject root = null;
@@ -631,21 +631,21 @@ public final class AniListApi {
             String message = root != null ? firstError(root) : null;
             throw new IOException(message != null
                     ? message
-                    : "AniList error (HTTP " + code + ")");
+                    : "Server error (HTTP " + code + ")");
         }
         if (root == null) {
-            throw new IOException("Unexpected response from AniList");
+            throw new IOException("Unexpected response from the server");
         }
 
         JSONObject data = root.optJSONObject("data");
         if (data == null) {
             String message = firstError(root);
-            throw new IOException(message != null ? message : "Empty response from AniList");
+            throw new IOException(message != null && !message.contains("AniList") ? message : "Empty response from the server");
         }
         try {
             return parser.parse(data);
         } catch (JSONException e) {
-            throw new IOException("Unexpected data from AniList", e);
+            throw new IOException("Unexpected data from the server", e);
         }
     }
 

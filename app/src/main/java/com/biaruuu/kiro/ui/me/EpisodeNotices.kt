@@ -115,13 +115,7 @@ internal fun EpisodeNotices(onRoute: (String) -> Unit) {
                     NoticeItem(it, now, thumb, seen > 0 && it.release.at > seen) { onRoute("d:${it.anime.id}") }
                 }
             }
-            item(key = "credit") {
-                val links = LocalUriHandler.current
-                Text(
-                    "Release times from AnimeSchedule.net", color = ListMuted, fontSize = 12.sp, fontFamily = CrBody,
-                    modifier = Modifier.clickable { runCatching { links.openUri("https://animeschedule.net") } }.padding(16.dp),
-                )
-            }
+
         }
     }
 }

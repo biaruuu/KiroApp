@@ -151,7 +151,6 @@ fun CrPosterCard(
     dubbed: Boolean = false,
     rank: Int = 0,
 ) {
-    val meta by rememberTmdbMeta(anime)
     val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
     Column(modifier = modifier.combinedClickable(onClick = onClick, onLongClick = { menu = true })) {
@@ -162,30 +161,7 @@ fun CrPosterCard(
                 .clip(RoundedCornerShape(2.dp))
                 .background(KiroSurface),
         ) {
-            AsyncImage(
-                model = anime.posterUrl,
-                contentDescription = anime.displayTitle,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-            val logo = meta?.logoUrl
-            if (!logo.isNullOrEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.78f)))
-                        .padding(start = 10.dp, end = 10.dp, top = 22.dp, bottom = 10.dp),
-                ) {
-                    AsyncImage(
-                        model = logo,
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        alignment = Alignment.BottomCenter,
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 46.dp),
-                    )
-                }
-            }
+            TitleArtPoster(anime, Modifier.fillMaxSize())
             if (com.biaruuu.kiro.data.MyListStore.isInList(context, anime.id)) {
                 // Dark corner with a blue bookmark flag, like the saved marker on the reference.
                 Box(

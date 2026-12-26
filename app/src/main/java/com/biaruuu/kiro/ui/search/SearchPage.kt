@@ -513,8 +513,8 @@ private fun EpisodeRow(h: EpisodeHit, actions: CardActions, look: RowLook, onPla
  */
 @Composable
 private fun WideTile(a: Anime, modifier: Modifier) {
-    val meta by rememberTmdbMeta(a)
-    val logo = meta?.logoUrl
+    val settled = com.biaruuu.kiro.ui.components.rememberSettledMeta(a)
+    val logo = settled?.meta?.logoUrl
     Box(modifier.background(Color.Black)) {
         Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.52f).background(TileSurface)) {
             if (!a.posterUrl.isNullOrEmpty()) {
@@ -535,7 +535,7 @@ private fun WideTile(a: Anime, modifier: Modifier) {
         ) {
             if (!logo.isNullOrEmpty()) {
                 AsyncImage(model = logo, contentDescription = a.displayTitle, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
-            } else {
+            } else if (settled != null) {
                 Text(
                     a.displayTitle, color = Color.White, fontFamily = CrBrand, fontWeight = FontWeight.Bold, fontSize = 12.sp,
                     textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis,

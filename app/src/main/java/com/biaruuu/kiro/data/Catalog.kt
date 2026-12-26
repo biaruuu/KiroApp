@@ -188,6 +188,38 @@ object Catalog {
         )
     }
 
+    /**
+     * Titles for these ids from Kiro's database, so lists don't have to ask for them elsewhere.
+     * Blocking; ids it does not have (or when it can't be read) are simply left out.
+     */
+    fun byIds(ids: List<Int>): Map<Int, Anime> {
+        val out = HashMap<Int, Anime>()
+        for (chunk in ids.distinct().chunked(60)) {
+            val body = get(
+                "catalog?select=id,title_romaji,title_english,title_native,cover_large,cover_extra_large,cover_color," +
+                    "banner_image,description,average_score,episodes,format,season_year,genres,status" +
+                    "&id=in.(${chunk.joinToString(",")})",
+            ) ?: continue
+            try {
+                val rows = JSONArray(body)
+                for (i in 0 until rows.length()) {
+                    val r = rows.getJSONObject(i)
+                    val g = r.optJSONArray("genres")
+                    val genres = if (g == null) emptyList() else List(g.length()) { g.optString(it) }
+                    if ("Hentai" in genres) continue
+                    val anime = Anime(
+                        r.getInt("id"), r.text("title_romaji"), r.text("title_english"), r.text("title_native"),
+                        r.text("cover_large"), r.text("cover_extra_large"), r.text("cover_color"), r.text("banner_image"),
+                        r.text("description"), r.optInt("average_score"), r.optInt("episodes"), r.text("format"),
+                        r.optInt("season_year"), genres, r.text("status"),
+                    )
+                    if (r.text("title_romaji") != null || r.text("title_english") != null) out[anime.id] = anime
+                }
+            } catch (_: Exception) { }
+        }
+        return out
+    }
+
     private fun parseItems(items: JSONArray?): List<Anime> =
         if (items == null) emptyList() else (0 until items.length()).mapNotNull { items.optJSONObject(it)?.let(::cardToAnime) }
 
