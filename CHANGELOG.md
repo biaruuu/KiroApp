@@ -4,6 +4,11 @@
 - Tidier punctuation following Netflix's guides: ellipsis spacing, "?!" order and no double spaces.
 - Test build: not yet checked on a device.
 
+## [1.0.118]
+
+- New caption style: Roboto, white with a thin black outline, no shadow or box, a little smaller and closer to the bottom.
+- Test build: not yet checked on a device.
+
 ## [1.0.117]
 
 - The sign-in screen now has a loading page with the Kiro logo and a progress bar, so it no longer sits dark while the poster wall loads.

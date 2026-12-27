@@ -5,7 +5,6 @@ package com.biaruuu.kiro.ui.player
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
-import android.os.Build
 import androidx.media3.ui.CaptionStyleCompat
 import java.util.concurrent.ConcurrentHashMap
 
@@ -17,8 +16,8 @@ enum class DialogueMode(val label: String) {
  * How captions look. Font is a name from [SubtitleOptions.fonts] ;
  * size, background and edge are indexes into the option lists below.
  *
- * The defaults copy the Crunchyroll look: Trebuchet MS, white with a black outline and a soft shadow,
- * centred near the bottom, no box.
+ * The defaults copy Re:Anime X, which plays captions with mpv's standard style: Roboto, white with a thin
+ * black outline, no shadow and no box, centred near the bottom.
  */
 data class SubtitleStyle(
     val font: String = SubtitleOptions.DEFAULT_FONT,
@@ -29,8 +28,10 @@ data class SubtitleStyle(
     val fade: Boolean = false,
     /** Index into [SubtitleOptions.outlineColors]: Black or Navy. */
     val outline: Int = 0,
-    val strokePercent: Int = 18,
-    val bottomPermille: Int = 50,
+    /** mpv's 1.65 outline on each side of 38-unit text, as a share of the text size. */
+    val strokePercent: Int = 11,
+    /** mpv's 22-of-720 bottom margin; portrait uses [SubtitleOptions.PORTRAIT_BOTTOM]. */
+    val bottomPermille: Int = 31,
     val delayMs: Int = 0,
     val dialogue: DialogueMode = DialogueMode.SMART,
 )
@@ -39,7 +40,7 @@ object SubtitleOptions {
     /** Whatever font the phone itself uses, including one the owner picked where the phone allows it. */
     const val SYSTEM = "System"
     const val TREBUCHET = "Trebuchet MS"
-    const val DEFAULT_FONT = TREBUCHET
+    const val DEFAULT_FONT = "Roboto"
 
     /** Font name, bundled file (null = not a file) and the weight to use for variable fonts. */
     private data class Face(val asset: String?, val weight: Int)
@@ -47,7 +48,7 @@ object SubtitleOptions {
     private val faces = linkedMapOf(
         SYSTEM to Face(null, 0),
         TREBUCHET to Face("fonts/trebuchet.ttf", 0),
-        "Roboto" to Face(null, 0),
+        "Roboto" to Face("fonts/roboto_regular.ttf", 0),
         "Satoshi" to Face("fonts/satoshi_bold.otf", 0),
         "Inter" to Face("fonts/inter.ttf", 500),
         "Open Sans" to Face("fonts/opensans.ttf", 500),
@@ -63,12 +64,14 @@ object SubtitleOptions {
     /** Same four sizes as before: Small, Medium, Large, Extra Large. */
     val sizes = listOf("Small" to 14f, "Medium" to 18f, "Large" to 24f, "Extra Large" to 30f)
 
-    // Text size as a share of the picture height (a 24 px line on a 360 px picture).
-    const val HEIGHT_FRACTION = 0.058f
+    // mpv's size 38 is a line height on a 720-high screen; Roboto's line is 1.3188 times its text size.
+    const val HEIGHT_FRACTION = 38f / 720f / 1.3188f
+    /** mpv's side margin and the app's portrait bottom margin, both out of 720 of the picture height. */
+    const val SIDE_MARGIN = 19f / 720f
+    const val PORTRAIT_BOTTOM = 28f / 720f
 
     fun opticalScale(font: String): Float = when (font) {
         "Satoshi" -> .97f
-        "Roboto" -> 1.01f
         "Inter", "Open Sans", "Roboto Mono" -> .97f
         "Montserrat", "Poppins" -> .96f
         else -> 1f
@@ -111,9 +114,6 @@ object SubtitleOptions {
     fun typeface(context: Context, font: String): Typeface = cache.getOrPut(font) {
         when (font) {
             SYSTEM -> Typeface.DEFAULT
-            "Roboto" ->
-                if (Build.VERSION.SDK_INT >= 28) Typeface.create(Typeface.SANS_SERIF, 500, false)
-                else Typeface.create("sans-serif-medium", Typeface.NORMAL)
             else -> faces[font]?.let { face ->
                 try {
                     val builder = Typeface.Builder(context.assets, face.asset!!)

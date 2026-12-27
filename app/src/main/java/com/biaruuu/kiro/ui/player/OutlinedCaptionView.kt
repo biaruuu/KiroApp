@@ -22,7 +22,7 @@ import androidx.media3.common.text.Cue
 import androidx.media3.ui.CaptionStyleCompat
 
 /**
- * Draws captions in the Crunchyroll look: white text with a black outline, centred just above the bottom of
+ * Draws captions like Re:Anime X: white text with a thin black outline, centred just above the bottom of
  * the video, with the subtitle file's own wording and line breaks.
  *
  * Smart mode preserves inline emphasis. Bitmap subtitles use Media3's own layout.
@@ -106,7 +106,6 @@ class OutlinedCaptionView @JvmOverloads constructor(
         fillPaint.textSkewX = if (forceItalic && italicFace == null) -.20f else 0f
         strokePaint.typeface = fillPaint.typeface
         strokePaint.textSkewX = fillPaint.textSkewX
-        // The bundled Trebuchet is the regular weight; the reference's captions are bold.
         fillPaint.isFakeBoldText = style.font == SubtitleOptions.TREBUCHET
         strokePaint.isFakeBoldText = fillPaint.isFakeBoldText
         applySize()
@@ -128,9 +127,7 @@ class OutlinedCaptionView @JvmOverloads constructor(
         fillPaint.textSize = size
         strokePaint.textSize = size
         strokePaint.strokeWidth = size * style.strokePercent / 100f
-        if (edgeType == CaptionStyleCompat.EDGE_TYPE_OUTLINE && size > 0f) {
-            strokePaint.setShadowLayer(size * .045f, size * .025f, size * .055f, Color.argb(205, 0, 0, 0))
-        } else strokePaint.clearShadowLayer()
+        strokePaint.clearShadowLayer()
         if (edgeType == CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW) {
             // Measured on Netflix's phone preview. Android turns a radius r into a blur of 0.577r + 0.5.
             val radius = maxOf(1f, (size * .09f - .5f) / .57735f)
@@ -161,7 +158,8 @@ class OutlinedCaptionView @JvmOverloads constructor(
             return
         }
         val result = ArrayList<Block>()
-        val margin = height * style.bottomPermille / 1000f
+        val portrait = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
+        val margin = if (portrait) height * SubtitleOptions.PORTRAIT_BOTTOM else height * style.bottomPermille / 1000f
         val edge = height * .02f
         stackBottom = 0f
         stackTop = height.toFloat()
@@ -169,8 +167,8 @@ class OutlinedCaptionView @JvmOverloads constructor(
         for (cue in cues.asReversed()) {
             val text = clean(cue.text ?: continue)
             if (text.isBlank()) continue
-            val widthFraction = if (cue.size in .1f..1f) minOf(.92f, cue.size) else .92f
-            val w = (width * widthFraction).toInt().coerceAtLeast(1)
+            val full = (width - 2f * height * SubtitleOptions.SIDE_MARGIN).coerceAtLeast(width * .8f)
+            val w = (if (cue.size in .1f..1f) minOf(full, width * cue.size) else full).toInt().coerceAtLeast(1)
             val alignment = if (cue.position != Cue.DIMEN_UNSET) cue.textAlignment ?: Layout.Alignment.ALIGN_CENTER
                 else Layout.Alignment.ALIGN_CENTER
             val fill = layoutOf(text, fillPaint, w, alignment)
