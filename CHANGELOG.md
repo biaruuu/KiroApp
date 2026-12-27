@@ -4,6 +4,11 @@
 - Tidier punctuation following Netflix's guides: ellipsis spacing, "?!" order and no double spaces.
 - Test build: not yet checked on a device.
 
+## [1.0.119]
+
+- Captions now match the reference screenshots: Trebuchet MS in its normal weight, a crisp black outline with a small hard shadow, and the same size and position.
+- Test build: not yet checked on a device.
+
 ## [1.0.118]
 
 - New caption style: Roboto, white with a thin black outline, no shadow or box, a little smaller and closer to the bottom.
