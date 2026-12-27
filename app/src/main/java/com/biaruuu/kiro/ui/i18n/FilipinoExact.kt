@@ -2,6 +2,16 @@ package com.biaruuu.kiro.ui.i18n
 
 /** Filipino (Tagalog) for every fixed sentence and label in the app. */
 internal val FIL_EXACT: Map<String, String> = mapOf(
+    "Sleep timer ended" to "Tapos na ang sleep timer",
+    "End of episode" to "Pagtapos ng episode",
+    "15 minutes" to "15 minuto",
+    "30 minutes" to "30 minuto",
+    "45 minutes" to "45 minuto",
+    "60 minutes" to "60 minuto",
+    "Caption timing" to "Oras ng caption",
+    "On time" to "Sakto",
+    "2x speed ▶▶" to "2x bilis ▶▶",
+    "Use this when captions appear before or after the words are spoken. It resets on the next episode." to "Gamitin ito kapag nauuna o nahuhuli ang captions sa pagsasalita. Babalik sa dati sa susunod na episode.",
     "Loading your anime…" to "Nilo-load ang iyong anime…",
     "or" to "o",
     "Welcome to Kiro" to "Maligayang pagdating sa Kiro",

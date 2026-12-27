@@ -125,7 +125,7 @@ private val MutedText = Color(0xFF8E8E93)
 
 private const val NO_SOURCE = "Sorry, this episode isn't available yet. Please wait until a source adds it."
 
-private enum class Panel { Menu, Tracks, Episodes, Speed, Quality, SubStyle, Boost, AutoSkip, Party, Members, Chat }
+private enum class Panel { Menu, Tracks, Episodes, Speed, Quality, SubStyle, Boost, AutoSkip, Party, Members, Chat, Sleep, CaptionTiming }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -381,6 +381,13 @@ private fun PlaybackSession(
     var unlockAsk by remember { mutableStateOf(false) }
     var preferredAudio by remember { mutableStateOf<String?>(null) }
     val subStyle = remember { SubtitleStyleStore.load(context) }
+    // Sleep timer: minutes picked (0 = off), or stop when this episode ends.
+    var sleepMinutes by remember { mutableIntStateOf(0) }
+    var sleepAtEnd by remember { mutableStateOf(false) }
+    // Nudge for captions that run early or late. It belongs to one episode's file.
+    var captionDelay by remember(current) { mutableIntStateOf(0) }
+    // True while a finger is held on the picture to play at double speed.
+    var fastHold by remember { mutableStateOf(false) }
     var playerView by remember { mutableStateOf<PlayerView?>(null) }
     var quality by remember { mutableIntStateOf(0) } // 0 = Auto, otherwise a video height
     val latestSources by rememberUpdatedState(sources)
@@ -795,7 +802,17 @@ private fun PlaybackSession(
     // Keep the caption look in sync with the saved style.
     // In a watch party a guest's captions look exactly like the host's.
     // Captions are the same for everyone, watch party guests included.
-    val shownSubStyle = subStyle
+    val shownSubStyle = subStyle.copy(delayMs = captionDelay)
+    LaunchedEffect(sleepMinutes) {
+        if (sleepMinutes <= 0) return@LaunchedEffect
+        delay(sleepMinutes * 60_000L)
+        exo.pause()
+        controlsVisible = true
+        sleepMinutes = 0
+        com.biaruuu.kiro.ui.components.KiroToast.show("Sleep timer ended", com.biaruuu.kiro.ui.components.KiroToast.Kind.Info)
+    }
+    val speedNow by rememberUpdatedState(speed)
+    val inParty by rememberUpdatedState(party != null)
     LaunchedEffect(playerView, shownSubStyle) {
         captionRenderers.delayUs = shownSubStyle.delayMs * 1000L
         playerView?.kiroCaptions()?.applyKiroStyle(context, shownSubStyle)
@@ -887,7 +904,10 @@ private fun PlaybackSession(
                 if (exo.duration > 0) duration = exo.duration
                 if (state == Player.STATE_ENDED) {
                     val next = latestNext
-                    if (next != null) playEpisode(next.number) else controlsVisible = true
+                    if (sleepAtEnd) {
+                        sleepAtEnd = false
+                        controlsVisible = true
+                    } else if (next != null) playEpisode(next.number) else controlsVisible = true
                 }
             }
 
@@ -1097,9 +1117,34 @@ private fun PlaybackSession(
                         onDoubleTap = { offset ->
                             if (!locked) seekBy(if (offset.x < size.width / 2f) -10_000L else 10_000L)
                         },
+                        // Hold anywhere on the picture to play at 2x; letting go returns to the chosen speed.
+                        onLongPress = {
+                            if (!locked && !inParty && exo.isPlaying && speedNow < 2f) {
+                                fastHold = true
+                                exo.setPlaybackSpeed(2f)
+                            }
+                        },
+                        onPress = {
+                            try {
+                                tryAwaitRelease()
+                            } finally {
+                                if (fastHold) {
+                                    fastHold = false
+                                    exo.setPlaybackSpeed(speedNow)
+                                }
+                            }
+                        },
                     )
                 },
         )
+
+        if (fastHold) {
+            Text(
+                "2x speed ▶▶", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 16.dp)
+                    .clip(RoundedCornerShape(16.dp)).background(Color(0x99000000)).padding(horizontal = 14.dp, vertical = 6.dp),
+            )
+        }
 
         // Skip mark: just "+10" (or "-10") on the left or right half, fading out by itself.
         Row(Modifier.fillMaxSize()) {
@@ -1304,7 +1349,7 @@ private fun PlaybackSession(
             val next = nextEpisode
             var dismissed by remember(current) { mutableStateOf(false) }
             val remaining = duration - position
-            val show = !inPip && !embedded && !locked && error == null && next != null && !dismissed && duration > 60_000L &&
+            val show = !inPip && !embedded && !locked && error == null && next != null && !dismissed && !sleepAtEnd && duration > 60_000L &&
                 position > 0 && remaining in 0..15_000L
             val posSec = position / 1000.0
             val skipShowing = skipSegments.any { posSec >= it.start - 0.5 && posSec < it.end - 1.0 }
@@ -1504,6 +1549,8 @@ private fun PlaybackSession(
                     Panel.Party -> "Watch party"
                     Panel.Members -> "In this party"
                     Panel.Chat -> "Chat & voice"
+                    Panel.Sleep -> "Sleep timer"
+                    Panel.CaptionTiming -> "Caption timing"
                 },
                 onClose = { panel = null },
                 wide = open == Panel.Episodes,
@@ -1514,6 +1561,13 @@ private fun PlaybackSession(
                             MenuRow(R.drawable.player_next, "Auto Skip Intro/Outro", if (autoSkip && !isGuest) "On" else "Off") { if (!guestBlocked()) panel = Panel.AutoSkip }
                         }
                         item { MenuRow(R.drawable.player_volume, "Audio boost", if (boostDb == 0) "Off" else "+$boostDb dB") { panel = Panel.Boost } }
+                        item {
+                            MenuRow(R.drawable.player_subtitles, "Caption timing", captionDelayLabel(captionDelay)) { panel = Panel.CaptionTiming }
+                        }
+                        if (party == null) item {
+                            MenuRow(R.drawable.player_pause, "Sleep timer",
+                                if (sleepAtEnd) "End of episode" else if (sleepMinutes == 0) "Off" else "$sleepMinutes min") { panel = Panel.Sleep }
+                        }
                     }
                     Panel.Quality -> {
                         val heights = remember(tracks) { videoHeights(tracks) }
@@ -1643,6 +1697,43 @@ private fun PlaybackSession(
                             )
                         }
                     }
+                    Panel.Sleep -> LazyColumn {
+                        items(listOf(0, 15, 30, 45, 60)) { minutes ->
+                            PanelRow(
+                                label = if (minutes == 0) "Off" else "$minutes minutes",
+                                selected = !sleepAtEnd && sleepMinutes == minutes,
+                            ) {
+                                sleepAtEnd = false
+                                sleepMinutes = minutes
+                                panel = null
+                            }
+                        }
+                        item {
+                            PanelRow(label = "End of episode", selected = sleepAtEnd) {
+                                sleepMinutes = 0
+                                sleepAtEnd = true
+                                panel = null
+                            }
+                        }
+                    }
+                    Panel.CaptionTiming -> LazyColumn {
+                        items(listOf(-2000, -1000, -500, -250, 0, 250, 500, 1000, 2000)) { ms ->
+                            PanelRow(label = captionDelayLabel(ms), selected = captionDelay == ms) {
+                                captionDelay = ms
+                                // Redraw from the current moment with the new timing.
+                                captionRenderers.delayUs = ms * 1000L
+                                exo.seekTo(exo.currentPosition)
+                                panel = null
+                            }
+                        }
+                        item {
+                            Text(
+                                "Use this when captions appear before or after the words are spoken. It resets on the next episode.",
+                                color = Color(0xFF6A6A70), fontSize = 12.sp, lineHeight = 18.sp,
+                                modifier = Modifier.padding(20.dp),
+                            )
+                        }
+                    }
                     Panel.AutoSkip -> LazyColumn {
                         items(listOf(true, false)) { on ->
                             PanelRow(label = if (on) "On" else "Off", selected = autoSkip == on) {
@@ -1695,6 +1786,13 @@ private fun PlaybackSession(
             }
         }
     }
+}
+
+/** "On time", "0.5 s later" or "1 s earlier". */
+private fun captionDelayLabel(ms: Int): String {
+    if (ms == 0) return "On time"
+    val seconds = (kotlin.math.abs(ms) / 1000f).toString().removeSuffix(".0")
+    return if (ms > 0) "$seconds s later" else "$seconds s earlier"
 }
 
 /** Distinct video heights the stream offers, tallest first. */

@@ -4,6 +4,13 @@
 - Tidier punctuation following Netflix's guides: ellipsis spacing, "?!" order and no double spaces.
 - Test build: not yet checked on a device.
 
+## [1.0.121]
+
+- Sleep timer in Player settings: stop after 15, 30, 45 or 60 minutes, or at the end of the episode.
+- Hold your finger on the video to play at 2x speed; let go to return.
+- Caption timing in Player settings: show captions earlier or later when they are out of sync.
+- Test build: not yet checked on a device.
+
 ## [1.0.120]
 
 - SAMI and MicroDVD subtitle files now load, with the same caption style as the others.
