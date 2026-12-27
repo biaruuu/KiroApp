@@ -109,6 +109,7 @@ internal object CaptionFiles {
         val text = (if (charset == Charsets.UTF_8 && '\uFFFD' in decoded)
             String(data, java.nio.charset.Charset.forName("windows-1252")) else decoded).trimStart { it == '\uFEFF' || it.isWhitespace() }
         if (text.isEmpty() || '\u0000' in text) return null
+        CaptionConvert.toVtt(text)?.let { return it.toByteArray() }
         if (text.startsWith('<')) {
             if (!xml.containsMatchIn(text)) return null
             return text.replaceFirst(Regex("""(?i)^<\?xml[^>]*\?>"""), "").trimStart().toByteArray()

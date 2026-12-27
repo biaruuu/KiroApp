@@ -166,7 +166,7 @@ class OutlinedCaptionView @JvmOverloads constructor(
         // Resolve the lines as a group so a second speaker pushes the first one up.
         for (cue in cues.asReversed()) {
             val text = clean(cue.text ?: continue)
-            if (text.isBlank()) continue
+            if (text.isBlank() || com.biaruuu.kiro.data.stream.CaptionConvert.isDrawing(text)) continue
             val widthFraction = if (cue.size in .1f..1f) minOf(.92f, cue.size) else .92f
             val w = (width * widthFraction).toInt().coerceAtLeast(1)
             val alignment = if (cue.position != Cue.DIMEN_UNSET) cue.textAlignment ?: Layout.Alignment.ALIGN_CENTER
