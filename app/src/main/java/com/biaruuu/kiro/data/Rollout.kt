@@ -29,15 +29,20 @@ object Rollout {
     }
 
     fun isAdminNow(): Boolean =
-        FirebaseAuth.getInstance().currentUser?.email.equals(Admin.EMAIL, ignoreCase = true) || prefs?.getBoolean("admin", false) == true
+        runCatching { FirebaseAuth.getInstance().currentUser?.email }.getOrNull()
+            .equals(Admin.EMAIL, ignoreCase = true) || prefs?.getBoolean("admin", false) == true
+
+    /** Null in a build made without the Firebase config, where there is nothing to ask. */
+    private fun store(): FirebaseFirestore? = runCatching { FirebaseFirestore.getInstance() }.getOrNull()
 
     /** The newest build number that is live for everyone. */
     suspend fun allowed(force: Boolean = false): Int {
         val now = System.currentTimeMillis()
         if (!force && now - at < 45_000L) return value
+        val db = store() ?: return value
         val v = withTimeoutOrNull(6_000L) {
             suspendCancellableCoroutine<Int?> { c ->
-                FirebaseFirestore.getInstance().document("config/rollout").get()
+                db.document("config/rollout").get()
                     .addOnSuccessListener { if (c.isActive) c.resume((it.getLong("code") ?: 0L).toInt()) }
                     .addOnFailureListener { if (c.isActive) c.resume(null) }
             }
@@ -66,9 +71,10 @@ object Rollout {
     suspend fun minimum(force: Boolean = false): Minimum? {
         val now = System.currentTimeMillis()
         if (!force && now - minimumAt < 45_000L) return minimumValue
+        val db = store() ?: return minimumValue
         val r = withTimeoutOrNull(6_000L) {
             suspendCancellableCoroutine<Result<Minimum?>> { c ->
-                FirebaseFirestore.getInstance().document("config/minimum").get()
+                db.document("config/minimum").get()
                     .addOnSuccessListener {
                         val code = (it.getLong("code") ?: 0L).toInt()
                         val m = if (!it.exists() || code <= 0) null
