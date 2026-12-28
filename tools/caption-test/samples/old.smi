@@ -1,0 +1,4 @@
+<SAMI><BODY>
+<SYNC Start=1000><P>Hello <i>there</i>.<br>Second line
+<SYNC Start=3000><P>&nbsp;
+</BODY></SAMI>

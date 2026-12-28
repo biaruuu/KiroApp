@@ -1,0 +1,13 @@
+[Script Info]
+PlayResX: 1280
+PlayResY: 720
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, Bold, Italic, Alignment, MarginL, MarginR, MarginV
+Style: Default,Arial,48,&H00FFFFFF,0,0,2,20,20,30
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,Right here, right now,\NI'm going to surpass my limits.
+Dialogue: 0,0:00:04.00,0:00:06.00,Default,,0,0,0,,{\an8}A sign at the top
+Dialogue: 0,0:00:07.00,0:00:08.00,Default,,0,0,0,,{\p1}m 0 0 l 100 0 100 100 0 100{\p0}

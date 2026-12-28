@@ -46,10 +46,16 @@ jobs:
             echo "GOOGLE_SERVICES_JSON secret not set: building with sign-in turned off."
           fi
 
+      - name: Check the caption converter
+        run: bash tools/caption-test/run.sh
+
       - name: Build debug APK
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: ./gradlew assembleDebug --stacktrace
+
+      - name: Test every caption format with the player's parsers
+        run: ./gradlew testDebugUnitTest --stacktrace
 
       - uses: actions/upload-artifact@v4
         with:

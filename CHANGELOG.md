@@ -4,6 +4,12 @@
 - Tidier punctuation following Netflix's guides: ellipsis spacing, "?!" order and no double spaces.
 - Test build: not yet checked on a device.
 
+## [1.0.122]
+
+- Fixed: a WebVTT caption file with a missing blank line could show a timestamp as part of the caption text.
+- Every supported caption format is now checked automatically when the app is built. The caption look is unchanged.
+- Test build: not yet checked on a device.
+
 ## [1.0.121]
 
 - Sleep timer in Player settings: stop after 15, 30, 45 or 60 minutes, or at the end of the episode.

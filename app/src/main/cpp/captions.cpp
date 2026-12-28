@@ -74,6 +74,7 @@ std::string normalize(std::string text) {
     int offset = 0;
     size_t lyricBytes = 0;
     bool timed = false;
+    bool separated = false; // a blank line since the last timestamp
     View rest = src;
     while (!rest.empty()) {
         const auto end = rest.find('\n');
@@ -117,6 +118,8 @@ std::string normalize(std::string text) {
                 if (vtt && !timed && result.size() >= 2 && result[result.size()-2] != '\n' &&
                     result.find('\n') == result.size() - 1) result += '\n';
                 if (!vtt && timed && result.size() >= 2 && result[result.size() - 2] != '\n') result += '\n';
+                if (vtt && timed && !separated) result += '\n';
+                separated = false;
                 result += stamp(from) + " --> " + stamp(to);
                 if (space != View::npos) result.append(tail.substr(space));
                 if (!vtt && rest.substr(0, 4) == "{\\an" && rest.size() >= 6 && rest[5] == '}') {
@@ -135,6 +138,7 @@ std::string normalize(std::string text) {
         // Ignore SubRip sequence numbers only when the following line is a timestamp.
         if (!vtt && number(line) >= 0 && rest.substr(0, 32).find("-->") < rest.find('\n')) continue;
         // Leave text, VTT cue identifiers, inline styling and positioning intact.
+        if (line.empty()) separated = true;
         result.append(line);
         result += '\n';
         if (result.size() > limit * 2) return {};
