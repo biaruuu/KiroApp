@@ -2,7 +2,7 @@
 
 package com.biaruuu.kiro.data.stream
 
-import android.app.Activity
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -54,6 +54,8 @@ class CaptionScreenTest {
         return found
     }
 
+    private fun progress(step: String) = android.util.Log.i("CaptionScreenTest", step)
+
     private fun sample(name: String) = instrumentation.context.assets.open(name).use { it.readBytes() }
 
     private fun srt(text: String) = "1\n00:00:01,000 --> 00:00:03,000\n$text\n".toByteArray()
@@ -79,15 +81,21 @@ class CaptionScreenTest {
         // The phone's native converter must have split the two captions that had no blank line between them.
         assertTrue(shots.getValue("vtt-missing-blank").none { "-->" in it.text.toString() })
 
-        val intent = checkNotNull(app.packageManager.getLaunchIntentForPackage(app.packageName))
-        ActivityScenario.launch<Activity>(intent).use { scenario ->
-            scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+        // Not ActivityScenario: it waits for the app to go idle, and the app's start screen keeps animating.
+        val monitor = instrumentation.addMonitor("com.biaruuu.kiro.MainActivity", null, false)
+        app.startActivity(
+            checkNotNull(app.packageManager.getLaunchIntentForPackage(app.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        val activity = checkNotNull(instrumentation.waitForMonitorWithTimeout(monitor, 60_000)) { "the app did not open" }
+        run {
+            instrumentation.runOnMainSync { activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
             SystemClock.sleep(8000) // let the start screen finish
+            progress("app open")
             lateinit var captions: OutlinedCaptionView
             var left = 0
             var width = 0
             var height = 0
-            scenario.onActivity { activity ->
+            instrumentation.runOnMainSync {
                 WindowCompat.setDecorFitsSystemWindows(activity.window, false)
                 WindowInsetsControllerCompat(activity.window, activity.window.decorView).apply {
                     systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -105,9 +113,9 @@ class CaptionScreenTest {
             }
             SystemClock.sleep(4000)
             for ((name, list) in shots) {
-                scenario.onActivity { captions.setCues(list) }
-                instrumentation.waitForIdleSync()
-                SystemClock.sleep(800)
+                progress(name)
+                instrumentation.runOnMainSync { captions.setCues(list) }
+                SystemClock.sleep(1500)
                 val shot = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
                 File(dir, "$name.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
                 left = (shot.width - width) / 2

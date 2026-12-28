@@ -15,9 +15,13 @@ fi
 adb shell pm grant com.biaruuu.kiro android.permission.POST_NOTIFICATIONS || true
 adb shell settings put secure immersive_mode_confirmations confirmed
 
-result="$(adb shell am instrument -w -e class com.biaruuu.kiro.data.stream.CaptionScreenTest \
-  com.biaruuu.kiro.test/androidx.test.runner.AndroidJUnitRunner)"
+adb logcat -c
+result="$(timeout 300 adb shell am instrument -w -e class com.biaruuu.kiro.data.stream.CaptionScreenTest \
+  com.biaruuu.kiro.test/androidx.test.runner.AndroidJUnitRunner || echo "TIMED OUT")"
 echo "$result"
+if ! grep -q "OK (1 test)" <<<"$result"; then
+  adb logcat -d -s CaptionScreenTest:I TestRunner:I AndroidRuntime:E ActivityManager:E | tail -60
+fi
 
 mkdir -p "$out"
 adb exec-out run-as com.biaruuu.kiro tar c -C files captions | tar x -C "$out" || echo "No screenshots to copy."
