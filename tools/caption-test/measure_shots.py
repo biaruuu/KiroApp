@@ -36,10 +36,29 @@ def measure(path):
     return out
 
 
+def letters(path):
+    """Left and right edge of each separate piece of white on each line, to see which letters moved."""
+    grey = Image.open(path).convert("L")
+    dark = grey.filter(ImageFilter.MinFilter(11)).load()
+    px = grey.load()
+    for n, ((top, bottom), width) in enumerate(LINES, 1):
+        cols = [x for x in range(800 - width // 2 - 8, 800 + width // 2 + 9)
+                if sum(px[x, y] > 190 and dark[x, y] < 30 for y in range(top, bottom)) > 1]
+        runs = []
+        for x in cols:
+            if runs and x == runs[-1][1] + 1:
+                runs[-1][1] = x
+            else:
+                runs.append([x, x])
+        print(f"line {n} pieces:", " ".join(f"{a}-{b}" for a, b in runs))
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "--print":
         print(measure(sys.argv[2]))
+        letters(sys.argv[2])
         sys.exit()
+    letters(f"{sys.argv[1]}/captions/asta.png")
     got = measure(f"{sys.argv[1]}/captions/asta.png")
     worst = 0
     print(f"{'measure':18}{'reference':>10}{'emulator':>10}{'off by':>8}")
