@@ -47,6 +47,9 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      - name: Install the picture library for the measurements
+        run: python3 -m pip install --quiet pillow
+
       - name: Test captions on the emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:

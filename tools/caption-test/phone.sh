@@ -25,4 +25,7 @@ fi
 
 mkdir -p "$out"
 adb exec-out run-as com.biaruuu.kiro tar c -C files captions | tar x -C "$out" || echo "No screenshots to copy."
-grep -q "OK (1 test)" <<<"$result"
+grep -q "OK (1 test)" <<<"$result" || { echo "The test on the device failed."; exit 1; }
+ls "$out/captions"
+# Size and position against the reference. Needs Pillow and the 1600x720 screen set above.
+python3 tools/caption-test/measure_shots.py "$out"
