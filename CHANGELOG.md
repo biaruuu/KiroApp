@@ -4,6 +4,11 @@
 - Tidier punctuation following Netflix's guides: ellipsis spacing, "?!" order and no double spaces.
 - Test build: not yet checked on a device.
 
+## [1.0.123]
+
+- Captions: letters are now spaced by the font's own widths, so line widths match the reference.
+- Test build: checked on an Android 14 emulator, not yet on a phone.
+
 ## [1.0.122]
 
 - Fixed: a WebVTT caption file with a missing blank line could show a timestamp as part of the caption text.

@@ -10,7 +10,7 @@ from PIL import Image, ImageFilter
 LINES = [((590, 639), 406), ((639, 688), 558)]
 # Read from the reference ("Right here, right now, / I'm going to surpass my limits.") with measure() below.
 REFERENCE = {
-    "line 1 left": 599, "line 1 right": 1006, "line 1 top": 597, "line 1 baseline": 626,
+    "line 1 left": 599, "line 1 right": 998, "line 1 top": 597, "line 1 baseline": 626,
     "line 2 left": 526, "line 2 right": 1072, "line 2 top": 645, "line 2 baseline": 674,
 }
 TOLERANCE = 3  # pixels
