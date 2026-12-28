@@ -54,8 +54,8 @@ class OutlinedCaptionView @JvmOverloads constructor(
     private var boxColor = Color.TRANSPARENT
     private var italicFace: Typeface? = null
 
-    private val fillPaint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply { color = Color.WHITE }
-    private val strokePaint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+    private val fillPaint = TextPaint(CAPTION_TEXT_FLAGS).apply { color = Color.WHITE }
+    private val strokePaint = TextPaint(CAPTION_TEXT_FLAGS).apply {
         color = Color.BLACK
         style = Paint.Style.STROKE
         strokeJoin = Paint.Join.ROUND
@@ -287,6 +287,8 @@ class OutlinedCaptionView @JvmOverloads constructor(
     }
 
     private companion object {
+        // Linear: letters are spaced by the font's own widths, not adjusted to the screen's pixel grid.
+        const val CAPTION_TEXT_FLAGS = Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG
         const val FULL_LINE = "I have to tell you something before you go"
         val ITALIC_MARKER = Regex("""(?i)</?i>|\{\\i[01]\}|[\uE000-\uE002]""")
     }
