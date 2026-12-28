@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Shows every caption format on a connected Android phone or emulator and copies screenshots to $1.
+# It installs a debug build, so a device that has the released Kiro installed will refuse it.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+out="${1:-caption-shots}"
+
+if [ "$(adb shell getprop ro.boot.qemu | tr -d '\r')" = 1 ]; then
+  # Emulator only: the same 1600x720 screen as the reference screenshots.
+  adb shell wm size 720x1600
+  adb shell wm density 320
+fi
+
+./gradlew installDebug installDebugAndroidTest
+adb shell pm grant com.biaruuu.kiro android.permission.POST_NOTIFICATIONS || true
+adb shell settings put secure immersive_mode_confirmations confirmed
+
+result="$(adb shell am instrument -w -e class com.biaruuu.kiro.data.stream.CaptionScreenTest \
+  com.biaruuu.kiro.test/androidx.test.runner.AndroidJUnitRunner)"
+echo "$result"
+
+mkdir -p "$out"
+adb exec-out run-as com.biaruuu.kiro tar c -C files captions | tar x -C "$out" || echo "No screenshots to copy."
+grep -q "OK (1 test)" <<<"$result"

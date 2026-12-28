@@ -1,0 +1,63 @@
+name: Caption test on an Android emulator
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/caption-phone-test.yml"
+      - "tools/caption-test/**"
+      - "app/src/androidTest/**"
+      - "app/src/main/cpp/**"
+      - "app/src/main/java/com/biaruuu/kiro/data/stream/Caption*"
+      - "app/src/main/java/com/biaruuu/kiro/ui/player/OutlinedCaptionView.kt"
+      - "app/src/main/java/com/biaruuu/kiro/ui/player/SubtitleStyle.kt"
+
+permissions:
+  contents: read
+
+jobs:
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
+
+      - name: Build Rust core
+        run: bash scripts/build-rust.sh
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Allow the emulator to use hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Test captions on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          disable-animations: true
+          script: bash tools/caption-test/phone.sh caption-shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: caption-shots
+          path: caption-shots/
