@@ -49,7 +49,7 @@ object CardLangs {
         if (status == "NOT_YET_RELEASED") return Marks(enAudio = false, enSubs = false)
         val malId = mal[id] ?: AnimeCache.malId(id)
         val list = dubs
-        if (list == null || System.currentTimeMillis() - dubsAt > AniZip.DUBS_FRESH_MS || (malId <= 0 && id !in mal)) want(id)
+        if (list == null || System.currentTimeMillis() - dubsAt > AniZip.DUBS_FRESH_MS || (malId <= 0 && !mal.containsKey(id))) want(id)
         val dubbed = (ReleaseTimes.released(id, ReleaseTimes.DUB) ?: 0) > 0 || ReleaseTimes.allDubbed(id) ||
             LangFacts.sawEnglishAudio(id) || (malId > 0 && list != null && list.of(malId) != AniZip.Dub.NONE)
         return Marks(enAudio = dubbed, enSubs = true)
@@ -58,7 +58,7 @@ object CardLangs {
     private fun want(id: Int) {
         synchronized(queued) {
             if (id <= 0 || app == null) return
-            if (AnimeCache.malId(id) <= 0 && id !in mal && id !in asked) queued.add(id)
+            if (AnimeCache.malId(id) <= 0 && !mal.containsKey(id) && id !in asked) queued.add(id)
             if (working) return
             working = true
         }

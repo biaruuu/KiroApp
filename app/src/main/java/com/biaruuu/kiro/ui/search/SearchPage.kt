@@ -500,7 +500,7 @@ private fun EpisodeRow(h: EpisodeHit, actions: CardActions, look: RowLook, onPla
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("E${h.episode.number}", color = ListMuted, fontFamily = CrBody, fontWeight = FontWeight.Normal, fontSize = look.tagSp, maxLines = 1)
                     Spacer(Modifier.width(10.dp))
-                    Chips(look.chipSp, a.id in actions.dubIds)
+                    Chips(look.chipSp, a.id in actions.dubIds, a)
                 }
             }
         }
