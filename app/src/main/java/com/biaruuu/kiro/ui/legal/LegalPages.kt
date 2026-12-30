@@ -51,7 +51,7 @@ private val PrivacySections = listOf(
     "9. Security" to "Data is sent over encrypted connections and protected by Firebase security rules. No method is perfectly secure, so please use a strong, unique password.",
     "10. Children" to "Kiro is not meant for children under 13, and we do not knowingly collect their information. If you believe a child has made an account, contact us and we will remove it.",
     "11. Changes" to "If this policy changes, the date above will change too. Please check back from time to time.",
-    "12. Data credits" to "Show details come from AniList (anilist.co). Artwork and ratings come from TMDB; this product uses the TMDB API but is not endorsed or certified by TMDB. Release times come from AnimeSchedule.net.",
+    "12. Data credits" to "Show details come from AniList (anilist.co). Artwork and ratings come from TMDB; this product uses the TMDB API but is not endorsed or certified by TMDB. Release times come from AnimeSchedule.net. Episode lists come from ani.zip (api.ani.zip). Dub data © MyDubList - https://mydublist.com - CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); the app only reads which shows have an English dub.",
 )
 
 /** A scrolling legal page: a short intro, then numbered sections. */

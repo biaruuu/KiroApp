@@ -89,6 +89,36 @@ class DetailViewModel(private val animeId: Int) : ViewModel() {
     private var jikan: List<String> = emptyList()
     private var mal: List<EpisodeInfo> = cachedDetail?.let { AniListRepository.cachedEpisodes(it.malId) }.orEmpty()
     private var tmdbEps: List<EpisodeInfo> = AniListRepository.cachedTmdbEpisodes(animeId).orEmpty()
+    private var zip: List<EpisodeInfo> = emptyList()
+    private var zipReady = CompletableDeferred<Unit>()
+
+    /**
+     * ani.zip is the main source for the episode list and needs only the anime's id, so it runs beside the
+     * details request and can fill the list even when that one fails.
+     */
+    private fun loadAniZip() {
+        val ready = CompletableDeferred<Unit>().also { zipReady = it }
+        viewModelScope.launch {
+            try {
+                zip = com.biaruuu.kiro.data.AniZip.load(animeId)?.info().orEmpty()
+                if (zip.isEmpty()) return@launch
+                val detail = _state.value.detail
+                if (detail != null) {
+                    publishEpisodes(detail)
+                } else {
+                    val base = _state.value.base ?: withContext(Dispatchers.IO) {
+                        runCatching { com.biaruuu.kiro.data.Catalog.byIds(listOf(animeId))[animeId] }.getOrNull()
+                    }
+                    _state.update {
+                        if (it.detail != null) it
+                        else it.copy(base = it.base ?: base, episodes = releasedEpisodes(zip, 0, base?.status))
+                    }
+                }
+            } finally {
+                ready.complete(Unit)
+            }
+        }
+    }
 
     init {
         publishTrailers()
@@ -107,7 +137,7 @@ class DetailViewModel(private val animeId: Int) : ViewModel() {
      */
     private fun publishEpisodes(detail: AnimeDetail) {
         mergeJob?.cancel()
-        if (mal.isEmpty() && tmdbEps.isEmpty()) {
+        if (zip.isEmpty() && mal.isEmpty() && tmdbEps.isEmpty()) {
             _state.update { it.copy(episodes = detail.episodes) }
             return
         }
@@ -126,24 +156,26 @@ class DetailViewModel(private val animeId: Int) : ViewModel() {
         val malBy = mal.associateBy { it.number }
         val tmdbBy = tmdbEps.associateBy { it.number }
         val baseBy = base.associateBy { it.number }
-        val numbers = (base.map { it.number } + mal.map { it.number } + tmdbEps.map { it.number })
+        val zipBy = zip.associateBy { it.number }
+        val numbers = (zip.map { it.number } + base.map { it.number } + mal.map { it.number } + tmdbEps.map { it.number })
             .distinct().filter { n ->
                 n > 0 && (detail.anime.episodes <= 0 || n <= detail.anime.episodes) &&
                     (n in baseBy || detail.anime.status == "FINISHED" ||
-                        (detail.nextEpisode > n) || (tmdbBy[n]?.airDate ?: malBy[n]?.airDate) != null)
+                        (detail.nextEpisode > n) || (zipBy[n]?.airDate ?: tmdbBy[n]?.airDate ?: malBy[n]?.airDate) != null)
             }.sorted()
-        // TMDB first (names, plot, stills, runtime), then MyAnimeList, then AniList.
+        // ani.zip first; TMDB, MyAnimeList and AniList fill what it lacks. TMDB's season numbers stay for playback.
         val merged = numbers.map { n ->
+            val z = zipBy[n]
             val t = tmdbBy[n]
             val m = malBy[n]
             val a = baseBy[n]
             EpisodeInfo(
                 n,
-                t?.title ?: m?.title ?: a?.title,
-                t?.thumbnailUrl ?: a?.thumbnailUrl ?: m?.thumbnailUrl,
-                t?.durationMinutes?.takeIf { it > 0 } ?: detail.durationMinutes,
-                a?.airDate ?: t?.airDate ?: m?.airDate,
-                t?.overview, t?.providerSeason ?: 0, t?.providerEpisodeId ?: 0, t?.providerNumber ?: n,
+                z?.title ?: t?.title ?: m?.title ?: a?.title,
+                z?.thumbnailUrl ?: t?.thumbnailUrl ?: a?.thumbnailUrl ?: m?.thumbnailUrl,
+                z?.durationMinutes?.takeIf { it > 0 } ?: t?.durationMinutes?.takeIf { it > 0 } ?: detail.durationMinutes,
+                z?.airDate ?: a?.airDate ?: t?.airDate ?: m?.airDate,
+                z?.overview ?: t?.overview, t?.providerSeason ?: 0, t?.providerEpisodeId ?: 0, t?.providerNumber ?: n,
             )
         }
         return releasedEpisodes(merged, detail.nextEpisode, detail.anime.status)
@@ -171,6 +203,9 @@ class DetailViewModel(private val animeId: Int) : ViewModel() {
         if (mal.isNotEmpty()) return
         namesJob = viewModelScope.launch {
             try {
+                // MyAnimeList is only the backup for when ani.zip has nothing.
+                zipReady.await()
+                if (zip.isNotEmpty()) return@launch
                 AniListRepository.episodeUpdates(malId).collect { names ->
                     mal = names
                     _state.value.detail?.takeIf { it.malId == malId }?.let(::publishEpisodes)
@@ -235,6 +270,7 @@ class DetailViewModel(private val animeId: Int) : ViewModel() {
         _state.update { it.copy(loading = it.detail == null, error = null) }
         val baseReady = CompletableDeferred<Anime?>()
         _state.value.base?.let { baseReady.complete(it) }
+        loadAniZip()
 
         viewModelScope.launch {
             try {

@@ -183,7 +183,8 @@ fun DetailScreen(
             CrunchyrollType {
                 Box(modifier = modifier.fillMaxSize().background(Bg)) {
                     when {
-                        state.detail == null && state.error != null -> {
+                        // With ani.zip's episodes and a known title the page still works while AniList is unavailable.
+                        state.detail == null && state.error != null && (state.base == null || state.episodes.isEmpty()) -> {
                             Box(Modifier.statusBarsPadding()) { ErrorState(state.error!!, onRetry = vm::load) }
                             BackButton(onBack)
                         }
@@ -617,6 +618,16 @@ private fun DetailContent(
                             Spacer(Modifier.width(16.dp))
                             GenreBlock(genres, Modifier.weight(1f))
                         }
+                    }
+                    val countsVersion by com.biaruuu.kiro.data.AniZip.version.collectAsStateWithLifecycle()
+                    val counts = remember(anime.id, countsVersion, releases) { LangFacts.counts(anime.id) }
+                    val countLine = listOfNotNull(
+                        counts.sub.takeIf { it > 0 }?.let { "Sub: $it" },
+                        counts.dub?.takeIf { it > 0 }?.let { "Dub: $it" } ?: "Dub".takeIf { counts.partDub },
+                    ).joinToString("  •  ")
+                    if (countLine.isNotEmpty()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(countLine, color = GenreText, fontFamily = CrBody, fontSize = 13.sp, maxLines = 1)
                     }
                     val rate = ratingLabel(anime.averageScore, detail?.ratingCount ?: 0)
                     if (rate != null) {

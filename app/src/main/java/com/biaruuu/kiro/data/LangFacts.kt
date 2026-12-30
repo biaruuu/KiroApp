@@ -52,6 +52,7 @@ object LangFacts {
 
     fun warm(context: Context) {
         val app = context.applicationContext
+        AniZip.warm(app)
         ioScope.launch { load(app) }
     }
 
@@ -96,28 +97,46 @@ object LangFacts {
         val sub = ReleaseTimes.released(id, ReleaseTimes.SUB)
         val dub = ReleaseTimes.released(id, ReleaseTimes.DUB)
         return count to EpFact(
-            enAudio = dub?.let { it > 0 } ?: (facts.enAudio || ReleaseTimes.allDubbed(id)),
-            enSubs = sub?.let { it > 0 } ?: (facts.enSubs || ReleaseTimes.allSubbed(id)),
+            enAudio = dub?.let { it > 0 } ?: (facts.enAudio || ReleaseTimes.allDubbed(id) || (AniZip.dubbed(id) ?: 0) > 0),
+            enSubs = sub?.let { it > 0 } ?: (facts.enSubs || ReleaseTimes.allSubbed(id) || AniZip.aired(id) > 0),
             ja = facts.ja || (sub ?: 0) > 0,
         )
     }
 
-    /** AnimeSchedule's release times decide English audio and captions; stream lookups fill in the rest. */
+    /**
+     * AnimeSchedule's release times decide English audio and captions. Where it says nothing, aired episodes
+     * (ani.zip) count as captioned and full dubs (MyDubList) as dubbed; stream lookups fill in the rest.
+     */
     private fun shown(id: Int, episode: Int, found: EpFact?): EpFact? {
         val sub = ReleaseTimes.released(id, ReleaseTimes.SUB)
         val dub = ReleaseTimes.released(id, ReleaseTimes.DUB)
         val subbed = ReleaseTimes.allSubbed(id)
         val dubbed = ReleaseTimes.allDubbed(id)
-        if (sub == null && dub == null && !subbed && !dubbed) return found
+        val aired = AniZip.aired(id)
+        val full = AniZip.dubbed(id) ?: 0
+        if (sub == null && dub == null && !subbed && !dubbed && aired == 0 && full == 0) return found
         val base = found ?: none
         return EpFact(
-            enAudio = dub?.let { episode <= it } ?: (base.enAudio || dubbed),
-            enSubs = sub?.let { episode <= it } ?: (base.enSubs || subbed),
+            enAudio = dub?.let { episode <= it } ?: (base.enAudio || dubbed || episode <= full),
+            enSubs = sub?.let { episode <= it } ?: (base.enSubs || subbed || episode <= aired),
             ja = base.ja || (sub?.let { episode <= it } ?: subbed),
         )
     }
 
+    /** Episode counts for a title. [dub] is null when no source knows the number; [partDub] then says one exists. */
+    data class Counts(val sub: Int, val dub: Int?, val partDub: Boolean)
+
+    fun counts(id: Int): Counts {
+        val dub = ReleaseTimes.released(id, ReleaseTimes.DUB) ?: AniZip.dubbed(id)
+        return Counts(
+            sub = ReleaseTimes.released(id, ReleaseTimes.SUB) ?: AniZip.aired(id),
+            dub = dub,
+            partDub = dub == null && AniZip.dubKind(id).let { it == AniZip.Dub.SOME || it == AniZip.Dub.ALL },
+        )
+    }
+
     private fun askSchedule(id: Int) {
+        AniZip.want(id) { releasesChanged(setOf(id)) }
         if (ReleaseTimes.released(id, ReleaseTimes.SUB) == null || ReleaseTimes.released(id, ReleaseTimes.DUB) == null) {
             ReleaseTimes.want(id)
         }
@@ -226,6 +245,11 @@ object LangFacts {
         if (ReleaseTimes.released(request.animeId, ReleaseTimes.SUB) != null ||
             ReleaseTimes.released(request.animeId, ReleaseTimes.DUB) != null ||
             (ReleaseTimes.allSubbed(request.animeId) && ReleaseTimes.allDubbed(request.animeId))) return@withContext
+        // A long-finished show that is fully dubbed or not dubbed at all needs no stream lookup either.
+        if (AniZip.load(request.animeId) != null) {
+            releasesChanged(setOf(request.animeId))
+            if (AniZip.dubbed(request.animeId) != null) return@withContext
+        }
         // Marks other phones already shared arrive first (at most 2.5 s), so most episodes need no stream lookup.
         SharedLangs.ensureLoaded(app, request.animeId)
         val k = request.animeId to request.episode

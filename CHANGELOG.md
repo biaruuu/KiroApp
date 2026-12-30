@@ -4,6 +4,14 @@
 - Tidier punctuation following Netflix's guides: ellipsis spacing, "?!" order and no double spaces.
 - Test build: not yet checked on a device.
 
+## [1.0.124]
+
+- Episode lists now load from ani.zip first, with the old sources as backup.
+- Anime pages show sub and dub episode counts. Sub counts aired episodes; a dub number appears only when it is known.
+- Finished shows that are fully dubbed, or not dubbed, no longer need a stream check for their marks.
+- An anime page can still show its episodes while the details service is busy.
+- Test build: not yet checked on a device.
+
 ## [1.0.123]
 
 - Captions: letters are now spaced by the font's own widths, so line widths match the reference.
