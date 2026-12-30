@@ -4,6 +4,13 @@
 - Tidier punctuation following Netflix's guides: ellipsis spacing, "?!" order and no double spaces.
 - Test build: not yet checked on a device.
 
+## [1.0.126]
+
+- Removed the sub and dub count line from anime pages.
+- The EN audio mark on anime cards now shows only when a dub is known, instead of on every title. Unreleased titles show no marks.
+- Sub and dub marks refresh while the app is open.
+- Test build: not yet checked on a device.
+
 ## [1.0.125]
 
 - Fixed: episode counts no longer go past a title's real number of episodes (a film could show 10).

@@ -422,7 +422,7 @@ private fun ResultRow(a: Anime, actions: CardActions, look: RowLook, onOpen: () 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(if (a.format == "MOVIE") "Movie" else "Series", color = HistoryTeal, fontFamily = CrBody, fontWeight = FontWeight.Normal, fontSize = look.tagSp, maxLines = 1)
                     Spacer(Modifier.width(10.dp))
-                    Chips(look.chipSp, dubbed)
+                    Chips(look.chipSp, dubbed, a)
                 }
             }
         }
@@ -436,10 +436,11 @@ private fun LineBox(height: Dp, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Chips(chipSp: TextUnit, dubbed: Boolean) {
+private fun Chips(chipSp: TextUnit, dubbed: Boolean, anime: Anime) {
+    val marks = com.biaruuu.kiro.ui.components.rememberCardMarks(anime)
     Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
-        LangChip("EN", R.drawable.ic_mic_outline, chipSp, 16.dp, 10.dp)
-        LangChip("EN", R.drawable.ic_subtitles, chipSp, 17.dp, 14.dp)
+        if (marks.enAudio) LangChip("EN", R.drawable.ic_mic_outline, chipSp, 16.dp, 10.dp)
+        if (marks.enSubs) LangChip("EN", R.drawable.ic_subtitles, chipSp, 17.dp, 14.dp)
         if (dubbed) LangChip("FIL", R.drawable.ic_mic_outline, chipSp, 16.dp, 10.dp)
     }
 }

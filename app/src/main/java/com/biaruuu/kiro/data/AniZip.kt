@@ -30,6 +30,11 @@ import org.json.JSONObject
 object AniZip {
     private const val DAY = 86_400L
     private const val SETTLED_DAYS = 90L
+    /** How old an answer may get before it is asked again. */
+    const val DUBS_FRESH_MS = 6 * 3_600_000L
+    private const val AIRING_FRESH_MS = 30 * 60_000L
+    private const val SETTLED_FRESH_MS = 7 * DAY * 1000
+    private const val LOOK_AGAIN_MS = 10 * 60_000L
     private const val DUBS = "https://raw.githubusercontent.com/Joelis57/MyDubList/main/dubs/"
 
     data class Episode(
@@ -66,15 +71,14 @@ object AniZip {
 
     private val shows = ConcurrentHashMap<Int, Show>()
     private val dubs = ConcurrentHashMap<Int, Dub>()
-    private val wanted: MutableSet<Int> = ConcurrentHashMap.newKeySet()
-    private val versionState = MutableStateFlow(0)
-    /** Changes whenever another title's counts arrive. */
-    val version: StateFlow<Int> = versionState
+    private val loadedAt = ConcurrentHashMap<Int, Long>()
+    private val wanted = ConcurrentHashMap<Int, Long>()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val gate = Semaphore(3)
     private val dubLock = Mutex()
     private var dubList: DubList? = null
+    private var dubListAt = 0L
     private var dubRetryAt = 0L
     @Volatile private var dir: File? = null
 
@@ -83,8 +87,6 @@ object AniZip {
     }
 
     fun aired(id: Int): Int = shows[id]?.aired(now()) ?: 0
-
-    fun dubKind(id: Int): Dub? = dubs[id]
 
     /** Dubbed episodes when certain: all aired ones, or 0 for a show with no English dub. Null when unsure. */
     fun dubbed(id: Int): Int? {
@@ -96,9 +98,11 @@ object AniZip {
         }
     }
 
-    /** Looks a title up in the background, once, then calls [done]. */
+    /** Looks a title up in the background, at most every ten minutes, then calls [done]. */
     fun want(id: Int, done: () -> Unit) {
-        if (id <= 0 || dir == null || !wanted.add(id)) return
+        val now = System.currentTimeMillis()
+        if (id <= 0 || dir == null || now - (wanted[id] ?: 0L) < LOOK_AGAIN_MS) return
+        wanted[id] = now
         scope.launch {
             if (load(id) == null) wanted.remove(id) else done()
         }
@@ -107,10 +111,13 @@ object AniZip {
     /** The show from memory, disk or ani.zip; null when it can't be had. Never throws for a network problem. */
     suspend fun load(id: Int): Show? = withContext(Dispatchers.IO) {
         if (id <= 0) return@withContext null
-        val show = shows[id] ?: gate.withPermit { shows[id] ?: fetch(id) } ?: return@withContext null
-        shows[id] = show
+        fun current() = shows[id]?.takeIf {
+            System.currentTimeMillis() - (loadedAt[id] ?: 0L) < (if (it.settled(now())) SETTLED_FRESH_MS else AIRING_FRESH_MS)
+        }
+        val show = current() ?: gate.withPermit {
+            current() ?: fetch(id)?.also { shows[id] = it; loadedAt[id] = System.currentTimeMillis() }
+        } ?: return@withContext null
         if (show.malId > 0) dubList()?.let { dubs[id] = it.of(show.malId) }
-        versionState.value++
         show
     }
 
@@ -122,7 +129,7 @@ object AniZip {
             null
         }
         val age = System.currentTimeMillis() - (file?.lastModified() ?: 0L)
-        if (saved != null && age < (if (saved.settled(now())) 7 * DAY else DAY / 4) * 1000) return saved
+        if (saved != null && age < (if (saved.settled(now())) SETTLED_FRESH_MS else AIRING_FRESH_MS)) return saved
         return try {
             val show = parse(id, JSONObject(get("https://api.ani.zip/mappings?anilist_id=$id")))
             if (show.episodes.isEmpty()) return saved
@@ -135,13 +142,13 @@ object AniZip {
         }
     }
 
-    private suspend fun dubList(): DubList? = dubLock.withLock {
-        dubList?.let { return it }
-        if (System.currentTimeMillis() < dubRetryAt) return null
+    internal suspend fun dubList(): DubList? = dubLock.withLock {
+        dubList?.takeIf { System.currentTimeMillis() - dubListAt < DUBS_FRESH_MS }?.let { return it }
+        if (System.currentTimeMillis() < dubRetryAt) return dubList
         val files = listOf("confidence/normal/dubbed_english.json" to "dubs.json", "counts/dubbed_english.json" to "dub_counts.json")
         val texts = files.map { (path, name) ->
             val file = dir?.let { File(it, name) }
-            val fresh = file != null && file.isFile && System.currentTimeMillis() - file.lastModified() < 7 * DAY * 1000
+            val fresh = file != null && file.isFile && System.currentTimeMillis() - file.lastModified() < DUBS_FRESH_MS
             val saved = file?.takeIf { it.isFile }?.readText()
             if (fresh) saved else try {
                 get(DUBS + path).also { file?.writeText(it) }
@@ -154,9 +161,13 @@ object AniZip {
         } catch (_: org.json.JSONException) {
             null
         }
-        if (list == null) dubRetryAt = System.currentTimeMillis() + 60_000L
-        dubList = list
-        list
+        if (list == null) {
+            dubRetryAt = System.currentTimeMillis() + 60_000L
+        } else {
+            dubList = list
+            dubListAt = System.currentTimeMillis()
+        }
+        dubList
     }
 
     private fun get(url: String): String =

@@ -259,7 +259,7 @@ private fun PhoneHeroPage(
             Spacer(Modifier.height(29.dp))
             Row(Modifier.fillMaxWidth().height(18.dp), verticalAlignment = Alignment.CenterVertically) {
                 ageLabel(tmdb)?.let { AgeTile(it, minWidth = 32.dp); Spacer(Modifier.width(8.dp)) }
-                AudioSubLine(dubbed, color = Color(0xFFDADADA), size = 12, iconSize = 16, gap = 6, shadow = SoftShadow)
+                AudioSubLine(dubbed, color = Color(0xFFDADADA), size = 12, iconSize = 16, gap = 6, shadow = SoftShadow, anime = anime)
                 if (genres.isNotEmpty()) {
                     Spacer(Modifier.width(10.dp))
                     Text(genres, Modifier.weight(1f), color = Color(0xFFDADADA), fontFamily = CrBody,

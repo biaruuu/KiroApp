@@ -59,10 +59,18 @@ fun ageLabel(meta: TmdbMeta?): String? {
     return if (rating.equals("TV-14", true)) "14+" else rating
 }
 
+/** The EN marks of one card; redraws when more is known. */
+@Composable
+fun rememberCardMarks(anime: Anime): com.biaruuu.kiro.data.CardLangs.Marks {
+    val version by com.biaruuu.kiro.data.CardLangs.version.collectAsStateWithLifecycle()
+    val releases by com.biaruuu.kiro.data.ReleaseTimes.board.collectAsStateWithLifecycle()
+    return remember(anime.id, anime.status, version, releases) { com.biaruuu.kiro.data.CardLangs.marks(anime.id, anime.status) }
+}
+
 /**
- * Crunchyroll-style language line: English audio and English subtitles on every title (a default, since AniList
- * and TMDB do not publish languages), plus a Filipino audio chip when the title is in the Filipino dub library.
- * Episode rows pass [enAudio] / [enSubs] from what their streams really offer, and [dim] while that is unchecked.
+ * Crunchyroll-style language line: English audio, English subtitles, and a Filipino audio chip when the title is
+ * in the Filipino dub library. Cards pass [anime] (see CardLangs). Episode rows pass [enAudio] / [enSubs] from what
+ * is known about that episode, and [dim] while that is unchecked.
  */
 @Composable
 fun AudioSubLine(
@@ -76,16 +84,21 @@ fun AudioSubLine(
     enAudio: Boolean = true,
     enSubs: Boolean = true,
     dim: Boolean = false,
+    anime: Anime? = null,
 ) {
-    if (!dubbed && !enAudio && !enSubs) return
+    // A card passes its anime, and the marks come from what is known about it.
+    val marks = anime?.let { rememberCardMarks(it) }
+    val english = marks?.enAudio ?: enAudio
+    val captions = marks?.enSubs ?: enSubs
+    if (!dubbed && !english && !captions) return
     val tint = if (dim) color.copy(alpha = color.alpha * 0.6f) else color
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         var first = true
-        if (enAudio) {
+        if (english) {
             first = false
             LangChip("EN", R.drawable.ic_mic_outline, tint, size, iconSize, shadow)
         }
-        if (enSubs) {
+        if (captions) {
             if (!first) Spacer(Modifier.width(gap.dp))
             first = false
             LangChip("EN", R.drawable.ic_subtitles, tint, size, iconSize + 1, shadow)
@@ -206,7 +219,7 @@ fun CrPosterCard(
             onTextLayout = { if (it.hasVisualOverflow && titleSize > 12f) titleSize -= 0.5f },
         )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-            AudioSubLine(dubbed, Modifier.weight(1f))
+            AudioSubLine(dubbed, Modifier.weight(1f), anime = anime)
             Box {
                 Icon(
                     painterResource(R.drawable.fluent_more_vertical_regular), contentDescription = "More",

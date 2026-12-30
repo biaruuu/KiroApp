@@ -26,7 +26,7 @@ object ReleaseTimes {
     const val DUB = 2
     private const val PREFS = "release_times"
     private const val KEY = "board"
-    private const val FRESH_MS = 15 * 60_000L
+    private const val FRESH_MS = 5 * 60_000L
     private const val RETRY_MS = 60_000L
 
     /** [at] is epoch seconds; 0 means delayed with no new date. */

@@ -213,7 +213,7 @@ internal fun PosterRow(
             if (dubbed != null) {
                 Spacer(Modifier.height(0.5.dp))
                 Box(Modifier.height(22.dp), contentAlignment = Alignment.CenterStart) {
-                    com.biaruuu.kiro.ui.components.AudioSubLine(dubbed = dubbed, color = ListChip, size = 12, iconSize = 15, gap = 8)
+                    com.biaruuu.kiro.ui.components.AudioSubLine(dubbed = dubbed, color = ListChip, size = 12, iconSize = 15, gap = 8, anime = art)
                 }
             }
         }

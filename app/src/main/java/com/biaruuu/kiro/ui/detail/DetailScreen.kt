@@ -348,7 +348,14 @@ private fun DetailContent(
         WatchHistory.all(context).filter { it.animeId == anime.id && it.canResume() && it.episode !in watchedEps }
     }
     val releases by com.biaruuu.kiro.data.ReleaseTimes.board.collectAsStateWithLifecycle()
-    LaunchedEffect(anime.id) { com.biaruuu.kiro.data.ReleaseTimes.ensure(context) }
+    LaunchedEffect(anime.id) {
+        // Kept current while the page is open; ensure() itself only asks the server every five minutes.
+        while (true) {
+            com.biaruuu.kiro.data.ReleaseTimes.ensure(context)
+            com.biaruuu.kiro.data.AniZip.want(anime.id) { LangFacts.releasesChanged(setOf(anime.id)) }
+            delay(60_000L)
+        }
+    }
     // The first episode not yet out with English subs, when the schedule knows; else AniList's next one.
     val upcomingNumber = remember(releases, anime.id, detail) {
         val times = com.biaruuu.kiro.data.ReleaseTimes
@@ -618,18 +625,6 @@ private fun DetailContent(
                             Spacer(Modifier.width(16.dp))
                             GenreBlock(genres, Modifier.weight(1f))
                         }
-                    }
-                    val countsVersion by com.biaruuu.kiro.data.AniZip.version.collectAsStateWithLifecycle()
-                    val counts = remember(anime.id, countsVersion, releases) { LangFacts.counts(anime.id) }
-                    // ani.zip can list extras (a film with ten parts), so never count past the known number of episodes.
-                    val limit = anime.episodes.takeIf { it > 0 } ?: Int.MAX_VALUE
-                    val countLine = listOfNotNull(
-                        counts.sub.takeIf { it > 0 }?.let { "Sub: ${minOf(it, limit)}" },
-                        counts.dub?.takeIf { it > 0 }?.let { "Dub: ${minOf(it, limit)}" } ?: "Dub".takeIf { counts.partDub },
-                    ).joinToString("  •  ")
-                    if (countLine.isNotEmpty()) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(countLine, color = GenreText, fontFamily = CrBody, fontSize = 13.sp, maxLines = 1)
                     }
                     val rate = ratingLabel(anime.averageScore, detail?.ratingCount ?: 0)
                     if (rate != null) {

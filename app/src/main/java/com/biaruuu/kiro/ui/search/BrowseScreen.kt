@@ -633,8 +633,9 @@ internal fun BrowseCard(
         Box(Modifier.fillMaxWidth().height(40.dp)) {
             Row(Modifier.align(Alignment.CenterStart).padding(end = 30.dp), horizontalArrangement = Arrangement.spacedBy(9.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                LangChip("EN", R.drawable.ic_mic_outline, chipSp, 16.dp, 10.dp)
-                LangChip("EN", R.drawable.ic_subtitles, chipSp, 17.dp, 14.dp)
+                val marks = com.biaruuu.kiro.ui.components.rememberCardMarks(a)
+                if (marks.enAudio) LangChip("EN", R.drawable.ic_mic_outline, chipSp, 16.dp, 10.dp)
+                if (marks.enSubs) LangChip("EN", R.drawable.ic_subtitles, chipSp, 17.dp, 14.dp)
                 if (dubbed) LangChip("FIL", R.drawable.ic_mic_outline, chipSp, 16.dp, 10.dp)
             }
             Box(Modifier.align(Alignment.CenterEnd).offset(x = MoreOffsetX, y = 3.75.dp).requiredSize(40.dp)

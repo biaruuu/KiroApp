@@ -51,6 +51,15 @@ object AniListExtra {
         }
     }
 
+    /** MyAnimeList ids for up to 50 AniList ids; null when AniList can't be asked right now. */
+    fun malIds(ids: List<Int>): Map<Int, Int>? {
+        val q = "query(\$i:[Int]){Page(perPage:50){media(id_in:\$i){id idMal}}}"
+        val data = post(q, JSONObject().put("i", JSONArray(ids)), AniListGate.Priority.BACKGROUND) ?: return null
+        val media = data.optJSONObject("Page")?.optJSONArray("media") ?: return null
+        return (0 until media.length()).mapNotNull { media.optJSONObject(it) }
+            .associate { it.optInt("id") to (if (it.isNull("idMal")) 0 else it.optInt("idMal")) }
+    }
+
     private fun str(o: JSONObject?, k: String): String? = if (o == null || o.isNull(k)) null else o.optString(k)
 
     fun parse(o: JSONObject): Anime {

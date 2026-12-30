@@ -53,6 +53,14 @@ object LangFacts {
     fun warm(context: Context) {
         val app = context.applicationContext
         AniZip.warm(app)
+        CardLangs.warm(app)
+        // Episodes come out while the app is open: work the marks out again every minute.
+        ioScope.launch {
+            while (true) {
+                delay(60_000L)
+                releasesChanged()
+            }
+        }
         ioScope.launch { load(app) }
     }
 
@@ -123,17 +131,9 @@ object LangFacts {
         )
     }
 
-    /** Episode counts for a title. [dub] is null when no source knows the number; [partDub] then says one exists. */
-    data class Counts(val sub: Int, val dub: Int?, val partDub: Boolean)
-
-    fun counts(id: Int): Counts {
-        val dub = ReleaseTimes.released(id, ReleaseTimes.DUB) ?: AniZip.dubbed(id)
-        return Counts(
-            sub = ReleaseTimes.released(id, ReleaseTimes.SUB) ?: AniZip.aired(id),
-            dub = dub,
-            partDub = dub == null && AniZip.dubKind(id).let { it == AniZip.Dub.SOME || it == AniZip.Dub.ALL },
-        )
-    }
+    /** Whether an earlier stream check found English audio, without asking anything new. */
+    @Synchronized
+    fun sawEnglishAudio(id: Int): Boolean = entries[id]?.values?.any { it.fact.enAudio } == true
 
     private fun askSchedule(id: Int) {
         AniZip.want(id) { releasesChanged(setOf(id)) }
