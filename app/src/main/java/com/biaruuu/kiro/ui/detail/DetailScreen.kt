@@ -621,9 +621,11 @@ private fun DetailContent(
                     }
                     val countsVersion by com.biaruuu.kiro.data.AniZip.version.collectAsStateWithLifecycle()
                     val counts = remember(anime.id, countsVersion, releases) { LangFacts.counts(anime.id) }
+                    // ani.zip can list extras (a film with ten parts), so never count past the known number of episodes.
+                    val limit = anime.episodes.takeIf { it > 0 } ?: Int.MAX_VALUE
                     val countLine = listOfNotNull(
-                        counts.sub.takeIf { it > 0 }?.let { "Sub: $it" },
-                        counts.dub?.takeIf { it > 0 }?.let { "Dub: $it" } ?: "Dub".takeIf { counts.partDub },
+                        counts.sub.takeIf { it > 0 }?.let { "Sub: ${minOf(it, limit)}" },
+                        counts.dub?.takeIf { it > 0 }?.let { "Dub: ${minOf(it, limit)}" } ?: "Dub".takeIf { counts.partDub },
                     ).joinToString("  •  ")
                     if (countLine.isNotEmpty()) {
                         Spacer(Modifier.height(6.dp))

@@ -111,7 +111,11 @@ class DetailViewModel(private val animeId: Int) : ViewModel() {
                     }
                     _state.update {
                         if (it.detail != null) it
-                        else it.copy(base = it.base ?: base, episodes = releasedEpisodes(zip, 0, base?.status))
+                        else {
+                            val known = it.base ?: base
+                            val limit = known?.episodes?.takeIf { n -> n > 0 } ?: Int.MAX_VALUE
+                            it.copy(base = known, episodes = releasedEpisodes(zip.filter { e -> e.number <= limit }, 0, known?.status))
+                        }
                     }
                 }
             } finally {
